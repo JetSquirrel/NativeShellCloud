@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: nshc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # A throwaway database that lives for this job only.
+      NSHC_PG_URL: postgres://postgres:nshc@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The generated Worker runs under Node with node:sqlite.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Vet and format
+        run: make vet
+      - name: Build
+        run: make build
+      - name: Test
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./... 2>&1 | tee test.log
+      # A test that cannot reach PostgreSQL or Node skips itself, which is right
+      # on a laptop and wrong here: it would leave most of the suite not run.
+      - name: Nothing was skipped for a missing database or Node
+        run: |
+          if grep -E 'no PostgreSQL|node not installed|NSHC_SKIP_PG' test.log; then
+            echo "tests were skipped that CI is meant to run"; exit 1
+          fi
+          echo "skipped (expected: the tests that need the nsh CLI):"
+          grep -E '^\s*--- SKIP' test.log || echo "  none"
+      - name: Round trip on the local stand-ins
+        run: make demo
+      - name: Website builds
+        run: node website/build.mjs && test -f website/dist/index.html && test -f website/dist/404.html
