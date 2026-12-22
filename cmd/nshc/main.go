@@ -26,12 +26,15 @@ import (
 	"nshc/internal/provider"
 )
 
-const usage = `nshc — NSH Cloud CLI (POC; local stand-ins unless NSHC_CF_REMOTE=1 or NSHC_PG_URL is set)
+const usage = `nshc — NSH Cloud CLI (local stand-ins unless NSHC_CF_REMOTE=1 or NSHC_PG_URL is set)
 
 Main path:
   nshc init <dir> --owner <email> [--endpoint <origin>]
                                         unpack the Todo template (a real nsh app)
-  nshc deploy --target cf|aws           create or update the write end
+  nshc init <dir> --owner <email> --site [--endpoint <origin>]
+                                        start a static site instead: cloud.ts with site.static('site')
+  nshc deploy --target cf|aws           create or update the write end: the database, a grown model
+                                        (new collections, new fields with a default), the site's files
   nshc migrate --to aws|cf
                                         move users and data; source stays writable until verified
 
@@ -53,7 +56,11 @@ Also:
   nshc conformance <origin> [--email <member> --code <6 digits> | --token <token>] [--write]
                                         check a running entry against the protocol, over HTTP only
   nshc serve [--target <name>] [--addr 127.0.0.1:8787] [--dev-code <6 digits>]
-                                        run the entry function of an AWS target (same protocol as the Worker)
+                                        run a target's entry locally: the entry function of an AWS target,
+                                        or the generated Worker of a local Cloudflare target (needs Node)
+
+cloud.ts declares the app: auth, collections with their fields, and optionally
+site: site.static('<dir>'), a directory of files served next to the API.
 
 Global: -C <dir> runs in <dir>. --members-file <path> overrides cloud.members.json.
 `
@@ -187,25 +194,35 @@ func cmdInit(args []string) error {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	owner := fs.String("owner", "", "owner email (required)")
 	ep := fs.String("endpoint", "https://todo.example.com", "API origin the app talks to")
+	site := fs.Bool("site", false, "start a static site instead of the Todo app")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *owner == "" {
-		return errors.New("usage: nshc init <dir> --owner <email> [--endpoint <origin>]")
+		return errors.New("usage: nshc init <dir> --owner <email> [--site] [--endpoint <origin>]")
 	}
 	u, err := checkEndpoint(*ep)
 	if err != nil {
 		return err
 	}
-	if err := project.Init(pos[0], *owner, u.Hostname()); err != nil {
+	if *site {
+		err = project.InitSite(pos[0], *owner)
+	} else {
+		err = project.Init(pos[0], *owner, u.Hostname())
+	}
+	if err != nil {
 		return err
 	}
 	st := &project.State{Endpoint: strings.TrimRight(*ep, "/")}
 	if err := st.Save(pos[0]); err != nil {
 		return err
 	}
-	fmt.Printf("✓ Todo template written to %s (local files only)\n", pos[0])
+	if *site {
+		fmt.Printf("✓ Site project written to %s (local files only); the pages are in %s/site\n", pos[0], pos[0])
+	} else {
+		fmt.Printf("✓ Todo template written to %s (local files only)\n", pos[0])
+	}
 	fmt.Printf("Next: cd %s && nshc deploy --target cf\n", pos[0])
 	return nil
 }
@@ -468,7 +485,27 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 		fmt.Println("nothing deployed · run `nshc deploy --target cf`")
 		return nil
 	}
-	fmt.Printf("Write end   %s\n\n", e.S.Active)
+	fmt.Printf("Write end   %s\n", e.S.Active)
+	if e.S.Endpoint != "" {
+		fmt.Printf("Endpoint    %s\n", e.S.Endpoint)
+	}
+	if s := e.P.App.Site; s != nil {
+		line := "not deployed yet"
+		digest, files, err := e.P.SiteDigest()
+		a := e.S.ActiveTarget()
+		switch {
+		case err != nil:
+			line = err.Error()
+		case a != nil && a.SiteDigest == digest:
+			line = fmt.Sprintf("%d files, as deployed on %s", files, a.Name)
+		case a != nil && a.SiteDigest != "":
+			line = fmt.Sprintf("%d files, changed since %s was deployed · run `nshc deploy --target %s`", files, a.Name, a.Kind)
+		case a != nil:
+			line = fmt.Sprintf("%d files · nshc has uploaded nothing for %s (`nshc serve` serves the directory as it is)", files, a.Name)
+		}
+		fmt.Printf("Site        %s · %s\n", s.Dir, line)
+	}
+	fmt.Println()
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(w, "TARGET\tKIND\tSTATUS\tWRITE STATE\tRECORDS\tENTRY")
 	for i := range e.S.Targets {

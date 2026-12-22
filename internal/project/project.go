@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -102,6 +103,50 @@ func Init(dir, owner, apiHost string) error {
 	}
 	for f, c := range files {
 		if err := os.WriteFile(filepath.Join(dir, f), []byte(c), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// InitSite writes a project that is a static site and nothing else: sign-in
+// is declared, because every app has it, but there are no collections.
+func InitSite(dir, owner string) error {
+	if !emailRe.MatchString(owner) {
+		return fmt.Errorf("--owner %q is not an email address", owner)
+	}
+	name := filepath.Base(dir)
+	if abs, err := filepath.Abs(dir); err == nil {
+		name = filepath.Base(abs)
+	}
+	title := html.EscapeString(name)
+	mb, _ := json.MarshalIndent(Members{Version: 1, Members: []Member{{Email: strings.ToLower(owner), Role: "owner"}}}, "", "  ")
+	files := map[string]string{
+		"cloud.ts": "import { app, auth, site } from 'nsh-cloud'\n\n" +
+			"// The files in site/ are served as they are. Add collections here when the\n" +
+			"// site needs data: collection({ ... }).owner()\n" +
+			"export default app({\n  auth: auth.emailOTP(),\n  site: site.static('site')\n})\n",
+		MembersFile:       string(mb) + "\n",
+		".gitignore":      "generated/\n.nshc/\n",
+		"site/index.html": "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" + title + "</title>\n<h1>" + title + "</h1>\n<p>Edit <code>site/index.html</code>, then run <code>nshc deploy</code> again.</p>\n</html>\n",
+		"site/404.html":   "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Not found</title>\n<h1>Not found</h1>\n<p><a href=\"/\">Home</a></p>\n</html>\n",
+	}
+	var clash []string
+	for f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			clash = append(clash, f)
+		}
+	}
+	if len(clash) > 0 {
+		sort.Strings(clash)
+		return fmt.Errorf("refusing to overwrite existing files: %s", strings.Join(clash, ", "))
+	}
+	for f, c := range files {
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
 			return err
 		}
 	}

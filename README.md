@@ -64,7 +64,7 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 
 | Path | What |
 |---|---|
-| `cmd/nshc` | The CLI, and `nshc serve` (runs the AWS entry locally) |
+| `cmd/nshc` | The CLI, and `nshc serve` (runs a target's entry locally: the AWS entry function, or the generated Worker of a local Cloudflare target under Node) |
 | `cmd/nshc-entry` | The AWS entry function as a Lambda binary |
 | `internal/model` | Restricted `cloud.ts` parser (never executes code), the model, capability check, title normalization |
 | `internal/gen` | Generators: D1 schema and write-gate triggers, the Worker, the PostgreSQL migration with RLS, the client `cloud.ts` (pure TypeScript over `fetch` and `Storage`) |

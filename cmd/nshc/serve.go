@@ -7,17 +7,18 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
+	"syscall"
 
 	"nshc/internal/entry"
 	"nshc/internal/migrate"
 )
 
-// cmdServe runs the entry function of an AWS target locally. It speaks the
-// same protocol as the generated Cloudflare Worker, so the same app build
-// works against it. A Cloudflare target is served by its Worker instead
-// (generated/cf/worker.ts, e.g. under `wrangler dev`).
+// cmdServe runs a target's entry locally: the entry function of an AWS
+// target, or the generated Worker of a local Cloudflare target under Node.
+// Both speak the same protocol, so the same app build works against either.
 func cmdServe(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8787", "listen address (keep it on loopback)")
@@ -26,6 +27,9 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
+	// An interrupt ends the listener and, with it, what it started.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	e, err := migrate.NewEnv(dir, "")
 	if err != nil {
 		return err
@@ -37,18 +41,25 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 	if t == nil {
 		return errors.New("no such target; run `nshc status`")
 	}
+	if t.Status == "destroyed" {
+		return fmt.Errorf("%s was destroyed", t.Name)
+	}
+	if *dev != "" {
+		if !regexp.MustCompile(`^[0-9]{6}$`).MatchString(*dev) {
+			return errors.New("--dev-code must be 6 digits")
+		}
+		fmt.Fprintf(os.Stderr, "warning: every sign-in code is %s; never expose this listener\n", *dev)
+	}
+	if t.Kind == "cf" {
+		return serveCF(ctx, e, dir, t, *addr, *dev)
+	}
 	b, err := e.Open(ctx, t)
 	if err != nil {
 		return err
 	}
 	defer b.Close()
 	o := entry.Options{DevCode: *dev, StartFloor: entry.DefaultStartFloor}
-	if *dev != "" {
-		if !regexp.MustCompile(`^[0-9]{6}$`).MatchString(*dev) {
-			return errors.New("--dev-code must be 6 digits")
-		}
-		fmt.Fprintf(os.Stderr, "warning: every sign-in code is %s; never expose this listener\n", *dev)
-	} else {
+	if *dev == "" {
 		// No mail service locally: the code is printed where the operator sees it.
 		o.Mail = func(_ context.Context, to, code string) error {
 			fmt.Fprintf(os.Stderr, "sign-in code for %s: %s\n", to, code)

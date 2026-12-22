@@ -31,6 +31,22 @@ var siteTypes = map[string]string{
 	".webmanifest": "application/manifest+json", ".map": "application/json", ".xml": "application/xml",
 }
 
+// ServeSiteFile answers r with a file of the site (or the redirect to its
+// canonical address) and reports whether it did.
+func ServeSiteFile(site fs.FS, w http.ResponseWriter, r *http.Request) bool {
+	return serveSite(site, w, r)
+}
+
+// SiteHandler serves the site alone: a file, or else the nearest 404 page.
+func SiteHandler(site fs.FS) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if serveSite(site, w, r) || serveNotFound(site, w, r) {
+			return
+		}
+		http.NotFound(w, r)
+	})
+}
+
 func isFile(site fs.FS, name string) bool {
 	st, err := fs.Stat(site, name)
 	return err == nil && st.Mode().IsRegular()
