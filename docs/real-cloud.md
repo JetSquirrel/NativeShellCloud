@@ -1,0 +1,110 @@
+# Running on real clouds
+
+By default every target is a local stand-in and no cloud account is touched. This page is how the same commands
+were run against a real Cloudflare account and a real AWS account. It is POC-grade: read "Not production" at the end
+before using it for anything you care about. What was measured is in [verification.md](verification.md).
+
+## Switches
+
+`nshc` uses a real database only when told to, by environment:
+
+| Variable | Effect |
+|---|---|
+| `NSHC_CF_REMOTE=1` | `cf` targets are real D1 databases, reached through the D1 REST API. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
+| `NSHC_PG_URL=<admin url>` | `aws` targets are databases on that PostgreSQL server instead of the Docker one |
+
+A shell that merely holds a Cloudflare token creates nothing: `NSHC_CF_REMOTE` must be set as well. `nshc deploy`
+and `nshc migrate` print which kind each target is before asking for confirmation.
+
+Keep tokens, database URLs and DSN files outside the repository, mode 600. `.gitignore` covers `.nshc/`, `*.dsn`,
+`*.pem` and `.env*`, but a directory outside the working tree is safer.
+
+## What nshc does, and what you deploy
+
+`nshc` creates and migrates **databases**. The **entries** in front of them are deployed by two scripts, which
+`nshc migrate` can call at the right moment:
+
+| Step | Cloudflare | AWS |
+|---|---|---|
+| Database | `NSHC_CF_REMOTE=1 nshc deploy --target cf --entry <origin>` creates the D1 database | `NSHC_PG_URL=... nshc deploy --target aws --entry <origin>` creates a database on the server |
+| Entry | `nshc deploy` and `nshc migrate` do it (Worker `nshc-<project>-<target>`, site files included), then attach the project's endpoint as a custom domain. `scripts/cf-worker-deploy.sh <project> <worker name> [mail from]` remains for a Worker name of your choice | `nshc entry-role > entry.dsn` (the role in it belongs to that one target), then `scripts/aws-entry-deploy.sh <project> entry.dsn <CA bundle> [mail from] [mail region]` |
+| Mail | A domain onboarded to Cloudflare Email Service | A verified SES sender. In the SES sandbox the recipient must be verified too |
+| Fixed address | A Worker custom domain | A CNAME to a CloudFront distribution in front of the Function URL, with an ACM certificate in us-east-1 |
+
+Cloudflare token permissions that were needed: Workers Scripts edit, D1 edit, and DNS edit on the zone of the fixed
+hostname. AWS permissions: RDS, Lambda, IAM role creation, CloudFront, ACM, SES send.
+
+## A migration that deploys the entry before writes stop
+
+```sh
+export NSHC_CF_REMOTE=1 NSHC_PG_URL=...            # plus the Cloudflare variables
+nshc migrate --to aws \
+  --entry https://todo.example.com \               # the address apps were built for
+  --entry-cmd  scripts/hooks/entry-aws.sh \        # runs after Prepare, before Freeze
+  --entry-check https://<function url> \           # the new entry's own address
+  --switch-cmd scripts/hooks/switch-cname.sh       # runs right after Switch
+```
+
+1. Prepare creates the empty target, closed to writes.
+2. `--entry-cmd` deploys the new entry. The source is still taking writes.
+3. `nshc` polls `<entry-check>/api/health` once a second until it reports the state of the database under
+   preparation five times in a row (5 minutes at most). If it never does, or the command fails, the target is
+   isolated and the source was never frozen.
+4. Freeze, Copy, Verify with probes, Switch.
+5. `--switch-cmd` repoints the fixed hostname.
+
+Both commands run with `NSHC_PROJECT`, `NSHC_TARGET`, `NSHC_TARGET_KIND` and `NSHC_TARGET_LOCATOR` set. The two
+scripts in `scripts/hooks/` are the ones used in the measured run, with the account details turned into variables.
+
+## Things the platforms do that their documents do not say
+
+Found by running, on 2026-12-22. Check again before relying on them.
+
+- **D1 REST API**: numbered placeholders (`?1`) work; number and null parameters work; a `batch` is atomic; the text
+  of a trigger's `RAISE(ABORT)` comes back in `errors[].message` with HTTP 400. Booleans arrive as the text `"true"`,
+  so `nshc` sends 0 and 1. Integers above 2^53 lose precision.
+- **A new Worker on workers.dev** answers 404 (`error code: 1042`) now and then for a few minutes after its first
+  deploy. This is why the entry check wants five good answers in a row.
+- **A public Lambda Function URL** needs two permissions: `lambda:InvokeFunctionUrl`, and `lambda:InvokeFunction`
+  granted with `--invoked-via-function-url`. With only the first it answers 403.
+- **A Function URL cannot carry a custom domain.** CloudFront in front of it can; forward every viewer header except
+  `Host` and turn caching off.
+- **Cloudflare will not attach a Worker custom domain over an existing DNS record**, and will not create a record
+  while the Worker domain exists. Moving a hostname between the two therefore has a gap of a few seconds.
+- **RDS**: the master user is not a superuser, and TLS must be verified against the RDS CA bundle, which the
+  function has to carry with it.
+
+## Not production
+
+- The database URL sits in the function's environment, and the database was reachable from the internet.
+- Sessions are not migrated: everyone signs in again after a switch.
+- Per-IP rate limiting is left to the platform and was not configured.
+- Tokens are kept in nsh `Storage`, which is not the system keychain.
+- Only a handful of rows were ever migrated; nothing here says how long a large database takes.
+- DNS timing was watched from one machine.
+
+Most of these are what a hosted service would take over; see [paas.md](paas.md).
+
+## The site of this project, deployed with nshc
+
+`website/` is an nshc project with nothing but a site (`website/cloud.ts`). It was deployed on 2026-12-23 with:
+
+```sh
+node website/build.mjs
+NSHC_CF_REMOTE=1 nshc -C website gen --endpoint https://<hostname>
+NSHC_CF_REMOTE=1 nshc -C website deploy --target cf
+```
+
+One command created the D1 database, uploaded the Worker with the 6 files, waited until the Worker answered
+`/api/health` five times, and made the hostname a custom domain of the Worker. Found by running it:
+
+- The hostname had a CNAME from an earlier deployment. Cloudflare attaches no custom domain over an existing
+  record, so nshc asks, deletes the record, then attaches. Between the two calls the hostname has no entry.
+- For under a minute after the attach, some requests to the hostname answered `HTTP 500, error code: 1104`,
+  others correctly. `nshc deploy` now reports Ready only after the hostname itself answers five times in a row.
+- Cloudflare serves dot files in the assets directory. nshc uploads a copy without them.
+- Running `nshc deploy` again replaces the Worker and its files in place; the hostname is already attached and is
+  left alone.
+
+The AWS side of the site capability (files in the Lambda package, `NSHC_SITE_DIR`) is covered by tests against the
+entry function locally; it has not been deployed to a real Lambda.

@@ -1,0 +1,181 @@
+{
+  "title": "NSH Cloud — one backend you can move between clouds",
+  "description": "NSH Cloud gives a Native Shell app sign-in and private data from one cloud.ts, deploys it to Cloudflare or AWS, and migrates users and data between them while the app's source and installed builds stay the same.",
+  "skip": "Skip to content",
+  "nav": {
+    "how": "How it works",
+    "migration": "Migration",
+    "security": "Security",
+    "status": "Status",
+    "roadmap": "Roadmap",
+    "nsh": "Native Shell",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "theme": "Theme",
+    "otherLang": "简体中文"
+  },
+  "badge": "Proof of concept",
+  "slogan": "One backend. Move it between clouds.",
+  "yourAccount": "your own accounts",
+  "lead": "Declare your data and who may sign in, in one cloud.ts. nshc deploys it to Cloudflare or AWS and moves users and data between the two. The app you shipped keeps working: same source, same build, same address.",
+  "start": "Get started",
+  "how": "How it works",
+  "stats": ["writes paused in a real migration", "the whole migration", "bytes of app source changed"],
+  "timeline": {
+    "bar": "Cloudflare → AWS",
+    "tag": "Measured",
+    "title": "One write a second, during a real migration",
+    "idle": "Each cell is one write sent to the app's fixed address. Point at a cell to read its answer.",
+    "says": {
+      "ok": "200, written. The new entry is being deployed meanwhile",
+      "frozen": "409 frozen. Copying, comparing and probing the target",
+      "moved": "409 moved. Switched; the address still reaches the old end",
+      "gap": "522. The address is between the two ends",
+      "relogin": "401 from AWS. The new end answers; sign in again"
+    },
+    "legend": [
+      "Writes succeed while the AWS entry is deployed and checked",
+      "Writes refused: copy, compare, probe",
+      "Switched; the old end says where the app went",
+      "The hostname is being repointed",
+      "AWS answers. Sessions do not move, so users sign in again"
+    ],
+    "source": "2026-12-22, a Todo app with a few rows, the hostname moving from a Worker to CloudFront in front of a Lambda. Seen from one machine."
+  },
+  "cmd": {
+    "kicker": "The main path",
+    "title": "Three commands, three results you can check",
+    "lead": "Start on Cloudflare. Move to AWS when you need PostgreSQL or your organization's controls. Move back if that stops being true. Each step ends in something you can test yourself.",
+    "cols": ["Step", "What you see", "It passes when"],
+    "rows": [
+      ["First deploy", "An address only allowed mailboxes can sign in to", "You can add, check off, refresh and read back. Anonymous requests are refused"],
+      ["To AWS", "The same list, now on PostgreSQL", "A sees only A's rows, B only B's. The old end takes no more writes"],
+      ["Back to Cloudflare", "The original entry on a new D1 database", "Everything added, changed and deleted on AWS is kept. The old end still refuses writes"]
+    ]
+  },
+  "project": {
+    "kicker": "One project",
+    "title": "You maintain a handful of files",
+    "lead": "The cloud is chosen by the command, not by the code. Account ids, regions and resource names stay out of the repository.",
+    "files": [
+      ["App.tsx", "The NSH app: screens and logic, calling the generated auth and db"],
+      ["cloud.ts", "The only cloud declaration you write: sign-in, collections, fields, who owns a row"],
+      ["nsh.json", "App metadata, and a network allowlist that names only your entry"],
+      ["cloud.members.json", "Who may sign in. An access list in Git, reviewed like code"]
+    ],
+    "points": [
+      "nshc parses cloud.ts. It never runs your project's code in the process that holds deploy credentials.",
+      "The generated client is plain TypeScript over fetch, crypto and nsh Storage, so one client runs on every nsh target.",
+      "A migration compares a digest of these files before and after. Zero changes is checked, not assumed."
+    ]
+  },
+  "clouds": {
+    "kicker": "Two clouds",
+    "title": "Each cloud's own services, one protocol",
+    "lead": "The app talks to one address. Behind it is a generated Worker on Cloudflare or an entry function on AWS, and both answer with the same routes, status codes and error codes. No gateway sits between the clouds and nothing runs all the time.",
+    "path": {
+      "app": "Your app",
+      "appSub": "Any nsh build",
+      "entry": "Fixed entry",
+      "entrySub": "Your domain, compiled into the app",
+      "cf": "Cloudflare",
+      "cfSub": "Generated Worker · D1",
+      "aws": "AWS",
+      "awsSub": "Entry function · PostgreSQL with RLS"
+    },
+    "cols": ["What the app does", "On Cloudflare", "On AWS", "Checked the same way"],
+    "rows": [
+      ["Sign in by email code", "The Worker issues the code and sends it with Cloudflare Email Service", "The entry function issues the code and sends it with Amazon SES", "One set of rules, one set of tests"],
+      ["Keep data", "The Worker bound to D1", "The entry function and PostgreSQL", "Same ids, defaults, validation and paging order"],
+      ["Keep users apart", "The Worker scopes every query to the owner", "Row-level security decides; the entry adds no filter", "A, B and anonymous, through the API"],
+      ["Retry safely", "A request id per create, unique per user", "The same, with the hash computed by a trigger", "The same id returns the same row"]
+    ],
+    "note": "A project that needs the database itself to enforce isolation is refused on Cloudflare before anything is created: D1 has no row-level security, and the check says so."
+  },
+  "clients": {
+    "kicker": "Every client",
+    "title": "One client for every nsh target",
+    "lead": "The same nsh test signs in with an emailed code, adds, checks off and deletes a todo, restarts with the session still there, and signs out. It ran over HTTP against the generated Worker on each host below.",
+    "ran": "3 of 3 passed",
+    "notRun": "not run",
+    "note": "These are development hosts. Packaged installers have not been tested, and tokens are kept in nsh Storage, which is not the system keychain."
+  },
+  "migrate": {
+    "kicker": "Migration",
+    "title": "Seven steps, and each one can fail safely",
+    "lead": "One writer at any moment. The source keeps serving until the target is ready and its entry answers; only then do writes stop. Across two clouds there is no atomic switch, so the old end closes first and the new one opens after.",
+    "steps": [
+      {"title": "Plan", "body": "Check the model, members, capacity and the way back.", "fail": "Nothing is written or created."},
+      {"title": "Prepare", "body": "Create an empty target, closed to writes. Deploy its entry and see it answer.", "fail": "The source was never frozen."},
+      {"title": "Freeze", "body": "Stop writes in the source database itself, wait for writes in flight, prove a write is refused.", "fail": "No proof, no copy."},
+      {"title": "Copy", "body": "Read by stable id, normalize, import into the empty target.", "fail": "A batch can run again."},
+      {"title": "Verify", "body": "Compare every field and every user's set. Two probe users write on the real target, then are removed.", "fail": "Target isolated, source reopened."},
+      {"title": "Switch", "body": "One confirmation. The old end stays closed, the new one opens, the address is repointed.", "fail": "No automatic way back once the target took a write."},
+      {"title": "Retain", "body": "Keep the old end read-only. Its writes answer 409 moved with the new address.", "fail": "Deleting it asks again."}
+    ],
+    "tableTitle": "Three rows before, three rows after, and still wrong",
+    "tableLead": "Both migrations of the demo begin and end with three rows. Counting rows would miss a deleted todo coming back, a new one lost, a wrong state and a wrong owner. So the comparison is by stable id, over every field, per user.",
+    "cols": ["Todo", "Owner", "Leaving Cloudflare", "After use on AWS", "Back on Cloudflare"],
+    "rows": [
+      ["T1  Ship the first NSH app", "A", "open", "done", "done"],
+      ["T2  A temporary task", "A", "open", "deleted", "absent"],
+      ["T3  B's shopping list", "B", "open", "open", "only B sees it"],
+      ["T4  Check the data after moving back", "A", "absent", "open", "open"]
+    ]
+  },
+  "security": {
+    "kicker": "Security",
+    "title": "Rules you can test from outside",
+    "lead": "The acceptance tests call the API as anonymous, as A and as B, around the app. An admin query is never used as proof of a permission.",
+    "cards": [
+      {"title": "Sign-in", "body": "A 6-digit code, 10 minutes, 5 attempts, one sign-in per code. One code a minute and 5 an hour for a mailbox. Only hashes of codes and tokens are stored."},
+      {"title": "No way to list members", "body": "Asking for a code answers the same for members and strangers, and every answer is held for 1.5 seconds. Before that fix a member took about 800 ms and a stranger 4 ms."},
+      {"title": "Rows stay with their owner", "body": "On AWS, connecting as the request role and running SQL directly still reads, changes and deletes zero rows of another user. Removing a member ends their access on the next request."},
+      {"title": "One writer", "body": "The write state lives in the database: open, frozen, import, probe, moved. After a crash nshc reads both ends before doing anything, and never reopens a source whose target took writes."}
+    ]
+  },
+  "status": {
+    "kicker": "Status",
+    "title": "What is verified, and what is not",
+    "lead": "NSH Cloud is a proof of concept. By default everything runs on local stand-ins. The list on the left was also run on real accounts.",
+    "doneTitle": "Run for real",
+    "done": [
+      "A migration in each direction between Cloudflare (Worker, D1) and AWS (Lambda, RDS)",
+      "One app build, one hostname, before and after a migration",
+      "Sign-in mail delivered through the SES sandbox",
+      "Deploying the new entry before writes stop: about 28 seconds without writes",
+      "The same app test on the headless engine, macOS, terminal, web and the iOS simulator"
+    ],
+    "openTitle": "Not yet",
+    "open": [
+      "Sessions do not move: everyone signs in again after a switch",
+      "Mail from Cloudflare Email Service was never sent for real",
+      "Only a few rows were ever migrated; large databases are unmeasured",
+      "Android, Windows, Linux, and packaged installers",
+      "Storage, queues and functions: only what both clouds pass is promised"
+    ]
+  },
+  "roadmap": {
+    "kicker": "Roadmap",
+    "title": "Next: a hosted NSH Cloud",
+    "lead": "Today you bring your own Cloudflare and AWS accounts. The hosted form removes the accounts, the mail domain and the certificates, and keeps the exit: migrate to your own account with the same command. This is a design, not a service.",
+    "phases": [
+      {"title": "Seams (done)", "body": "Clouds are adapters behind one interface, state behind another. nshc conformance checks any entry over HTTP; both entries pass all 32 checks."},
+      {"title": "Entry router", "body": "The hostname always points at one router. A switch flips a pointer: no DNS change and no gap."},
+      {"title": "Hosted mail", "body": "Both ends send codes through one sending service. No mail domain to set up."},
+      {"title": "Hosted targets", "body": "nshc deploy --target nsh with no cloud account, and migrations in and out."}
+    ]
+  },
+  "closing": {
+    "title": ["Start on one cloud.", "Leave when you need to."],
+    "body": "Build nshc and run the whole round trip on your machine in about two minutes. It needs Go, Docker and jq, and no cloud account.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "failed": "Select and copy"
+  },
+  "footer": {
+    "line": "NSH Cloud is a proof of concept for Native Shell apps.",
+    "docs": "The design, the protocol and the test record are in the repository's docs folder."
+  }
+}

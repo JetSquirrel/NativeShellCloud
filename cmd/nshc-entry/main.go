@@ -1,0 +1,138 @@
+// Command nshc-entry is the AWS entry function: internal/entry behind a
+// Lambda function URL. Configuration comes from the environment:
+//
+//	NSHC_MODEL         the app model (generated/model.json), as JSON
+//	NSHC_DATABASE_URL  PostgreSQL DSN of the target, with the nshc_entry role
+//	NSHC_MAIL_FROM     verified SES sender; with NSHC_MAIL_REGION and NSHC_APP_NAME
+//
+// Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it listens on NSHC_ADDR, for tests.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
+
+	"nshc/internal/backend"
+	"nshc/internal/entry"
+	"nshc/internal/model"
+)
+
+func main() {
+	ctx := context.Background()
+	var app model.App
+	if err := json.Unmarshal([]byte(os.Getenv("NSHC_MODEL")), &app); err != nil || app.Auth == "" {
+		log.Fatalf("NSHC_MODEL: not a model (%v)", err)
+	}
+	b, err := backend.OpenPG(ctx, &app, os.Getenv("NSHC_DATABASE_URL"))
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	o := entry.Options{StartFloor: entry.DefaultStartFloor}
+	if from := os.Getenv("NSHC_MAIL_FROM"); from != "" {
+		o.Mail, err = sesMailer(ctx, from, os.Getenv("NSHC_MAIL_REGION"), os.Getenv("NSHC_APP_NAME"))
+		if err != nil {
+			log.Fatalf("mail: %v", err)
+		}
+	}
+	// The site's files travel in the deployment package.
+	if dir := os.Getenv("NSHC_SITE_DIR"); dir != "" {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			log.Fatalf("NSHC_SITE_DIR %s: not a directory (%v)", dir, err)
+		}
+		o.Site = os.DirFS(dir)
+	}
+	h, err := entry.New(b, o)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if os.Getenv("AWS_LAMBDA_RUNTIME_API") == "" {
+		addr := os.Getenv("NSHC_ADDR")
+		if addr == "" {
+			addr = "127.0.0.1:8787"
+		}
+		log.Printf("nshc-entry listening on %s", addr)
+		log.Fatal(http.ListenAndServe(addr, h))
+	}
+	lambda.Start(func(ctx context.Context, ev events.LambdaFunctionURLRequest) (events.LambdaFunctionURLResponse, error) {
+		return serve(ctx, h, ev), nil
+	})
+}
+
+// serve turns a function URL event into an HTTP request for h.
+func serve(ctx context.Context, h http.Handler, ev events.LambdaFunctionURLRequest) events.LambdaFunctionURLResponse {
+	body := []byte(ev.Body)
+	if ev.IsBase64Encoded {
+		var err error
+		if body, err = base64.StdEncoding.DecodeString(ev.Body); err != nil {
+			return events.LambdaFunctionURLResponse{StatusCode: 400, Body: `{"error":"invalid"}`}
+		}
+	}
+	target := ev.RawPath
+	if ev.RawQueryString != "" {
+		target += "?" + ev.RawQueryString
+	}
+	r, err := http.NewRequestWithContext(ctx, ev.RequestContext.HTTP.Method, target, bytes.NewReader(body))
+	if err != nil {
+		return events.LambdaFunctionURLResponse{StatusCode: 400, Body: `{"error":"invalid"}`}
+	}
+	for k, v := range ev.Headers {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	out := events.LambdaFunctionURLResponse{StatusCode: w.Code, Headers: map[string]string{}, Body: w.Body.String()}
+	// Text goes as it is; anything else (an image or a font of the site) must
+	// be base64, since the body of the answer is a JSON string.
+	if !utf8.Valid(w.Body.Bytes()) {
+		out.Body, out.IsBase64Encoded = base64.StdEncoding.EncodeToString(w.Body.Bytes()), true
+	}
+	for k, v := range w.Header() {
+		out.Headers[k] = strings.Join(v, ", ")
+	}
+	return out
+}
+
+func sesMailer(ctx context.Context, from, region, appName string) (entry.Mailer, error) {
+	var opts []func(*config.LoadOptions) error
+	if region != "" {
+		opts = append(opts, config.WithRegion(region))
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, err
+	}
+	if appName == "" {
+		appName = "NSH Cloud"
+	}
+	c := sesv2.NewFromConfig(cfg)
+	return func(ctx context.Context, to, code string) error {
+		// The code goes to the mailbox only: it is never logged.
+		_, err := c.SendEmail(ctx, &sesv2.SendEmailInput{
+			FromEmailAddress: aws.String(fmt.Sprintf("%s <%s>", appName, from)),
+			Destination:      &types.Destination{ToAddresses: []string{to}},
+			Content: &types.EmailContent{Simple: &types.Message{
+				Subject: &types.Content{Data: aws.String(appName + " 登录验证码 " + code), Charset: aws.String("UTF-8")},
+				Body: &types.Body{
+					Text: &types.Content{Data: aws.String("你的登录验证码是 " + code + "，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。"), Charset: aws.String("UTF-8")},
+				},
+			}},
+		})
+		return err
+	}, nil
+}

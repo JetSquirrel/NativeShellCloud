@@ -1,0 +1,15 @@
+# build output
+bin/
+.build/
+
+# project state and secrets: never commit
+.nshc/
+*.dsn
+*.pem
+*.pw
+.env
+.env.*
+website/dist/
+
+# the site as an nshc project: generated files
+website/generated/

@@ -1,0 +1,9 @@
+{
+  "name": "__NAME__",
+  "id": "com.example.__ID__",
+  "version": "1.0.0",
+  "build": 1,
+  "capabilities": {
+    "network": { "hosts": ["__API_HOST__"] }
+  }
+}

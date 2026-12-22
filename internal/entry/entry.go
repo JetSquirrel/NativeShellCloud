@@ -1,0 +1,431 @@
+// Package entry is the HTTP entry of a target whose platform has no Worker:
+// on AWS it runs as one function in front of the database. It speaks exactly
+// the protocol of the generated Cloudflare Worker (generated/cf/worker.ts), so
+// one client build, on any nsh target, works against either cloud.
+//
+// The entry signs people in (email one-time code -> opaque bearer token) and
+// then runs each data request under the caller's identity. It adds no owner
+// filter: on AWS the database's row-level security scopes the rows.
+package entry
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"io/fs"
+	"log"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"nshc/internal/backend"
+)
+
+// The same limits as the Worker.
+const (
+	codeTTL     = 10 * 60 * 1000
+	sessionTTL  = 30 * 24 * 60 * 60 * 1000
+	maxAttempts = 5
+	resendGap   = 60 * 1000
+	hourly      = 5
+	maxBody     = 64 << 10
+)
+
+// Mailer delivers a sign-in code.
+type Mailer func(ctx context.Context, to, code string) error
+
+// Options configure an entry.
+type Options struct {
+	// Mail sends codes. Nil means sign-in answers 503 mail_not_configured.
+	Mail Mailer
+	// DevCode, when set, is issued instead of a random code. Local runs and
+	// tests only: anyone who knows it can sign in as any member.
+	DevCode string
+	// Now is the clock (UTC ms); nil means the system's.
+	Now func() int64
+	// StartFloor is the least time a request for a code takes to answer,
+	// member or not. Zero (tests) answers at once. Deployed: DefaultStartFloor.
+	StartFloor time.Duration
+	// Site holds the files served outside /api; nil means there is no site.
+	Site fs.FS
+}
+
+// DefaultStartFloor is longer than a code row and a mail usually take.
+const DefaultStartFloor = 1500 * time.Millisecond
+
+// Handler serves /api/... for one target.
+type Handler struct {
+	b     backend.Backend
+	store backend.AuthStore
+	o     Options
+}
+
+// New returns the entry for b. b must keep sign-in state (backend.AuthStore).
+func New(b backend.Backend, o Options) (*Handler, error) {
+	s, ok := b.(backend.AuthStore)
+	if !ok {
+		return nil, fmt.Errorf("target kind %s has no entry function: it is served by its generated Worker", b.Kind())
+	}
+	if o.Now == nil {
+		o.Now = func() int64 { return time.Now().UnixMilli() }
+	}
+	return &Handler{b: b, store: s, o: o}, nil
+}
+
+var (
+	emailRe  = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+	bearerRe = regexp.MustCompile(`^Bearer ([A-Za-z0-9_-]{43})$`)
+	codeRe   = regexp.MustCompile(`^[0-9]{6}$`)
+	tsRe     = regexp.MustCompile(`^[0-9]{1,16}$`)
+)
+
+func sha(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+func randomCode() (string, error) {
+	var b [4]byte
+	for {
+		if _, err := rand.Read(b[:]); err != nil {
+			return "", err
+		}
+		if n := binary.BigEndian.Uint32(b[:]); n < 4_294_000_000 { // no modulo bias
+			return fmt.Sprintf("%06d", n%1_000_000), nil
+		}
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("content-type", "application/json")
+	w.Header().Set("cache-control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+func failErr(w http.ResponseWriter, err error) {
+	var ae *backend.APIError
+	if errors.As(err, &ae) {
+		writeJSON(w, ae.Status, ae)
+		return
+	}
+	fail(w, 500, "internal")
+}
+
+func body(r *http.Request, v any) bool {
+	b, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	return err == nil && len(b) <= maxBody && json.Unmarshal(b, v) == nil
+}
+
+func (h *Handler) identity(r *http.Request) (*backend.Identity, string, error) {
+	m := bearerRe.FindStringSubmatch(r.Header.Get("Authorization"))
+	if m == nil {
+		return nil, "", nil
+	}
+	email, ok, err := h.store.SessionEmail(r.Context(), sha(m[1]), h.o.Now())
+	if err != nil || !ok {
+		return nil, "", err
+	}
+	return backend.OTPIdentity(h.b.Kind(), email), m[1], nil
+}
+
+// issue stores and mails a code if email may sign in, and returns the status
+// to answer with. A mail that fails is logged and still answers 200: the
+// caller must not learn from the answer that the address is a member.
+func (h *Handler) issue(ctx context.Context, email string, now int64) int {
+	member, err := h.store.CanSignIn(ctx, email)
+	if err != nil {
+		return 500
+	}
+	if !member {
+		return 200
+	}
+	code := h.o.DevCode
+	if code == "" {
+		if code, err = randomCode(); err != nil {
+			return 500
+		}
+	}
+	issued, err := h.store.IssueCode(ctx, email, sha(email+":"+code), now, codeTTL, resendGap, hourly)
+	if err != nil {
+		return 500
+	}
+	if issued && h.o.Mail != nil {
+		if err := h.o.Mail(ctx, email, code); err != nil {
+			log.Printf("sign-in mail failed: %v", err) // never the code or the address
+		}
+	}
+	return 200
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.URL.Path, "/api/") {
+		h.page(w, r)
+		return
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // api, <auth|session|collection>, [id]
+	if len(parts) < 2 {
+		fail(w, 404, "not_found")
+		return
+	}
+	if parts[1] == "health" && len(parts) == 2 {
+		// Which database this entry is in front of, for nshc migrate: the entry
+		// of a target being prepared must answer before the source is frozen.
+		state, _, err := h.b.State(r.Context())
+		if err != nil {
+			fail(w, 500, "internal")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "write_state": state})
+		return
+	}
+	if parts[1] == "auth" {
+		h.auth(w, r, strings.Join(parts[2:], "/"))
+		return
+	}
+	id, _, err := h.identity(r)
+	if err != nil {
+		fail(w, 500, "internal")
+		return
+	}
+	if id == nil {
+		fail(w, 401, "unauthenticated")
+		return
+	}
+	h.data(w, r, id, parts)
+}
+
+func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
+	ctx, now := r.Context(), h.o.Now()
+	if route == "me" && r.Method == http.MethodGet {
+		id, _, err := h.identity(r)
+		switch {
+		case err != nil:
+			fail(w, 500, "internal")
+		case id == nil:
+			fail(w, 401, "unauthenticated")
+		default:
+			writeJSON(w, 200, map[string]string{"email": id.Email})
+		}
+		return
+	}
+	if r.Method != http.MethodPost {
+		fail(w, 405, "method_not_allowed")
+		return
+	}
+	if route == "signout" {
+		if m := bearerRe.FindStringSubmatch(r.Header.Get("Authorization")); m != nil {
+			if err := h.store.DeleteSession(ctx, sha(m[1])); err != nil {
+				fail(w, 500, "internal")
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	var in struct {
+		Email any `json:"email"`
+		Code  any `json:"code"`
+	}
+	_ = body(r, &in)
+	es, _ := in.Email.(string)
+	email := strings.ToLower(strings.TrimSpace(es))
+	if len(email) > 254 || !emailRe.MatchString(email) {
+		writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "email required"})
+		return
+	}
+	switch route {
+	case "start":
+		if h.o.Mail == nil && h.o.DevCode == "" {
+			fail(w, 503, "mail_not_configured")
+			return
+		}
+		// The answer is the same whether or not the address is a member, so
+		// this route cannot be used to list members. Only members cost a mail.
+		// The answer is also held until StartFloor has passed: a member's
+		// request writes a row and sends a mail, a stranger's does neither,
+		// and the time taken would tell them apart.
+		began := time.Now()
+		status := h.issue(ctx, email, now)
+		if wait := h.o.StartFloor - time.Since(began); wait > 0 {
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+			}
+		}
+		if status != 200 {
+			fail(w, status, "internal")
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	case "verify":
+		code, _ := in.Code.(string)
+		code = strings.TrimSpace(code)
+		ok := false
+		if codeRe.MatchString(code) {
+			var err error
+			if ok, err = h.store.UseCode(ctx, email, sha(email+":"+code), now, maxAttempts); err != nil {
+				fail(w, 500, "internal")
+				return
+			}
+		} else if _, err := h.store.UseCode(ctx, email, "", now, maxAttempts); err != nil { // a malformed guess still counts
+			fail(w, 500, "internal")
+			return
+		}
+		if !ok {
+			fail(w, 401, "invalid_code")
+			return
+		}
+		if err := h.b.API().SignIn(ctx, backend.OTPIdentity(h.b.Kind(), email)); err != nil {
+			failErr(w, err)
+			return
+		}
+		var raw [32]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			fail(w, 500, "internal")
+			return
+		}
+		token := base64.RawURLEncoding.EncodeToString(raw[:])
+		if err := h.store.CreateSession(ctx, sha(token), email, now, sessionTTL); err != nil {
+			fail(w, 500, "internal")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"token": token, "email": email, "expires_at": now + sessionTTL})
+	default:
+		fail(w, 404, "not_found")
+	}
+}
+
+func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Identity, parts []string) {
+	ctx, api := r.Context(), h.b.API()
+	if parts[1] == "session" && r.Method == http.MethodPost {
+		if err := api.SignIn(ctx, id); err != nil {
+			failErr(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	coll := parts[1]
+	switch {
+	case r.Method == http.MethodGet && len(parts) == 2:
+		q := r.URL.Query()
+		limit := 100
+		if v, has := q["limit"]; has {
+			n, err := strconv.Atoi(v[0])
+			if err != nil || n < 1 {
+				writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "limit must be a positive integer"})
+				return
+			}
+			limit = min(n, 500)
+		}
+		var afterTS int64
+		afterID := ""
+		if after := q.Get("after"); after != "" {
+			ts, aid, ok := strings.Cut(after, "_")
+			if !ok || !tsRe.MatchString(ts) || len(aid) != 36 {
+				writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "after must be <created_at>_<id>"})
+				return
+			}
+			afterTS, _ = strconv.ParseInt(ts, 10, 64)
+			afterID = aid
+		}
+		rs, err := api.List(ctx, id, coll)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		// The backend returns the owner's rows in (created_at, id) order.
+		items := []map[string]any{}
+		for _, rec := range rs {
+			if afterID != "" && (rec.CreatedAt < afterTS || (rec.CreatedAt == afterTS && rec.ID <= afterID)) {
+				continue
+			}
+			if len(items) == limit {
+				break
+			}
+			items = append(items, public(rec))
+		}
+		writeJSON(w, 200, map[string]any{"items": items})
+	case r.Method == http.MethodPost && len(parts) == 2:
+		var in struct {
+			RequestID any            `json:"request_id"`
+			Fields    map[string]any `json:"fields"`
+		}
+		_ = body(r, &in)
+		rid, _ := in.RequestID.(string)
+		if len(rid) < 1 || len(rid) > 64 {
+			writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "request_id required"})
+			return
+		}
+		rec, err := api.Create(ctx, id, coll, in.Fields, rid)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		writeJSON(w, 201, public(rec))
+	case r.Method == http.MethodPatch && len(parts) == 3:
+		var patch map[string]any
+		if !body(r, &patch) {
+			writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "body must be an object"})
+			return
+		}
+		rec, err := api.Update(ctx, id, coll, parts[2], patch)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		writeJSON(w, 200, public(rec))
+	case r.Method == http.MethodDelete && len(parts) == 3:
+		if err := api.Delete(ctx, id, coll, parts[2]); err != nil {
+			failErr(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	default:
+		fail(w, 405, "method_not_allowed")
+	}
+}
+
+// page is what a browser sees outside /api/: the moved notice, or nothing.
+func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
+	// A file of the site is served whatever the write state: the files are
+	// the same on both ends of a migration.
+	if h.o.Site != nil && serveSite(h.o.Site, w, r) {
+		return
+	}
+	st, moved, err := h.b.State(r.Context())
+	if err == nil && st == backend.StateMoved {
+		m := html.EscapeString(moved)
+		w.Header().Set("content-type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5;url=%s"><p>已迁至 <a href="%s">%s</a>，5 秒后跳转。</p>`, m, m, m)
+		return
+	}
+	if h.o.Site != nil && serveNotFound(h.o.Site, w, r) {
+		return
+	}
+	http.NotFound(w, r)
+}
+
+// public is the client's view of a record: no owner_id, no request_hash.
+func public(r backend.Record) map[string]any {
+	m := map[string]any{"id": r.ID, "request_id": r.RequestID, "created_at": r.CreatedAt, "updated_at": r.UpdatedAt}
+	for k, v := range r.Fields {
+		m[k] = v
+	}
+	return m
+}

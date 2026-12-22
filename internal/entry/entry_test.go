@@ -1,0 +1,241 @@
+package entry
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http/httptest"
+	neturl "net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"nshc/internal/backend"
+	"nshc/internal/model"
+)
+
+const todoTS = `import { app, auth, collection, field } from 'nsh-cloud'
+export default app({
+  auth: auth.emailOTP(),
+  todos: collection({
+    title: field.string().trim().min(1).max(200),
+    done: field.boolean(false)
+  }).owner()
+})
+`
+
+type res struct {
+	status int
+	body   map[string]any
+}
+
+// TestEntrySignIn checks the AWS entry against the same sign-in rules the
+// generated Worker is tested for (internal/gen/testdata/worker_smoke.mjs).
+func TestEntrySignIn(t *testing.T) {
+	if os.Getenv("NSHC_SKIP_PG") != "" {
+		t.Skip("NSHC_SKIP_PG set")
+	}
+	ctx := context.Background()
+	url, err := backend.EnsurePG(ctx, os.Getenv("NSHC_PG_URL"), func(s string) { t.Log(s) })
+	if err != nil {
+		t.Skipf("no PostgreSQL: %v", err)
+	}
+	app, err := model.Parse("cloud.ts", todoTS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("nshc_entry_%d", time.Now().UnixNano())
+	p, err := backend.OpenPGLocal(ctx, app, url, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		p.Close()
+		_ = backend.DropPGDatabase(context.Background(), url, name)
+		_ = backend.DropPGRole(context.Background(), url, backend.EntryRoleName(name))
+	})
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(p.Apply(ctx, backend.StateOpen))
+	must(p.ApplyMembers(ctx, backend.MemberDiff{Invite: []string{"d@x.io", "e@x.io"}}))
+	must(p.ApplyMembers(ctx, backend.MemberDiff{Disable: []string{"e@x.io"}}))
+
+	// The handler runs as the entry function does when deployed: with the
+	// restricted entry role of this target, not the admin connection used above.
+	role, err := p.SetEntryRole(ctx, "entry-test-pw")
+	must(err)
+	if role != name+"_entry" {
+		t.Fatalf("entry role %q is not this target's own", role)
+	}
+	u, err := neturl.Parse(p.DSN)
+	must(err)
+	u.User = neturl.UserPassword(role, "entry-test-pw")
+	ep, err := backend.OpenPG(ctx, app, u.String())
+	must(err)
+	t.Cleanup(func() { ep.Close() })
+	var super, bypass bool
+	must(ep.Pool().QueryRow(ctx, `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`).Scan(&super, &bypass))
+	if super || bypass {
+		t.Fatal("entry role must not be superuser or bypass RLS")
+	}
+	if _, err := ep.Pool().Exec(ctx, `SELECT * FROM public.todos`); err == nil {
+		t.Fatal("entry role read a collection without becoming a request role")
+	}
+	if _, err := ep.Pool().Exec(ctx, `UPDATE app_private.app_users SET status = 'active'`); err == nil {
+		t.Fatal("entry role changed membership")
+	}
+
+	now := time.Now().UnixMilli()
+	var sent []string // "to code"
+	h, err := New(ep, Options{
+		Now:  func() int64 { return now },
+		Mail: func(_ context.Context, to, code string) error { sent = append(sent, to+" "+code); return nil },
+	})
+	must(err)
+	call := func(method, path string, body any, token string) res {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			must(json.NewEncoder(&buf).Encode(body))
+		}
+		r := httptest.NewRequest(method, path, &buf)
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		out := res{status: w.Code, body: map[string]any{}}
+		_ = json.Unmarshal(w.Body.Bytes(), &out.body)
+		return out
+	}
+	want := func(name string, ok bool, got any) {
+		t.Helper()
+		if !ok {
+			t.Fatalf("%s: got %+v", name, got)
+		}
+	}
+	J := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+
+	noMail, _ := New(ep, Options{})
+	w := httptest.NewRecorder()
+	noMail.ServeHTTP(w, httptest.NewRequest("POST", "/api/auth/start", bytes.NewBufferString(`{"email":"d@x.io"}`)))
+	want("no mailer: 503 for everyone", w.Code == 503, w.Code)
+
+	r := call("POST", "/api/auth/start", J("email", "nobody@x.io"), "")
+	want("stranger gets the same answer and costs no mail", r.status == 200 && r.body["ok"] == true && len(sent) == 0, r)
+	r = call("POST", "/api/auth/start", J("email", "e@x.io"), "")
+	want("disabled member gets no mail", r.status == 200 && len(sent) == 0, r)
+	r = call("POST", "/api/auth/start", J("email", " D@X.io "), "")
+	want("member is mailed a code", r.status == 200 && len(sent) == 1 && sent[0][:7] == "d@x.io ", sent)
+	code := sent[0][7:]
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	call("POST", "/api/auth/start", J("email", "d@x.io"), "")
+	want("second code within a minute is not sent", len(sent) == 1, sent)
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", wrong), "")
+	want("wrong code 401", r.status == 401 && r.body["error"] == "invalid_code", r)
+	r = call("POST", "/api/auth/verify", J("email", "nobody@x.io", "code", code), "")
+	want("code is bound to its email", r.status == 401, r)
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code), "")
+	tok, _ := r.body["token"].(string)
+	want("right code returns a token", r.status == 200 && len(tok) == 43 && r.body["email"] == "d@x.io", r)
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code), "")
+	want("a code signs in once", r.status == 401, r)
+	r = call("GET", "/api/auth/me", nil, tok)
+	want("me", r.status == 200 && r.body["email"] == "d@x.io", r)
+	r = call("GET", "/api/todos", nil, "")
+	want("no token 401", r.status == 401, r)
+	r = call("POST", "/api/todos", map[string]any{"request_id": "d1", "fields": J("title", " D 的待办 ")}, tok)
+	want("token creates, title trimmed", r.status == 201 && r.body["title"] == "D 的待办", r)
+	_, leaked := r.body["owner_id"]
+	_, leaked2 := r.body["request_hash"]
+	want("owner_id and request_hash are not exposed", !leaked && !leaked2, r)
+	r = call("GET", "/api/todos", nil, tok)
+	want("token lists its rows", r.status == 200 && len(r.body["items"].([]any)) == 1, r)
+	want("limit=-1 is 400", call("GET", "/api/todos?limit=-1", nil, tok).status == 400, nil)
+	want("bad cursor is 400", call("GET", "/api/todos?after=junk", nil, tok).status == 400, nil)
+
+	now += 61_000
+	call("POST", "/api/auth/start", J("email", "d@x.io"), "")
+	want("a new code after a minute", len(sent) == 2, sent)
+	code = sent[1][7:]
+	wrong = "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	for i := 0; i < 5; i++ {
+		call("POST", "/api/auth/verify", J("email", "d@x.io", "code", wrong), "")
+	}
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code), "")
+	want("locked after 5 wrong guesses", r.status == 401, r)
+
+	now += 61_000
+	call("POST", "/api/auth/start", J("email", "d@x.io"), "")
+	code = sent[2][7:]
+	now += codeTTL + 1
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code), "")
+	want("expired code 401", r.status == 401, r)
+
+	for i := 0; i < 6; i++ {
+		now += 61_000
+		call("POST", "/api/auth/start", J("email", "d@x.io"), "")
+	}
+	// A successful sign-in consumed the first code and its counter with it.
+	want("at most 5 codes an hour since the last sign-in", len(sent)-1 == 5, len(sent))
+
+	must(p.ApplyMembers(ctx, backend.MemberDiff{Disable: []string{"d@x.io"}}))
+	r = call("GET", "/api/todos", nil, tok)
+	want("disabled member 403 with a live token", r.status == 403 && r.body["error"] == "not_member", r)
+	must(p.ApplyMembers(ctx, backend.MemberDiff{Reactivate: []string{"d@x.io"}}))
+	want("signout", call("POST", "/api/auth/signout", nil, tok).status == 200, nil)
+	want("token dead after signout", call("GET", "/api/todos", nil, tok).status == 401, nil)
+
+	r = call("GET", "/api/health", nil, "")
+	want("health reports the write state without a token", r.status == 200 && r.body["ok"] == true && r.body["write_state"] == "open" && len(r.body) == 2, r)
+
+	// A code request takes the same time for members and strangers, and a
+	// mail that fails answers like any other request.
+	now += 3_600_001
+	mailed := 0
+	h2, err := New(ep, Options{
+		Now:        func() int64 { return now },
+		StartFloor: 150 * time.Millisecond,
+		Mail: func(context.Context, string, string) error {
+			mailed++
+			time.Sleep(60 * time.Millisecond)
+			return errors.New("mail down")
+		},
+	})
+	must(err)
+	timed := func(email string) (int, string, time.Duration) {
+		var buf bytes.Buffer
+		must(json.NewEncoder(&buf).Encode(J("email", email)))
+		w, began := httptest.NewRecorder(), time.Now()
+		h2.ServeHTTP(w, httptest.NewRequest("POST", "/api/auth/start", &buf))
+		return w.Code, strings.TrimSpace(w.Body.String()), time.Since(began)
+	}
+	sc, sb, sd := timed("nobody@x.io")
+	mc, mb, md := timed("d@x.io")
+	diff := sd - md
+	if diff < 0 {
+		diff = -diff
+	}
+	want("member was mailed", mailed == 1, mailed)
+	want("same answer for stranger and member with a failed mail", sc == 200 && mc == 200 && sb == mb, []any{sc, sb, mc, mb})
+	want("both wait for the floor", sd >= 145*time.Millisecond && md >= 145*time.Millisecond && diff < 40*time.Millisecond, []any{sd, md})
+}

@@ -1,0 +1,7 @@
+{
+  "auth": "email_otp",
+  "collections": [],
+  "site": {
+    "dir": "dist"
+  }
+}

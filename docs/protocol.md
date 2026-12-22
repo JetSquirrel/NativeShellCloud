@@ -1,0 +1,144 @@
+# The entry protocol
+
+Every NSH Cloud app talks to one HTTP origin, its **entry**. On Cloudflare the entry is the generated Worker
+(`internal/gen/worker.go` writes it); on AWS it is the entry function (`internal/entry`, deployed by
+`cmd/nshc-entry`). Both speak the protocol below: the same routes, status codes and error codes. That is what lets
+one client build keep working after a migration.
+
+The generated client (`generated/cloud.ts`) is the only caller an app needs. This page is for people writing a new
+entry, a test, or a proxy in front of one.
+
+## Rules that hold for every route
+
+- JSON in, JSON out. Requests carry `content-type: application/json`.
+- Authentication is `Authorization: Bearer <token>`. No cookies, so no CORS headers and no cross-site request forgery
+  surface.
+- An error is `{"error": "<code>", "detail"?: "...", "location"?: "..."}` with the status listed below.
+- Times are UTC milliseconds. Ids are lowercase UUIDs.
+- The path names no tenant, account or cloud. An entry serves one app; the hostname selects it.
+
+## Sign-in
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/auth/start` | `{"email"}` | `200 {"ok": true}`, whether or not the address is a member |
+| `POST /api/auth/verify` | `{"email", "code"}` | `200 {"token", "email", "expires_at"}` |
+| `GET /api/auth/me` | | `200 {"email"}` |
+| `POST /api/auth/signout` | | `200 {"ok": true}`, also for an unknown token |
+
+The rules, the same on both entries and checked by the same tests:
+
+- The code is 6 digits, lives 10 minutes, dies after 5 wrong attempts, and signs in once.
+- One code a minute and 5 an hour for a mailbox; a successful sign-in resets the count.
+- Only the SHA-256 of `email:code` and of the token is stored.
+- The token is 43 URL-safe characters and lives 30 days. Member status is checked on every request, so removing a
+  member ends their access at once.
+- `start` answers the same for members and strangers, sends mail only to members, and holds every answer for at
+  least 1500 ms so the time taken does not tell them apart. A mail that fails to send is logged and still answers
+  200.
+
+## Data
+
+`<collection>` is a collection of the app's `cloud.ts`. Rows are always the caller's own.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/<collection>?limit=&after=` | | `200 {"items": [record]}`, ordered by `created_at`, then `id` |
+| `POST /api/<collection>` | `{"request_id", "fields": {...}}` | `201 record` |
+| `PATCH /api/<collection>/<id>` | `{field: value, ...}` (flat, not wrapped) | `200 record` |
+| `DELETE /api/<collection>/<id>` | | `200 {"ok": true}` |
+| `POST /api/session` | | `200 {"ok": true}`: binds the signed-in identity on first use |
+
+- `limit` defaults to 100, at most 500. `after` is `<created_at>_<id>` of the last row seen.
+- `request_id` (1 to 64 characters) makes a create safe to retry: the same id returns the row as it is now. The same
+  id with different content is `409 request_conflict`.
+- A record is `{"id", "created_at", "updated_at", ...fields}`. The client cannot set `id`, the owner or the times.
+- A create may leave out a field that has a default: a boolean (its declared default) and a string that may be
+  empty (`min` 0; the default is the empty string). This is what lets the model grow under installed builds: an
+  app that does not know a newer field keeps creating records.
+- Whether a retried create carries "the same content" is decided by a hash of its fields as first sent. A field
+  at its default is not part of the hash, so a field added to the model later changes no earlier request.
+
+## Site
+
+An app may declare a static site (`site: site.static('dist')` in `cloud.ts`). Its entry then serves the files of
+that directory on every path outside `/api`. Everything in the directory is public. The rules are those Cloudflare
+applies to a Worker's static assets by default; the entry function implements the same ones
+(`internal/entry/site.go`):
+
+| Request | Answer |
+|---|---|
+| `/` | `index.html` |
+| `/dir/` | `dir/index.html` |
+| `/dir` | `307` to `/dir/` when `dir/index.html` exists |
+| `/page` | `page.html` |
+| `/page.html`, `/index.html` | `307` to `/page`, `/` |
+| `/assets/site.css` | the file |
+| anything else | the nearest `404.html` up the tree, with status 404 |
+
+Files and directories whose name starts with a dot are never served, and never uploaded. Only `GET` and `HEAD`.
+The files are part of a deploy, not of the data: a migration deploys them with the new entry and copies nothing.
+An app may be a site and nothing else (no collections); it still has members, sign-in and a write state.
+
+Not the same on both ends: caching headers and `ETag` values, and on Cloudflare a file is served without running
+the Worker, so the old end of a migration keeps serving the site while its `/api` answers `409 moved`.
+
+## Health
+
+`GET /api/health` needs no token and answers `{"ok": true, "write_state": "<state>"}`. `nshc migrate --entry-check`
+reads it to confirm that a newly deployed entry is connected to the database under preparation before the source
+stops taking writes.
+
+## Errors
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid` | A field fails the model, or the body is malformed. `detail` says which |
+| 401 | `unauthenticated` | No token, or one that is unknown, expired or signed out |
+| 401 | `invalid_code` | Wrong, expired or used code, or too many attempts |
+| 402 | `quota_exceeded` | Reserved. The app is over a limit of its plan. No entry sends it today; a hosted entry may. The client keeps the sign-in and raises it like any other code |
+| 403 | `not_member` | The address is not an active member |
+| 403 | `link_required` | The address already has an account that this end holds no identity for. A migration writes the identities of all active members, so this means the end was not reached by one |
+| 404 | `not_found` | No such route or collection |
+| 404 | `not_found_or_forbidden` | An update or delete touched no row |
+| 409 | `frozen` | A migration has stopped writes; reads still work |
+| 409 | `moved` | This end was migrated away. `location` is the current address |
+| 409 | `request_conflict` | A `request_id` reused with different content |
+| 503 | `mail_not_configured` | The entry has no mail sender |
+
+The client raises all of them as `CloudError` with the same `code`, plus `network` when the request never got an
+answer.
+
+## Write states
+
+One row per database says who may write. The entry reports it at `/api/health`; the migration moves it.
+
+| State | Who may write |
+|---|---|
+| `open` | Members |
+| `frozen` | Nobody |
+| `import` | The migration role only |
+| `probe` | The migration role and the two probe users of a migration |
+| `moved` | Nobody; writes answer `409 moved` with the new address |
+
+## Reserved names
+
+`session`, `auth` and `health` cannot be collection names.
+
+## Two implementations
+
+The protocol exists twice, in TypeScript (the Worker) and in Go (the entry function), with no shared code. They are
+kept in step by running the same sign-in checks against both and the same nsh app test through both
+(`internal/gen/testdata/worker_smoke.mjs`, `internal/entry/entry_test.go`, `internal/migrate/nshcross_test.go`).
+
+A third entry must pass the same checks. The ones that need nothing but HTTP are packaged as a command, which
+`internal/conformance/conformance_test.go` runs against both entries:
+
+```sh
+nshc conformance https://todo.example.com                      # anonymous checks; stores nothing
+nshc -C <project> conformance https://todo.example.com --email you@example.com --write
+```
+
+With `--email` the entry mails that member a code and the command asks for it. `--write` creates one record as that
+member, changes it and deletes it. Rules that need a clock or a mailbox under test control (code expiry, the hourly
+limit, lockout after 5 wrong codes) stay in the two test files above.
