@@ -20,10 +20,11 @@ import (
 // columns and rows.
 func fakeD1(t *testing.T) *httptest.Server {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "fake.sqlite")+"?_foreign_keys=on")
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(t.TempDir(), "fake.sqlite"))+"?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(1)
 	type stmt struct {
 		SQL    string `json:"sql"`

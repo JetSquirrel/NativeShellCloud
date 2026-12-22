@@ -5,9 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
-	_ "github.com/mattn/go-sqlite3" // SQLite is D1's engine
+	_ "modernc.org/sqlite" // SQLite is D1's engine (pure Go, no CGO required)
 
 	"nshc/internal/d1http"
 	"nshc/internal/gen"
@@ -23,7 +24,8 @@ type D1Local struct {
 
 // OpenD1Local opens (or creates) the SQLite file at path.
 func OpenD1Local(app *model.App, path string) (*D1Local, error) {
-	db, err := sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL")
+	dsn := "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}

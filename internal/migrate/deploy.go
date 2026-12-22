@@ -51,7 +51,11 @@ func Generate(dir string, p *project.Project) ([]string, error) {
 		if err := os.WriteFile(hist, []byte(mustJSON(p.App)), 0o644); err != nil {
 			return nil, err
 		}
-		out = append(out, strings.TrimPrefix(hist, dir+"/"))
+		rel, err := filepath.Rel(dir, hist)
+		if err != nil {
+			rel = hist
+		}
+		out = append(out, filepath.ToSlash(rel))
 	}
 	return out, nil
 }

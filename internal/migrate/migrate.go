@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 
@@ -49,7 +50,13 @@ type Options struct {
 // environment.
 func (e *Env) hook(ctx context.Context, command string, t *project.Target) error {
 	abs, _ := filepath.Abs(e.Dir)
-	c := exec.CommandContext(ctx, "sh", "-c", command)
+	shell, flag := "sh", "-c"
+	if runtime.GOOS == "windows" {
+		if _, err := exec.LookPath("sh"); err != nil {
+			shell, flag = "cmd", "/C"
+		}
+	}
+	c := exec.CommandContext(ctx, shell, flag, command)
 	c.Env = append(os.Environ(), "NSHC_PROJECT="+abs, "NSHC_TARGET="+t.Name, "NSHC_TARGET_KIND="+t.Kind, "NSHC_TARGET_LOCATOR="+t.Locator)
 	c.Stdout, c.Stderr = e.Out, e.Out
 	return c.Run()
