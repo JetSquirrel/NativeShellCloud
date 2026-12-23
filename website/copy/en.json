@@ -722,7 +722,7 @@
               ],
               [
                 "note",
-                "On a stand-in the address on the Ready line is a label for the target. Nothing listens until you run `nshc serve`."
+                "On a stand-in nothing listens yet: the Ready line names the command that runs its entry here."
               ]
             ]
           },

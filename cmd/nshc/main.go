@@ -88,7 +88,9 @@ Also:
 cloud.ts declares the app: auth, collections with their fields, and optionally
 site: site.static('<dir>'), a directory of files served next to the API.
 
-Global: -C <dir> runs in <dir>. --members-file <path> overrides cloud.members.json.
+-C <dir>, before the command, runs in <dir>. gen, deploy, dev, migrate and members take
+--members-file <path> in place of cloud.members.json. deploy, migrate and destroy ask before they
+create, move or delete; --yes answers for you, and without a terminal they stop unless it is given.
 `
 
 type multi []string
@@ -140,6 +142,10 @@ func main() {
 		err = cmdDestroy(ctx, dir, args[1:])
 	case "api":
 		err = cmdAPI(ctx, dir, args[1:])
+		var ae *backend.APIError
+		if errors.As(err, &ae) && ae.Code == "not_member" {
+			err = fmt.Errorf("%w\nan address signs in once before it reads or writes: `nshc api --as <email> signin`. It has to be in %s, and deployed", err, project.MembersFile)
+		}
 	case "entry-role":
 		err = cmdEntryRole(ctx, dir, args[1:])
 	case "serve":
@@ -396,7 +402,7 @@ func cmdGen(dir string, args []string) error {
 
 func cmdDeploy(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
-	target := fs.String("target", "", "cf or aws")
+	target := fs.String("target", "", "cf, aws or docker")
 	yes := fs.Bool("yes", false, "skip confirmations")
 	entry := fs.String("entry", "", "origin of the deployed entry of the target this command creates")
 	preview := fs.String("preview", "", "deploy a preview with this label, not the write end (default label: the git branch)")
@@ -596,12 +602,17 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 	if path == "" {
 		path = filepath.Join(dir, project.MembersFile)
 	}
-	m, err := project.LoadMembers(path)
-	if err != nil {
-		return err
-	}
 	if len(pos) == 0 {
 		return errors.New("usage: nshc members add|remove|list [<email>]")
+	}
+	m, err := project.LoadMembers(path)
+	if errors.Is(err, os.ErrNotExist) && pos[0] == "add" {
+		// The first member makes the file. It has to be an owner: the list
+		// is not valid without one.
+		m, err = &project.Members{Version: 1}, nil
+	}
+	if err != nil {
+		return err
 	}
 	switch pos[0] {
 	case "list":
@@ -842,6 +853,9 @@ func cmdAPI(ctx context.Context, dir string, args []string) error {
 	}
 	show := func(rs []backend.Record) error {
 		if *asJSON {
+			if rs == nil {
+				rs = []backend.Record{} // an empty list is [], not null
+			}
 			b, _ := json.MarshalIndent(rs, "", "  ")
 			fmt.Println(string(b))
 			return nil

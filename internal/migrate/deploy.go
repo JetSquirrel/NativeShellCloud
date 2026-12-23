@@ -160,9 +160,6 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Generate(e.Dir, e.P); err != nil {
-		return err
-	}
 	active := e.S.ActiveTarget()
 	if preview != "" {
 		active = e.S.Preview(preview)
@@ -199,6 +196,11 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		}
 	}
 
+	// generated/ and the model's history are written only once the model is
+	// known to be one the target can take: a refused change leaves no trace.
+	if _, err := Generate(e.Dir, e.P); err != nil {
+		return err
+	}
 	if prov.Real(e.Creds) {
 		e.printf("%s\n", prov.RealNote(e.Creds))
 		// Before the first thing is made in an account, see that the rest
@@ -309,7 +311,7 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	origin, err := prov.DeployEntry(ctx, e.site(), t2)
 	switch {
 	case errors.Is(err, provider.ErrNotBuiltIn):
-		e.row("Ready", "%s", t2.URL())
+		e.ready(t2)
 		return nil
 	case err != nil:
 		return fmt.Errorf("%s is ready, but its entry was not deployed: %w", t2.Name, err)
@@ -328,7 +330,7 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	e.printf("✓ Entry answers for %s\n", t2.Name)
 	if preview != "" {
 		// The app's public address stays with the write end.
-		e.row("Ready", "%s", t2.URL())
+		e.ready(t2)
 		return nil
 	}
 	switch err := prov.SwitchRoute(ctx, e.site(), t2); {
@@ -341,9 +343,23 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		}
 		e.row("Ready", "%s", e.S.Endpoint)
 	case errors.Is(err, provider.ErrNotBuiltIn):
-		e.row("Ready", "%s", t2.URL())
+		e.ready(t2)
 	default:
 		return fmt.Errorf("%s answers at %s, but the public address was not pointed at it: %w", t2.Name, origin, err)
 	}
 	return nil
+}
+
+// ready prints where the target answers. A stand-in has no address until
+// its entry is run here: the row says how, not a URL nothing listens at.
+func (e *Env) ready(t *project.Target) {
+	if t.Entry != "" {
+		e.row("Ready", "%s", t.URL())
+		return
+	}
+	serve := "nshc serve"
+	if t.Name != e.S.Active {
+		serve += " --target " + t.Name
+	}
+	e.row("Ready", "%s · on this machine. `%s` runs its entry at http://127.0.0.1:8787", t.Name, serve)
 }
