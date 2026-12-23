@@ -271,6 +271,9 @@ func Load(dir, membersPath string) (*Project, error) {
 // LoadMembers reads and validates a members file.
 func LoadMembers(path string) (*Members, error) {
 	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: the member list. `nshc members add <email> --role owner` creates it", err)
+	}
 	if err != nil {
 		return nil, err
 	}

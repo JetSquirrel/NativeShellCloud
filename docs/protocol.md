@@ -52,7 +52,7 @@ The rules, the same on both entries and checked by the same tests:
 - `limit` defaults to 100, at most 500. `after` is `<created_at>_<id>` of the last row seen.
 - `request_id` (1 to 64 characters) makes a create safe to retry: the same id returns the row as it is now. The same
   id with different content is `409 request_conflict`.
-- A record is `{"id", "created_at", "updated_at", ...fields}`. The client cannot set `id`, the owner or the times.
+- A record is `{"id", "request_id", "created_at", "updated_at", ...fields}`; `request_id` is the one it was created with. The client cannot set `id`, the owner or the times.
 - A create may leave out a field that has a default: a boolean (its declared default) and a string that may be
   empty (`min` 0; the default is the empty string). This is what lets the model grow under installed builds: an
   app that does not know a newer field keeps creating records.
@@ -101,9 +101,11 @@ stops taking writes.
 | 403 | `link_required` | The address already has an account that this end holds no identity for. A migration writes the identities of all active members, so this means the end was not reached by one |
 | 404 | `not_found` | No such route or collection |
 | 404 | `not_found_or_forbidden` | An update or delete touched no row |
+| 405 | `method_not_allowed` | The route exists, not with this method |
 | 409 | `frozen` | A migration has stopped writes; reads still work |
 | 409 | `moved` | This end was migrated away. `location` is the current address |
 | 409 | `request_conflict` | A `request_id` reused with different content |
+| 500 | `internal` | The entry failed; nothing about the cause is returned |
 | 503 | `mail_not_configured` | The entry has no mail sender |
 
 The client raises all of them as `CloudError` with the same `code`, plus `network` when the request never got an
@@ -123,7 +125,7 @@ One row per database says who may write. The entry reports it at `/api/health`; 
 
 ## Reserved names
 
-`session`, `auth` and `health` cannot be collection names.
+`session`, `auth`, `health` and `site` cannot be collection names.
 
 ## Two implementations
 

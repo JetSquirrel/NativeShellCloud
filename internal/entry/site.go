@@ -29,6 +29,8 @@ import (
 var siteTypes = map[string]string{
 	".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 	".webmanifest": "application/manifest+json", ".map": "application/json", ".xml": "application/xml",
+	// Not left to the host's table, which differs between a Mac and a container.
+	".sh": "text/x-sh; charset=utf-8",
 }
 
 // ServeSiteFile answers r with a file of the site (or the redirect to its

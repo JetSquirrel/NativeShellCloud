@@ -40,7 +40,7 @@ Continue? [y/N] y
 Invite       you@example.com
 ✓ Members synced from cloud.members.json
 ✓ Anonymous access rejected
-Ready        http://127.0.0.1:8787/t/cf-01/`],
+Ready        cf-01 · on this machine. \`nshc serve\` runs its entry at http://127.0.0.1:8787`],
 
   'start.serve': ['Terminal', 'sh', `nshc serve --dev-code 123456`, true],
 
@@ -283,7 +283,7 @@ Continue? [y/N] y (--yes)
 Invite       you@example.com
 ✓ Members synced from cloud.members.json
 ✓ Anonymous access rejected
-Ready        http://127.0.0.1:8787/t/cf-02/
+Ready        cf-02 · on this machine. \`nshc serve --target cf-02\` runs its entry at http://127.0.0.1:8787
 $ nshc status
 Write end   cf-01
 Endpoint    https://todo.example.com
