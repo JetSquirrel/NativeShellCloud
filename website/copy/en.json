@@ -1,6 +1,6 @@
 {
-  "title": "NSH Cloud — one backend you can move between clouds",
-  "description": "NSH Cloud gives a Native Shell app sign-in and private data from one cloud.ts, deploys it to Cloudflare or AWS, and migrates users and data between them while the app's source and installed builds stay the same.",
+  "title": "Native Shell Cloud — one backend, deployed to the cloud you choose",
+  "description": "Native Shell Cloud gives a Native Shell app sign-in and private data from one cloud.ts. nshc deploys it to Cloudflare or AWS, in your own account, with each cloud's own services and one protocol on both. The app's source and builds are the same on either cloud.",
   "skip": "Skip to content",
   "nav": {
     "how": "How it works",
@@ -18,15 +18,15 @@
     "github": "GitHub"
   },
   "badge": "Proof of concept",
-  "slogan": "One backend. Move it between clouds.",
+  "slogan": "One backend. Deploy it to the cloud you choose.",
   "yourAccount": "your own accounts",
-  "lead": "Declare your data and who may sign in, in one cloud.ts. nshc deploys it to Cloudflare or AWS and moves users and data between the two. The app you shipped keeps working: same source, same build, same address.",
+  "lead": "Declare your data and who may sign in, in one cloud.ts. nshc deploys it to Cloudflare or AWS, into your own account, with that cloud's own services. The app sees the same API on both, so it never knows which cloud it is on, and you can move from one to the other later.",
   "start": "Get started",
   "how": "How it works",
   "stats": [
-    "writes paused in a real migration",
-    "the whole migration",
-    "bytes of app source changed"
+    "clouds nshc deploys to today",
+    "file describes the backend",
+    "bytes of app source differ between clouds"
   ],
   "timeline": {
     "bar": "Cloudflare → AWS",
@@ -267,7 +267,7 @@
   "status": {
     "kicker": "Status",
     "title": "What is verified, and what is not",
-    "lead": "NSH Cloud is a proof of concept. By default everything runs on local stand-ins. The list on the left was also run on real accounts.",
+    "lead": "Native Shell Cloud is a proof of concept. By default everything runs on local stand-ins. The list on the left was also run on real accounts.",
     "doneTitle": "Run for real",
     "done": [
       "A migration in each direction between Cloudflare (Worker, D1) and AWS (Lambda, RDS)",
@@ -288,7 +288,7 @@
   },
   "roadmap": {
     "kicker": "Roadmap",
-    "title": "Next: a hosted NSH Cloud",
+    "title": "Next: a hosted Native Shell Cloud",
     "lead": "Today you bring your own Cloudflare and AWS accounts. The hosted form removes the accounts, the mail domain and the certificates, and keeps the exit: migrate to your own account with the same command. This is a design, not a service.",
     "phases": [
       {
@@ -320,14 +320,14 @@
     "failed": "Select and copy"
   },
   "footer": {
-    "line": "NSH Cloud is a proof of concept for Native Shell apps.",
+    "line": "Native Shell Cloud is a proof of concept for Native Shell apps.",
     "docs": "The design, the protocol and the test record are in the repository's docs folder."
   },
-  "archNote": "The bead is your data. It lives in one cloud at a time; the address under both never changes.",
+  "archNote": "nshc reads one cloud.ts and builds the same backend on each cloud. Cloudflare and AWS work today. Azure is planned and not built.",
   "demo": {
     "kicker": "Live demo",
     "title": "This page has a backend. Write to it.",
-    "lead": "The site you are reading is an NSH Cloud app: one cloud.ts, deployed with nshc deploy. Its pages are static files; the notes below are rows in its database, behind the same address.",
+    "lead": "The site you are reading is an Native Shell Cloud app: one cloud.ts, deployed with nshc deploy. Its pages are static files; the notes below are rows in its database, behind the same address.",
     "points": [
       [
         "Sign in",
@@ -364,7 +364,7 @@
     "idle": "Requests to the backend show here.",
     "noscript": "The demo needs JavaScript. The rest of the page does not.",
     "errors": {
-      "offline": "The backend did not answer. This copy of the page may not be served by an NSH Cloud entry.",
+      "offline": "The backend did not answer. This copy of the page may not be served by an Native Shell Cloud entry.",
       "invalid": "That does not look right. Check it and try again.",
       "invalid_code": "Wrong or expired code.",
       "mail_not_configured": "This deployment has no mail sender, so it cannot send codes.",
@@ -373,15 +373,6 @@
       "unauthenticated": "The session ended. Sign in again.",
       "other": "The backend refused that."
     }
-  },
-  "move": {
-    "label": "The migration of 2026-12-22, replayed from its log",
-    "address": "one address, the one the app was built with",
-    "play": "Replay the real migration",
-    "again": "Replay",
-    "rest": "One write a second was sent to the address while it moved. Press replay, or point at a second.",
-    "live": "Right now this page’s data is on {cloud}, write state {state}.",
-    "dash": "not the write end"
   },
   "probe": {
     "title": "Try to get in without signing in",
@@ -404,5 +395,11 @@
   "conform": {
     "title": "Any entry can be checked from outside",
     "lead": "nshc conformance speaks only HTTP, so it works on an entry you did not deploy. This is its output against this site on 2026-12-23, without a sign-in."
+  },
+  "tree": {
+    "bar": "one protocol",
+    "here": "this page",
+    "live": "This page is answered by {cloud} right now, write state {state}.",
+    "planned": "planned, not built"
   }
 }

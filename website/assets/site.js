@@ -57,7 +57,7 @@ for (const t of document.querySelectorAll('[data-timeline]')) {
 }
 
 // The live demo: sign in with an emailed code, then keep notes in this site's
-// own database. Everything goes through /api, the protocol every NSH Cloud
+// own database. Everything goes through /api, the protocol every Native Shell Cloud
 // entry speaks (docs/protocol.md). The token stays in this browser only.
 for (const box of document.querySelectorAll('[data-demo]')) {
   const copy = JSON.parse(box.querySelector('[data-demo-copy]').textContent);
@@ -196,60 +196,14 @@ for (const box of document.querySelectorAll('[data-demo]')) {
   }
 }
 
-// The hero's picture replays the measured migration: the cell under the
-// pointer, or the one the replay has reached, decides where the bead is.
-for (const fig of document.querySelectorAll('[data-move]')) {
-  const cells = [...fig.querySelectorAll('.move__cells i')];
-  const readout = fig.querySelector('[data-readout]'), play = fig.querySelector('[data-play]');
-  const freeze = Number(fig.dataset.freeze), cut = Number(fig.dataset.switch);
-  const rest = readout.textContent;
-  let home = 'cf', timer = 0;
-
-  const show = (cell) => {
-    for (const c of cells) c.classList.toggle('is-now', c === cell);
-    if (!cell) {
-      fig.dataset.phase = home;
-      fig.style.setProperty('--p', home === 'aws' ? 1 : 0);
-      readout.textContent = rest;
-      return;
-    }
-    const t = Number(cell.dataset.t);
-    fig.dataset.phase = t < freeze ? 'cf' : t < cut ? 'frozen' : 'aws';
-    fig.style.setProperty('--p', Math.min(1, Math.max(0, (t - freeze) / (cut - freeze))));
-    readout.replaceChildren();
-    const b = document.createElement('b');
-    b.textContent = t + ' s';
-    readout.append(b, cell.dataset.say ? ' · ' + cell.dataset.say : '');
-  };
-  const stop = () => { clearInterval(timer); timer = 0; };
-
-  for (const c of cells) {
-    c.addEventListener('pointerenter', () => { stop(); show(c); });
-  }
-  fig.querySelector('.move__cells').addEventListener('pointerleave', () => { if (!timer) show(null); });
-
-  play.hidden = false;
-  play.addEventListener('click', () => {
-    stop();
-    let i = 0;
-    play.textContent = fig.dataset.again;
-    show(cells[0]);
-    // 74 seconds of log in about 9.
-    timer = setInterval(() => {
-      i += 1;
-      if (i >= cells.length) { stop(); setTimeout(() => { if (!timer) show(null); }, 2200); return; }
-      show(cells[i]);
-    }, 120);
-  });
-
-  // Where this very page's data is now, asked from its own backend.
+// The hero: which cloud answers this very page, asked from its own backend.
+for (const fig of document.querySelectorAll('[data-tree]')) {
   try {
     const res = await fetch('/api/health');
     const state = (await res.json()).write_state;
     const cloud = res.headers.get('cf-ray') ? 'Cloudflare' : res.headers.get('x-amzn-requestid') || res.headers.get('x-amz-cf-id') ? 'AWS' : null;
     if (res.ok && state && cloud) {
-      home = cloud === 'AWS' ? 'aws' : 'cf';
-      if (!timer && !fig.querySelector('.is-now')) show(null);
+      fig.dataset.home = cloud === 'AWS' ? 'aws' : 'cf';
       const line = fig.querySelector('[data-live-line]');
       const [before, mid, after] = fig.dataset.live.split(/\{cloud\}|\{state\}/);
       const b1 = document.createElement('b'), b2 = document.createElement('b');

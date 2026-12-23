@@ -1,4 +1,4 @@
-/* NSH Cloud website. The design language is Native Shell's (nsh.dev): one ink
+/* Native Shell Cloud website. The design language is Native Shell's (nsh.dev): one ink
    blue-black ground (white in light), one citrus accent, tinted status
    colours, hierarchy from type, hairlines and surface depth. See README.md. */
 
@@ -140,35 +140,31 @@ html[lang^="zh"] p { text-wrap-style: pretty; }
 .art__bead-hi { stop-color: var(--bead-hi); } .art__bead { stop-color: var(--bead); } .art__bead-lo { stop-color: var(--bead-lo); }
 
 /* The moving picture. data-phase says where the data is: cf, frozen (on its way), aws. */
-.move { margin: 0; }
-.move svg { display: block; width: 100%; height: auto; overflow: visible; }
-.move__arch { fill: none; stroke: url(#arch-off); stroke-width: 40; stroke-linejoin: round; filter: drop-shadow(0 2px 5px var(--art-shadow)); }
-.move__arch--on { stroke: url(#arch-on); opacity: 0; transition: opacity 0.35s; filter: none; }
-.move[data-phase="cf"] .move__arch--cf, .move[data-phase="aws"] .move__arch--aws { opacity: 1; }
-.move__bead { transform: translateX(calc(var(--p, 0) * 184px)); transition: transform 0.3s linear; }
-.move[data-phase="frozen"] .move__bead circle { filter: saturate(0.3); }
-.move__ground { stroke: var(--foreground); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
-.move text { text-anchor: middle; fill: var(--foreground); font-family: var(--font-display); }
-.move__name { font-size: 19px; font-weight: 560; }
-.move__address { fill: var(--muted-foreground) !important; font-family: var(--font) !important; font-size: 13.5px; }
-.move__state text { display: none; font-family: var(--font-mono); font-size: 13px; }
-.move[data-phase="cf"] .move__state--cf [data-s="open"], .move[data-phase="aws"] .move__state--aws [data-s="open"] { display: inline; fill: var(--up); }
-.move[data-phase="frozen"] .move__state--cf [data-s="frozen"] { display: inline; fill: var(--warn); }
-.move[data-phase="aws"] .move__state--cf [data-s="moved"] { display: inline; fill: var(--info); }
-.move:is([data-phase="cf"], [data-phase="frozen"]) .move__state--aws [data-s="none"] { display: inline; fill: var(--faint); font-family: var(--font); }
-.move figcaption { margin-top: 0.4rem; color: var(--muted-foreground); font-size: 0.8rem; }
-.move__cells { height: 34px; margin-top: 0.5rem; padding: 5px; border-radius: 9px; }
-.move__cells i { cursor: default; }
-.move__cells i.is-now { outline: 2px solid var(--foreground); outline-offset: 1px; }
-.move__foot { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; margin-top: 0.7rem; }
-.move__readout { flex: 1 1 0; min-height: 2.9em; color: var(--muted-foreground); font-size: 0.88rem; }
-.move__readout b { color: var(--foreground); font-family: var(--font-mono); font-weight: 500; }
-.move__foot .button { flex: none; height: 2.2rem; padding: 0 0.85rem; font-size: 0.86rem; }
-.move__live { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line); color: var(--muted-foreground); font-size: 0.84rem; }
-.move__live b { color: var(--foreground); font-weight: 560; }
 .badge { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 0.8rem; }
 .badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
-.hero h1 { margin-top: 1.4rem; font-family: var(--font-display); font-size: clamp(3.4rem, 8vw, 7rem); font-weight: 560; line-height: 0.98; letter-spacing: -0.035em; }
+.tree { margin: 0; }
+.tree svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tree__branch { fill: none; stroke: url(#branch); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.tree__branch--off { stroke: var(--faint); stroke-width: 3; stroke-dasharray: 3 9; }
+.tree__node rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; filter: drop-shadow(0 2px 6px var(--art-shadow)); }
+.tree__node--off rect { fill: none; stroke: var(--faint); stroke-dasharray: 4 6; filter: none; }
+.tree text { text-anchor: middle; fill: var(--foreground); font-family: var(--font-display); }
+.tree__name { font-size: 20px; font-weight: 560; }
+.tree__sub { fill: var(--muted-foreground) !important; font-family: var(--font-mono) !important; font-size: 10.5px; }
+.tree__node--off text { fill: var(--faint) !important; }
+.tree__plan { font-family: var(--font) !important; font-size: 12px; }
+.tree__here { display: none; fill: var(--up) !important; font-family: var(--font) !important; font-size: 12px; }
+.tree[data-home="cf"] [data-cloud="cf"] .tree__here, .tree[data-home="aws"] [data-cloud="aws"] .tree__here { display: inline; }
+.tree[data-home="cf"] .tree__node[data-cloud="cf"] rect, .tree[data-home="aws"] .tree__node[data-cloud="aws"] rect { stroke: var(--citrus); stroke-width: 2; }
+.tree__bar { fill: var(--muted-foreground) !important; font-family: var(--font) !important; font-size: 13.5px; }
+.tree__root { fill: var(--foreground); }
+.tree__cli { fill: var(--background) !important; font-family: var(--font-mono) !important; font-size: 15px; font-weight: 500; }
+.tree__file { fill: var(--muted-foreground) !important; font-family: var(--font-mono) !important; font-size: 13.5px; }
+.tree figcaption { margin-top: 0.6rem; color: var(--muted-foreground); font-size: 0.86rem; line-height: 1.5; }
+.tree__live { margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid var(--line); color: var(--muted-foreground); font-size: 0.84rem; }
+.tree__live b { color: var(--foreground); font-weight: 560; }
+.hero h1 { margin-top: 1.4rem; font-family: var(--font-display); font-size: clamp(2.9rem, 6.2vw, 5.4rem); font-weight: 560; line-height: 1; letter-spacing: -0.035em; }
+.hero h1 span { display: block; color: var(--citrus); }
 .hero__slogan { margin-top: 1rem; color: var(--citrus); font-family: var(--font-display); font-size: clamp(1.45rem, 2.9vw, 2.5rem); font-weight: 400; line-height: 1.14; letter-spacing: -0.02em; }
 .hero__clouds { display: flex; flex-wrap: wrap; gap: 0.4rem 0; margin: 1.4rem 0 0; padding: 0; list-style: none; font-family: var(--font-display); font-size: clamp(1rem, 1.4vw, 1.2rem); font-weight: 300; }
 .hero__clouds li + li::before { content: "/"; margin: 0 0.8rem; color: var(--faint); }
@@ -338,7 +334,7 @@ td strong { color: var(--citrus); font-weight: 560; }
 
 @media (max-width: 1080px) {
   .hero__inner, .split { grid-template-columns: minmax(0, 1fr); }
-  .move { max-width: 34rem; }
+  .tree { max-width: 34rem; }
   .cards { --cols: 2 !important; }
   .path { grid-template-columns: minmax(0, 1fr); }
   .path__arrow { transform: rotate(90deg); justify-self: center; }

@@ -1,4 +1,4 @@
-# NSH Cloud website
+# Native Shell Cloud website
 
 One page, in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
 
@@ -48,17 +48,17 @@ read as one family:
 ## Writing
 
 - English and Chinese are written together. Numbers, commands and code stay in `build.mjs`.
-- "NSH Cloud" is the product; `nshc` is the command, in code only.
+- "Native Shell Cloud" is the product; `nshc` is the command, in code only.
 - Chinese headings do not end with "。".
 - The hosted service is described as a design until it exists.
 
 ## The live demo
 
-The home page has a demo that writes to the site's own backend. The site is an NSH Cloud app (`cloud.ts`): its
+The home page has a demo that writes to the site's own backend. The site is an Native Shell Cloud app (`cloud.ts`): its
 pages are the static site, and `notes` is its one collection. The demo's script (`assets/site.js`) signs in with an
 emailed code and then lists, adds and deletes notes through `/api`, the same protocol every entry speaks.
 
-- Sign-in is by invitation, like every NSH Cloud app: a code goes only to an address in the member list. The
+- Sign-in is by invitation, like every Native Shell Cloud app: a code goes only to an address in the member list. The
   committed `cloud.members.json` holds a placeholder; deploy with `--members-file <path outside the repository>` to
   keep real addresses out of version control.
 - Codes are mailed only when the deployment has a sender (`NSHC_MAIL_FROM`, on a domain onboarded to Cloudflare
@@ -68,11 +68,14 @@ emailed code and then lists, adds and deletes notes through `/api`, the same pro
 
 ## The hero
 
-The picture is the product's one idea, drawn with its mark by `moving()` in `build.mjs`: two arches for the two
-clouds, a bead for the data, a line under both for the address that never changes. It replays the migration
-measured on 2026-12-22: every cell is one second of `PROBE`, and the bead is where the data was at that second.
-The line under it is live: the page asks its own `/api/health` and says which cloud answered and in which write
-state.
+The site's subject is deploying one backend to more than one cloud. Migration is one section, not the headline.
+
+The picture is drawn by `targets()` in `build.mjs`: `cloud.ts` and `nshc deploy` at the root, one bar for the one
+protocol, and a branch up to each cloud. A solid branch is a cloud nshc deploys to today. The dashed branch (Azure) is planned
+and not built; when it works, make it solid and change the first number under the lead. The page asks its own
+`/api/health` which cloud answered and marks that branch.
+
+The mark is a cloud with a command prompt in it (`LOGO` in `build.mjs`, `assets/favicon.svg`).
 
 ## What each section has to show
 
@@ -81,7 +84,7 @@ shows the thing itself, not a description of it.
 
 | Claim | What the visitor can check |
 |---|---|
-| Data moves between clouds | The hero's replay of the measured log |
+| The same backend runs on either cloud | The hero marks the cloud answering this page; the migration section shows the measured log of a move |
 | This page has a backend | The notes demo, writing to the site's own database |
 | One protocol on both clouds | `nshc conformance` output against this site, as printed |
 | Rules you can test from outside | Five requests sent from the visitor's browser, each next to what must come back |

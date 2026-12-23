@@ -1,4 +1,4 @@
-// Builds the NSH Cloud website into dist/: one page in English (/) and in
+// Builds the Native Shell Cloud website into dist/: one page in English (/) and in
 // Chinese (/zh-CN/). No dependencies: `node build.mjs`.
 //
 // Words live in copy/<lang>.json, with the same keys in both. Numbers,
@@ -17,7 +17,7 @@ const PROBE = [[-3,'ok'],[-1,'ok'],[0,'ok'],[1,'ok'],[3,'ok'],[4,'ok'],[5,'ok'],
 const T0 = -3, T1 = 70;
 const LEGEND = [['ok', '0–28 s', '200'], ['frozen', '29–44 s', '409 frozen'], ['moved', '46–48 s', '409 moved'], ['gap', '50–55 s', '522'], ['relogin', '53 s →', '401']];
 const SWATCH = { ok: 'var(--up)', frozen: 'var(--warn)', moved: 'var(--info)', gap: 'var(--danger)', relogin: 'var(--citrus)' };
-const STATS = ['28 s', '50 s', '0'];
+const STATS = ['2', '1', '0'];
 
 // The hosts the app test ran on (true) and the ones it has not (false).
 const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], ['Web', true], ['iOS simulator', true], ['Android', false], ['Windows', false], ['Linux', false]];
@@ -125,7 +125,9 @@ const codePanel = (file, code, lang, c, copy = false) => `
           <pre><code>${highlight(code, lang)}</code></pre>
         </div>`;
 
-const LOGO = `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 25V15.5a5.5 5.5 0 0 1 11 0V25M16 15.5a5.5 5.5 0 0 1 11 0V25" stroke="var(--citrus)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21.5" cy="21" r="2.5" fill="currentColor"/></svg>`;
+// The mark: a cloud with a command prompt in it. nshc is a command line that
+// makes clouds, and that is all the mark says.
+const LOGO = `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M9.5 25.5a6.5 6.5 0 0 1-1.2-12.9 8.6 8.6 0 0 1 16.3-1.5A7.3 7.3 0 0 1 23.2 25.5Z" fill="#93c821"/><path d="M11.5 14.5l4 3.5-4 3.5M17.5 21.5h4" stroke="#17181c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function timeline(c) {
   const seen = new Map(PROBE);
@@ -154,46 +156,36 @@ function timeline(c) {
 }
 
 
-// The hero's picture is the product's one idea, drawn with its mark: two
-// arches for two clouds, a bead for the data, a line under both for the
-// address that does not change. It replays the measured migration: each cell
-// is one second of PROBE, and the bead is where the data was at that second.
-const FREEZE = 29, SWITCH = 46;
-function moving(c) {
-  const seen = new Map(PROBE);
-  let cells = '';
-  for (let t = T0; t <= T1; t++) {
-    const k = seen.get(t);
-    cells += `<i data-t="${t}"${k ? ` data-k="${k}" data-say="${esc(c.timeline.says[k])}"` : ''}></i>`;
-  }
-  const arch = (x) => `M${x} 362V214a92 92 0 0 1 184 0V362`;
-  const side = (x, name, cls) => `
-          <text class="move__name" x="${x}" y="262">${name}</text>
-          <g class="move__state move__state--${cls}" transform="translate(${x} 288)">
-            <text data-s="open">open</text><text data-s="frozen">frozen</text><text data-s="moved">moved</text><text data-s="none">${esc(c.move.dash)}</text>
+// The hero figure is the product's one idea: nshc at the root, one protocol
+// as the bar, and a branch up to each cloud. A solid branch is a cloud nshc
+// deploys to today; the dashed one is planned and not built. The page asks its own
+// /api/health which cloud answered, and that branch is marked.
+function targets(c) {
+  const t = c.tree;
+  const card = (x, key, name, sub, off) => `
+          <g class="tree__node${off ? ' tree__node--off' : ''}" data-cloud="${key}">
+            <rect x="${x - 78}" y="44" width="156" height="104" rx="18"/>
+            <text class="tree__name" x="${x}" y="88">${esc(name)}</text>
+            <text class="tree__sub" x="${x}" y="111">${esc(sub)}</text>
+            ${off ? `<text class="tree__plan" x="${x}" y="133">${esc(t.planned)}</text>` : `<text class="tree__here" x="${x}" y="133">● ${esc(t.here)}</text>`}
           </g>`;
   return `
-      <figure class="move rise" style="--i:3" data-move data-phase="cf" data-freeze="${FREEZE}" data-switch="${SWITCH}" data-live="${esc(c.move.live)}" data-again="${esc(c.move.again)}">
-        <svg viewBox="0 0 560 420" role="img" aria-label="${esc(c.archNote)}">
+      <figure class="tree rise" style="--i:3" data-tree data-live="${esc(t.live)}">
+        <svg viewBox="0 0 560 446" role="img" aria-label="${esc(c.archNote)}">
           <defs>
-            <linearGradient id="arch-on" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#c9f060"/><stop offset="0.55" stop-color="#93c821"/><stop offset="1" stop-color="#5f8a10"/></linearGradient>
-            <linearGradient id="arch-off" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="art__hi"/><stop offset="0.6" class="art__mid"/><stop offset="1" class="art__lo"/></linearGradient>
-            <radialGradient id="bead" cx="0.36" cy="0.3" r="0.8"><stop offset="0" class="art__bead-hi"/><stop offset="0.35" class="art__bead"/><stop offset="1" class="art__bead-lo"/></radialGradient>
+            <linearGradient id="branch" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="148"><stop offset="0" stop-color="#5f8a10"/><stop offset="0.5" stop-color="#93c821"/><stop offset="1" stop-color="#c9f060"/></linearGradient>
           </defs>
-          <g class="move__bead"><circle cx="188" cy="338" r="21" fill="url(#bead)"/></g>
-          <path class="move__arch" d="${arch(96)}"/><path class="move__arch" d="${arch(280)}"/>
-          <path class="move__arch move__arch--on move__arch--cf" d="${arch(96)}"/>
-          <path class="move__arch move__arch--on move__arch--aws" d="${arch(280)}"/>${side(188, 'Cloudflare', 'cf')}${side(372, 'AWS', 'aws')}
-          <path class="move__ground" d="M36 362H524"/>
-          <text class="move__address" x="280" y="392">${esc(c.move.address)}</text>
+          <path class="tree__branch tree__branch--off" d="M280 262H420a30 30 0 0 0 30-30V148"/>
+          <path class="tree__branch" data-cloud="aws" d="M280 262H140a30 30 0 0 1-30-30V148"/>
+          <path class="tree__branch" data-cloud="cf" d="M280 262V148"/>
+          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(110, 'aws', 'AWS', 'Lambda · PostgreSQL')}${card(280, 'cf', 'Cloudflare', 'Worker · D1')}${card(450, 'azure', 'Azure', 'Functions · PostgreSQL', true)}
+          <text class="tree__bar" x="182" y="290">${esc(t.bar)}</text>
+          <rect class="tree__root" x="212" y="346" width="136" height="50" rx="25"/>
+          <text class="tree__cli" x="280" y="378">nshc deploy</text>
+          <text class="tree__file" x="280" y="424">cloud.ts</text>
         </svg>
-        <figcaption>${esc(c.move.label)}</figcaption>
-        <div class="move__cells timeline__cells" role="img" aria-label="${esc(c.timeline.title)}">${cells}</div>
-        <div class="move__foot">
-          <p class="move__readout" data-readout aria-live="polite">${esc(c.move.rest)}</p>
-          <button class="button button--secondary" type="button" data-play hidden>${esc(c.move.play)}</button>
-        </div>
-        <p class="move__live" data-live-line hidden></p>
+        <figcaption>${esc(c.archNote)}</figcaption>
+        <p class="tree__live" data-live-line hidden></p>
       </figure>`;
 }
 
@@ -271,7 +263,7 @@ function page(c, lang) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(c.title)}</title>
 <meta name="description" content="${esc(c.description)}">
-<meta property="og:title" content="NSH Cloud">
+<meta property="og:title" content="Native Shell Cloud">
 <meta property="og:description" content="${esc(c.slogan)}">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
@@ -287,8 +279,8 @@ function page(c, lang) {
 <a class="skip" href="#main">${esc(c.skip)}</a>
 <header class="site-nav">
   <div class="site-nav__inner">
-    <a class="brand" href="${zh ? './' : './'}" aria-label="NSH Cloud">${LOGO}<span>NSH Cloud</span></a>
-    <nav class="site-nav__links" aria-label="NSH Cloud">
+    <a class="brand" href="${zh ? './' : './'}" aria-label="Native Shell Cloud">${LOGO}<span>Native Shell Cloud</span></a>
+    <nav class="site-nav__links" aria-label="Native Shell Cloud">
       <a href="#demo">${esc(c.nav.demo)}</a>
       <a href="#how">${esc(c.nav.how)}</a>
       <a href="#migration">${esc(c.nav.migration)}</a>
@@ -314,10 +306,9 @@ function page(c, lang) {
     <div class="band__inner hero__inner">
       <div>
         <span class="badge rise"><i></i>${esc(c.badge)}</span>
-        <h1 class="rise" style="--i:1">NSH Cloud</h1>
+        <h1 class="rise" style="--i:1">Native Shell <span>Cloud</span></h1>
         <p class="hero__slogan rise" style="--i:1">${esc(c.slogan)}</p>
         <ul class="hero__clouds rise" style="--i:2"><li>Cloudflare</li><li>AWS</li><li>${esc(c.yourAccount)}</li></ul>
-        <p class="hero__note rise" style="--i:2">${esc(c.archNote)}</p>
         <p class="hero__lead rise" style="--i:2">${esc(c.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
           <a class="button button--accent" href="#start">${esc(c.start)}</a>
@@ -327,7 +318,7 @@ function page(c, lang) {
         <dl class="hero__stats rise" style="--i:4">${STATS.map((n, i) => `
           <div><dt>${esc(c.stats[i])}</dt><dd>${n}</dd></div>`).join('')}
         </dl>
-      </div>${moving(c)}
+      </div>${targets(c)}
     </div>
   </section>
 ${demo(c)}
@@ -505,7 +496,7 @@ await writeFile(here('dist/404.html'), `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Not found · NSH Cloud</title>
+<title>Not found · Native Shell Cloud</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <style>
   html { background: #0e1016; color: #e8eaf0; font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -520,7 +511,7 @@ await writeFile(here('dist/404.html'), `<!doctype html>
 <main>
   <p class="code">404</p>
   <p>This page does not exist. 没有这个页面。</p>
-  <p><a href="/">NSH Cloud</a> · <a href="/zh-CN/">简体中文</a></p>
+  <p><a href="/">Native Shell Cloud</a> · <a href="/zh-CN/">简体中文</a></p>
 </main>
 </body>
 </html>

@@ -1,6 +1,6 @@
 {
-  "title": "NSH Cloud — 一个可以在云之间搬走的后端",
-  "description": "NSH Cloud 用一份 cloud.ts 给 Native Shell 应用提供登录和私有数据，部署到 Cloudflare 或 AWS，并在两者之间迁移用户和数据，应用的源码和已安装的版本保持不变。",
+  "title": "Native Shell Cloud — 一份后端，部署到你选的云",
+  "description": "Native Shell Cloud 用一份 cloud.ts 给 Native Shell 应用提供登录和私有数据。nshc 把它部署到你自己账号下的 Cloudflare 或 AWS，用各家云自己的服务，两边是同一个协议。应用的源码和构建产物在哪朵云上都一样。",
   "skip": "跳到正文",
   "nav": {
     "how": "工作方式",
@@ -18,15 +18,15 @@
     "github": "GitHub"
   },
   "badge": "概念验证",
-  "slogan": "一个后端，可以在云之间搬走",
+  "slogan": "一份后端，部署到你选的云",
   "yourAccount": "用你自己的账号",
-  "lead": "在一份 cloud.ts 里声明数据和谁能登录。nshc 把它部署到 Cloudflare 或 AWS，并在两者之间迁移用户和数据。已发布的应用照常使用：源码不变，安装包不变，地址不变。",
+  "lead": "在一份 cloud.ts 里声明数据和谁能登录。nshc 把它部署到你自己账号下的 Cloudflare 或 AWS，用的是那朵云自己的服务。应用在两边看到的是同一套接口，所以它不知道自己在哪朵云上，你以后也可以从一朵换到另一朵。",
   "start": "快速开始",
   "how": "工作方式",
   "stats": [
-    "一次真实迁移的停写时间",
-    "整次迁移",
-    "应用源码改动的字节数"
+    "nshc 今天能部署的云",
+    "份文件描述整个后端",
+    "两朵云之间应用源码相差的字节数"
   ],
   "timeline": {
     "bar": "Cloudflare → AWS",
@@ -267,7 +267,7 @@
   "status": {
     "kicker": "验证状态",
     "title": "哪些验证过，哪些还没有",
-    "lead": "NSH Cloud 是概念验证。默认全部在本地替身上运行。左边这些另外在真实账号上跑过。",
+    "lead": "Native Shell Cloud 是概念验证。默认全部在本地替身上运行。左边这些另外在真实账号上跑过。",
     "doneTitle": "真实环境跑过",
     "done": [
       "Cloudflare（Worker、D1）与 AWS（Lambda、RDS）之间，两个方向各一次迁移",
@@ -288,7 +288,7 @@
   },
   "roadmap": {
     "kicker": "路线",
-    "title": "下一步：托管的 NSH Cloud",
+    "title": "下一步：托管的 Native Shell Cloud",
     "lead": "现在需要自带 Cloudflare 和 AWS 账号。托管形态去掉账号、发信域名和证书这些准备工作，同时保留出口：用同一条命令迁到你自己的账号。目前只有设计，没有服务。",
     "phases": [
       {
@@ -320,14 +320,14 @@
     "failed": "请手动选中复制"
   },
   "footer": {
-    "line": "NSH Cloud 是面向 Native Shell 应用的概念验证。",
+    "line": "Native Shell Cloud 是面向 Native Shell 应用的概念验证。",
     "docs": "设计、协议和验证记录在仓库的 docs 目录里。"
   },
-  "archNote": "小球是你的数据。它同一时刻只在一朵云里；两朵云下面的地址始终不变。",
+  "archNote": "nshc 读一份 cloud.ts，在每朵云上建出同一个后端。Cloudflare 和 AWS 今天可用。Azure 在计划中，还没有做。",
   "demo": {
     "kicker": "在线示例",
     "title": "这个页面有后台，写点东西进去",
-    "lead": "你正在看的这个网站本身就是一个 NSH Cloud 应用：一个 cloud.ts，用 nshc deploy 部署。页面是静态文件；下面的笔记是它数据库里的行，和页面在同一个地址后面。",
+    "lead": "你正在看的这个网站本身就是一个 Native Shell Cloud 应用：一个 cloud.ts，用 nshc deploy 部署。页面是静态文件；下面的笔记是它数据库里的行，和页面在同一个地址后面。",
     "points": [
       [
         "登录",
@@ -364,7 +364,7 @@
     "idle": "发给后台的请求会显示在这里。",
     "noscript": "示例需要 JavaScript，页面其余部分不需要。",
     "errors": {
-      "offline": "后台没有应答。这份页面可能不是由 NSH Cloud 入口提供的。",
+      "offline": "后台没有应答。这份页面可能不是由 Native Shell Cloud 入口提供的。",
       "invalid": "格式不对，检查后再试。",
       "invalid_code": "验证码错误或已过期。",
       "mail_not_configured": "这个部署没有配置发信，发不了验证码。",
@@ -373,15 +373,6 @@
       "unauthenticated": "会话已结束，请重新登录。",
       "other": "后台拒绝了这个请求。"
     }
-  },
-  "move": {
-    "label": "2026-12-22 的那次迁移，按日志重放",
-    "address": "同一个地址，也就是应用构建时写进去的那个",
-    "play": "重放这次真实迁移",
-    "again": "重放",
-    "rest": "迁移期间每秒向这个地址写入一次。点重放，或把指针移到某一秒上。",
-    "live": "此刻本页的数据在 {cloud}，写入状态 {state}。",
-    "dash": "不是写端"
   },
   "probe": {
     "title": "不登录，试试能不能进来",
@@ -404,5 +395,11 @@
   "conform": {
     "title": "任何入口都可以从外部检查",
     "lead": "nshc conformance 只走 HTTP，所以对不是你部署的入口也能用。下面是它在 2026-12-23 对本站的输出，未登录。"
+  },
+  "tree": {
+    "bar": "同一个协议",
+    "here": "本页在这里",
+    "live": "此刻回答本页的是 {cloud}，写入状态 {state}。",
+    "planned": "计划中，尚未实现"
   }
 }

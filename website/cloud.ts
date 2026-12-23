@@ -1,6 +1,6 @@
 import { app, auth, collection, field, site } from 'nsh-cloud'
 
-// The website is an NSH Cloud app itself: its pages are the site, and the
+// The website is an Native Shell Cloud app itself: its pages are the site, and the
 // notes of the demo on the home page are its one collection.
 export default app({
   auth: auth.emailOTP(),
