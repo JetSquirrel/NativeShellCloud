@@ -5,6 +5,7 @@
 // commands and code stay in this file, the same in every language.
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { CODE as DOC_CODE, PAGES as DOC_PAGES, REF as DOC_REF } from './docs.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -25,8 +26,9 @@ const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], [
 // ---- code ----------------------------------------------------------------
 const CMD = `nshc init todo --owner you@example.com
 cd todo
+nshc dev                       # run it on this machine
 
-# pick where it runs
+# deploy it: nshc alone lets cloud.ts pick, or say where
 nshc deploy --target cf        # Worker + D1
 nshc deploy --target aws       # Lambda + RDS PostgreSQL
 nshc deploy --target docker    # a container + your PostgreSQL
@@ -95,13 +97,14 @@ function probe(c) {
       </div>`;
 }
 
-const START = `go build -o bin/nshc ./cmd/nshc
+const START = `make build             # bin/nshc, with the entry function inside
 scripts/demo.sh        # Cloudflare -> AWS -> Cloudflare on local stand-ins
 go test ./...`;
 
 // A small highlighter: comments, strings, numbers, and a few words per language.
 function highlight(code, lang) {
-  const words = lang === 'ts' ? /^(import|from|export|default|const|await|true|false)$/ : /^(nshc|cd|go|scripts\/demo\.sh)$/;
+  if (lang === 'plain') return esc(code);
+  const words = lang === 'ts' ? /^(import|from|export|default|const|let|for|if|break|try|catch|switch|case|throw|class|extends|interface|type|readonly|instanceof|await|true|false|null)$/ : /^(nshc|cd|go|make|git|curl|export|scripts\/demo\.sh)$/;
   const re = lang === 'ts'
     ? /(\/\/[^\n]*)|('[^'\n]*')|(\b\d+\b)|([A-Za-z_]\w*(?=\())|([A-Za-z_]\w*)/g
     : /(#[^\n]*)|('[^'\n]*')|(--[a-z-]+)|()([A-Za-z_][\w./-]*)/g;
@@ -171,8 +174,18 @@ function targets(c) {
             <text class="tree__sub" x="${x}" y="${86 + i * 16}">${esc(line)}</text>`).join('')}
             ${note ? `<text class="tree__plan" x="${x}" y="133">${esc(note)}</text>` : `<text class="tree__here" x="${x}" y="133">● ${esc(t.here)}</text>`}
           </g>`;
+  // The same picture is drawn by assets/hero.js with a shader; these labels sit
+  // on it, placed in the units of the drawing (560 by 470).
+  const label = (x, key, name, sub, note) => `
+            <div class="tree__label${note ? ' tree__label--off' : ''}" data-cloud="${key}" style="left:${(x / 5.6).toFixed(2)}%"><b>${esc(name)}</b>${sub.split(' · ').map((line) => `<span>${esc(line)}</span>`).join('')}${note ? `<i>${esc(note)}</i>` : `<em>${esc(t.here)}</em>`}</div>`;
   return `
       <figure class="tree rise" style="--i:3" data-tree data-live="${esc(t.live)}">
+        <div class="tree__stage">
+          <div class="tree__labels" aria-hidden="true">${label(74, 'aws', 'AWS', 'Lambda · PostgreSQL')}${label(210, 'cf', 'Cloudflare', 'Worker · D1')}${label(346, 'docker', 'Docker', t.dockerSub)}${label(486, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned)}
+            <span class="tree__tag tree__tag--bar">${esc(t.bar)}</span>
+            <span class="tree__tag tree__tag--cli">nshc deploy</span>
+            <span class="tree__tag tree__tag--file">cloud.ts</span>
+          </div>
         <svg viewBox="0 0 560 446" role="img" aria-label="${esc(c.archNote)}">
           <defs>
             <linearGradient id="branch" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="148"><stop offset="0" stop-color="#5f8a10"/><stop offset="0.5" stop-color="#93c821"/><stop offset="1" stop-color="#c9f060"/></linearGradient>
@@ -187,6 +200,7 @@ function targets(c) {
           <text class="tree__cli" x="280" y="378">nshc deploy</text>
           <text class="tree__file" x="280" y="424">cloud.ts</text>
         </svg>
+        </div>
         <figcaption>${esc(c.archNote)}</figcaption>
         <p class="tree__live" data-live-line hidden></p>
       </figure>`;
@@ -255,14 +269,18 @@ const table = (cols, rows, strongLast = false) => `
         </table>
       </div>`;
 
-// The frame every page shares. path is '' for the home page and 'guide/' for
-// the guide; links are relative, so the site works under any address.
+// The frame every page shares. path is '' for the home page, 'guide/' for the
+// guide and 'docs/' or 'docs/<page>/' for the docs, any number of directories
+// deep; links are relative, so the site works under any address.
 function frame(c, lang, path, title, description, main) {
   const zh = lang === 'zh-CN';
-  const up = '../'.repeat((zh ? 1 : 0) + (path ? 1 : 0));
-  const home = path ? '../' : './';
+  const depth = path.split('/').filter(Boolean).length;
+  const section = path.split('/')[0];
+  const up = '../'.repeat((zh ? 1 : 0) + depth);
+  const home = '../'.repeat(depth) || './';
   const at = path ? home : '';
   const other = up + (zh ? '' : 'zh-CN/') + path;
+  const current = (s) => (section === s ? ' aria-current="page"' : '');
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -290,12 +308,14 @@ function frame(c, lang, path, title, description, main) {
     <nav class="site-nav__links" aria-label="Native Shell Cloud">
       <a href="${at}#demo">${esc(c.nav.demo)}</a>
       <a href="${at}#how">${esc(c.nav.how)}</a>
-      <a href="${path ? './' : 'guide/'}"${path ? ' aria-current="page"' : ''}>${esc(c.nav.guide)}</a>
+      <a href="${at}guide/"${current('guide')}>${esc(c.nav.guide)}</a>
+      <a href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
       <a href="${at}#migration">${esc(c.nav.migration)}</a>
       <a href="${at}#security">${esc(c.nav.security)}</a>
       <a href="${at}#status">${esc(c.nav.status)}</a>
     </nav>
     <div class="site-nav__end">
+      <a class="docs-link" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
       <a class="nsh-link" href="https://nsh.dev">${esc(c.nav.nsh)}</a>
       <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
       <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
@@ -314,7 +334,7 @@ function frame(c, lang, path, title, description, main) {
   <div class="footer__inner">
     <span>${esc(c.footer.line)}</span>
     <span>${esc(c.footer.docs)}</span>
-    <span class="footer__end"><a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
+    <span class="footer__end"><a href="${at}docs/">${esc(c.docs.nav)}</a> · <a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
   </div>
 </footer>
 <script type="module" src="${up}assets/site.js"></script>
@@ -401,6 +421,143 @@ ${band('move', false, g.move.kicker, g.move.title, g.move.lead, g.move.rows, GUI
   return frame(c, lang, 'guide/', g.title, g.description, main);
 }
 
+// ---- the docs: docs/ and docs/<page>/ --------------------------------------
+// The words are c.docs (copy/<lang>.json); code, output and the code columns
+// of tables are in docs.mjs. A page is sections of blocks:
+//   ['p', text] ['h', text] ['note', text] ['list', items] ['steps', items]
+//   ['code', key]                  a panel from DOC_CODE
+//   ['table', cols, rows]          words only
+//   ['ref', key, cols, rows]       code cells from DOC_REF[key], then the words
+// Text may hold `code`, **strong** and [links](doc:cli#env | guide: | home:#status | repo:docs/x.md | #id).
+function rich(s, home, docs) {
+  const href = (to) => {
+    if (to.startsWith('#')) return to;
+    const [kind, rest] = [to.slice(0, to.indexOf(':')), to.slice(to.indexOf(':') + 1)];
+    if (kind === 'doc') {
+      const [slug, frag] = rest.split('#');
+      if (!DOC_PAGES.includes(slug)) throw new Error(`docs: link to unknown page ${to}`);
+      return `${docs}${slug}/${frag ? '#' + frag : ''}`;
+    }
+    if (kind === 'guide') return `${home}guide/${rest}`;
+    if (kind === 'home') return `${home}${rest}`;
+    if (kind === 'repo') return `${GITHUB}/blob/main/${rest}`;
+    throw new Error(`docs: unknown link ${to}`);
+  };
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, to) => `<a href="${href(to)}">${text}</a>`);
+}
+
+function docBlock(block, c, r) {
+  const [kind, a, b, d] = block;
+  // A cell of sentences needs room; a cell of code or a word does not. On a
+  // phone each row becomes a block and data-th labels its cells.
+  const prose = (x) => x.replace(/<code>.*?<\/code>/g, '').replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '.').length > 40;
+  const tableOf = (cols, rows) => `
+        <div class="table-wrap">
+          <table>
+            <thead><tr>${cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map((cells) => `
+              <tr>${cells.map((x, i) => `<td data-th="${esc(cols[i])}"${prose(x) ? ' class="is-prose"' : ''}>${x}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+  switch (kind) {
+    case 'p': return `
+        <p>${r(a)}</p>`;
+    case 'h': return `
+        <h3>${r(a)}</h3>`;
+    case 'note': return `
+        <p class="callout">${r(a)}</p>`;
+    case 'list': return `
+        <ul>${a.map((x) => `<li>${r(x)}</li>`).join('')}</ul>`;
+    case 'steps': return `
+        <ol>${a.map((x) => `<li>${r(x)}</li>`).join('')}</ol>`;
+    case 'code': {
+      if (!DOC_CODE[a]) throw new Error(`docs: no code sample ${a}`);
+      const [file, lang, text, copy] = DOC_CODE[a];
+      return codePanel(c.docs.labels[file] ?? file, text, lang, c, copy);
+    }
+    case 'table': return tableOf(a, b.map((cells) => cells.map(r)));
+    case 'ref': {
+      const codes = DOC_REF[a];
+      if (!codes || codes.length !== d.length) throw new Error(`docs: table ${a} has ${codes?.length} code rows and ${d.length} rows of words`);
+      const cell = (x) => (x ? x.split('\n').map((line) => `<code>${esc(line)}</code>`).join('<br>') : '');
+      return tableOf(b, codes.map((row, i) => [...row.map(cell), ...d[i].map(r)]));
+    }
+  }
+  throw new Error(`docs: unknown block ${kind}`);
+}
+
+// slug is one of DOC_PAGES, or '' for the index.
+function docPage(c, lang, slug) {
+  const d = c.docs;
+  const path = slug ? `docs/${slug}/` : 'docs/';
+  const base = slug ? '../' : './';
+  const home = slug ? '../../' : '../';
+  const r = (s) => rich(s, home, base);
+  const pg = slug ? d.pages[slug] : d.index;
+  const nav = (label) => `
+      <nav class="docs__nav" aria-label="${esc(label)}">
+        <ul>
+          <li><a href="${base}"${slug ? '' : ' aria-current="page"'}>${esc(d.overview)}</a></li>${DOC_PAGES.map((s) => `
+          <li><a href="${base}${s}/"${s === slug ? ' aria-current="page"' : ''}>${esc(d.pages[s].nav)}</a>${s === slug ? `
+            <ul>${pg.sections.map((x) => `<li><a href="#${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}</li>`).join('')}
+          <li class="docs__nav-more"><a href="${home}guide/">${esc(d.guide[0])}</a></li>
+        </ul>
+      </nav>`;
+  let body;
+  if (slug) {
+    const i = DOC_PAGES.indexOf(slug);
+    const prev = i > 0 ? DOC_PAGES[i - 1] : '';
+    const next = DOC_PAGES[i + 1];
+    body = `${pg.sections.map((s) => `
+      <section id="${s.id}">
+        <h2><a href="#${s.id}">${esc(s.title)}</a></h2>${s.blocks.map((b) => docBlock(b, c, r)).join('')}
+      </section>`).join('')}
+      <nav class="docs__pager" aria-label="${esc(d.prev)} / ${esc(d.next)}">
+        <a href="${prev ? `${base}${prev}/` : base}"><small>← ${esc(d.prev)}</small><b>${esc(prev ? d.pages[prev].nav : d.overview)}</b></a>${next ? `
+        <a class="is-next" href="${base}${next}/"><small>${esc(d.next)} →</small><b>${esc(d.pages[next].nav)}</b></a>` : `
+        <a class="is-next" href="${home}guide/"><small>${esc(d.next)} →</small><b>${esc(d.guide[0])}</b></a>`}
+      </nav>`;
+  } else {
+    body = `
+      <section>
+        <h2>${esc(pg.pagesTitle)}</h2>
+        <div class="docs__cards">${DOC_PAGES.map((s, i) => `
+          <a href="${s}/"><small>0${i + 1}</small><b>${esc(d.pages[s].nav)}</b><span>${esc(d.pages[s].summary)}</span></a>`).join('')}
+          <a href="${home}guide/"><small>→</small><b>${esc(d.guide[0])}</b><span>${esc(d.guide[1])}</span></a>
+        </div>
+      </section>
+      <section>
+        <h2>${esc(pg.statusTitle)}</h2>
+        <ul>${pg.status.map((x) => `<li>${r(x)}</li>`).join('')}</ul>
+      </section>`;
+  }
+  const main = `
+  <div class="docs">
+    <aside class="docs__side">
+      <p class="docs__side-title">${esc(d.sidebar)}</p>${nav(d.sidebar)}
+    </aside>
+    <article class="docs__main">
+      <details class="docs__menu">
+        <summary><span>${esc(d.menu)}</span><b>${esc(slug ? pg.nav : d.overview)}</b></summary>${nav(d.menu)}
+      </details>
+      <p class="kicker">${esc(d.kicker)}</p>
+      <h1>${esc(pg.h1)}</h1>
+      <p class="docs__lead">${r(pg.lead)}</p>${body}
+    </article>
+  </div>
+`;
+  return frame(c, lang, path, pg.title, pg.description, main);
+}
+
+// The docs of both languages must have the same sections, samples and tables.
+function docOutline(c) {
+  return DOC_PAGES.map((s) => c.docs.pages[s].sections.map((x) => [x.id, x.blocks.map((b) => (b[0] === 'code' || b[0] === 'ref' ? `${b[0]}:${b[1]}` : b[0]))]));
+}
+
 function page(c, lang) {
   const zh = lang === 'zh-CN';
   const main = `
@@ -423,6 +580,7 @@ function page(c, lang) {
       </div>${targets(c)}
     </div>
   </section>
+  <script type="module" src="${zh ? '../' : ''}assets/hero.js"></script>
 ${demo(c)}
 
   <section class="band" id="how">
@@ -437,6 +595,7 @@ ${demo(c)}
       </div>
       <p class="note">${esc(c.cmd.note)}</p>
       <p style="margin-top:1.25rem"><a class="button button--secondary" href="guide/">${esc(c.cmd.more)} →</a></p>
+      <p style="margin-top:0.75rem"><a class="button button--secondary" href="docs/">${esc(c.docs.home)} →</a></p>
     </div>
   </section>
 
@@ -587,6 +746,16 @@ await mkdir(here('dist/guide/'), { recursive: true });
 await mkdir(here('dist/zh-CN/guide/'), { recursive: true });
 await writeFile(here('dist/guide/index.html'), guide(copy.en, 'en'));
 await writeFile(here('dist/zh-CN/guide/index.html'), guide(copy['zh-CN'], 'zh-CN'));
+if (JSON.stringify(docOutline(copy.en)) !== JSON.stringify(docOutline(copy['zh-CN']))) {
+  console.error('the docs in copy/en.json and copy/zh-CN.json differ in section ids, code samples or tables');
+  process.exit(1);
+}
+for (const [lang, root] of [['en', 'dist/'], ['zh-CN', 'dist/zh-CN/']]) {
+  for (const slug of ['', ...DOC_PAGES]) {
+    await mkdir(here(`${root}docs/${slug}`), { recursive: true });
+    await writeFile(here(`${root}docs/${slug}${slug ? '/' : ''}index.html`), docPage(copy[lang], lang, slug));
+  }
+}
 // What the entry answers for a path the site does not have. Paths are absolute:
 // the page is served under whatever address was asked for.
 await writeFile(here('dist/404.html'), `<!doctype html>

@@ -1,6 +1,6 @@
 # Native Shell Cloud website
 
-Two pages, the home page and the deploy guide (`guide/`), each in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
+The home page, the deploy guide (`guide/`) and the docs (`docs/` and six pages under it), each in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
 
 ```sh
 node build.mjs      # writes dist/
@@ -10,12 +10,28 @@ make -C .. site     # builds, then serves http://localhost:4322
 | File | What |
 |---|---|
 | `build.mjs` | The page templates, the measured data and the code samples; writes `dist/` |
+| `docs.mjs` | What the docs show that is not prose: commands, code, output as printed, and the code columns of tables |
 | `copy/en.json`, `copy/zh-CN.json` | Every word on the page. Same keys in both, or the build fails |
 | `assets/site.css` | Tokens and styles |
 | `assets/site.js` | Theme switch, copy button, the timeline's readout. The page reads without it |
 | `cloud.ts`, `cloud.members.json` | The site as an nshc project; `cloud/history/` is the model history nshc writes |
 
 `dist/` is plain files and is not committed.
+
+## The docs
+
+`docs/` is an index and six pages: `start/`, `cloud-ts/`, `client/`, `cli/`, `protocol/`, `migration/` (`PAGES` in
+`docs.mjs` is the order). The words are under `docs` in the two copy files; a page is a list of sections, and a
+section a list of blocks (`docBlock` in `build.mjs` names the kinds). A `code` or `ref` block points by key into
+`docs.mjs`, so a command, an output or a flag is written once for both languages. The build fails when the two
+languages differ in section ids, samples or tables, when a table's words and code rows differ in number, or when
+a link names a page that does not exist.
+
+- A command in `docs.mjs` was run on local stand-ins as written, and an output is as printed. When nshc changes,
+  run it again and paste what comes back. `docs/verification.md` says what was run.
+- A claim comes from the code or from `docs/` in the repository. Where something ran on one machine only, or
+  never for real, the page says so.
+- On a phone a table becomes one block a row (`data-th` labels the cells), and the sidebar becomes a menu.
 
 ## Deploying
 

@@ -1,6 +1,6 @@
 {
-  "title": "Native Shell Cloud — one backend, deployed to the cloud you choose",
-  "description": "Native Shell Cloud gives a Native Shell app sign-in and private data from one cloud.ts. nshc deploys it to Cloudflare, AWS or any server that runs Docker, in your own account, with one protocol on all of them. The app's source and builds are the same wherever it runs.",
+  "title": "Native Shell Cloud — One backend. Deploy it to the cloud you choose.",
+  "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or any Docker host. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
   "skip": "Skip to content",
   "nav": {
     "how": "Deploy",
@@ -20,14 +20,14 @@
   },
   "badge": "Proof of concept",
   "slogan": "One backend. Deploy it to the cloud you choose.",
-  "yourAccount": "your own accounts",
-  "lead": "Declare your data and who may sign in, in one cloud.ts. nshc deploys it to Cloudflare, to AWS, or to any server that runs Docker, in your own account, with that platform's own services. The app sees the same API on all of them, so it never knows where it runs, and you can move from one to another later.",
+  "yourAccount": "your own account",
+  "lead": "Write one cloud.ts and get sign-in and private data. nshc builds it in your own account from each platform's own services: Cloudflare, AWS, or any Docker host. All three speak one protocol, so switching clouds changes no line of your app.",
   "start": "Get started",
   "how": "How to deploy",
   "stats": [
-    "targets nshc deploys to today",
-    "file describes the backend",
-    "bytes of app source differ between targets"
+    "deploy targets",
+    "file defines the whole backend",
+    "lines of app code change when you switch clouds"
   ],
   "timeline": {
     "bar": "Cloudflare → AWS",
@@ -51,66 +51,66 @@
     "source": "2026-12-22, a Todo app with a few rows, the hostname moving from a Worker to CloudFront in front of a Lambda. Seen from one machine."
   },
   "cmd": {
-    "kicker": "The main path",
+    "kicker": "Deploy",
     "title": "One command, a different --target",
-    "lead": "cloud.ts stays as it is. --target says where the backend is built: nshc builds it from that platform's own services, waits until the entry answers, and gives you an address.",
+    "lead": "cloud.ts stays the same; --target says where the backend is built. nshc creates the resources, deploys the entry, waits until it answers, and returns an address. Leave --target out and the first deploy takes the first of the three that can run what cloud.ts declares; nshc alone, in the project directory, is the same as nshc deploy.",
     "rows": [
       [
         "Cloudflare",
-        "A generated Worker and a D1 database, on your domain if you like. Codes go out through Cloudflare Email Service.",
+        "Worker + D1. Custom domain supported; codes go out through Cloudflare Email Service.",
         "Needs an API token. This site is deployed this way."
       ],
       [
         "AWS",
-        "A Lambda entry function, RDS PostgreSQL and a public Function URL, with the security group and roles. nshc creates all of it.",
-        "Needs the credentials of your aws command line. From nothing it took 5 min 13 s, nearly all of it waiting for the database."
+        "Lambda + RDS PostgreSQL + Function URL. Security group and roles included.",
+        "Needs aws command line credentials. About 5 minutes the first time, mostly waiting for RDS."
       ],
       [
         "Docker",
-        "A container that runs the entry, connected to any PostgreSQL you name. Codes go out by SMTP.",
-        "Needs the docker command and a database address. Run on one machine only."
+        "One entry container connected to any PostgreSQL. Codes go out by SMTP.",
+        "Needs the docker command and a database address."
       ],
       [
-        "Later, somewhere else",
-        "nshc migrate moves the users and the data to another target, and switches only after every row compares equal.",
-        "Run for real in both directions between the two clouds."
+        "Migrate",
+        "nshc migrate moves users and data to another target, and switches only after every row compares equal.",
+        "Run for real in both directions between Cloudflare and AWS."
       ]
     ],
-    "note": "Without a switch all three targets are built on local stand-ins, so you can try first. nshc touches a real account only with NSHC_CF_REMOTE=1 or NSHC_AWS_REMOTE=1.",
-    "more": "What each target needs, what gets built and how to take it down: the deploy guide"
+    "note": "By default every target is a local stand-in and needs no account. nshc touches a real account only with NSHC_CF_REMOTE=1 or NSHC_AWS_REMOTE=1.",
+    "more": "Read the deploy guide"
   },
   "project": {
-    "kicker": "One project",
-    "title": "You maintain a handful of files",
-    "lead": "The cloud is chosen by the command, not by the code. Account ids, regions and resource names stay out of the repository.",
+    "kicker": "Project layout",
+    "title": "The whole backend is one file",
+    "lead": "Which cloud is a command line argument, not code. Accounts, regions and resource names stay out of the repository.",
     "files": [
       [
         "App.tsx",
-        "The NSH app: screens and logic, calling the generated auth and db"
+        "The app's UI and logic; calls the generated auth and db"
       ],
       [
         "cloud.ts",
-        "The only cloud declaration you write: sign-in, collections, fields, who owns a row"
+        "The backend: sign-in, collections, fields, row ownership"
       ],
       [
         "nsh.json",
-        "App metadata, and a network allowlist that names only your entry"
+        "App metadata and a network allowlist with the entry's domain only"
       ],
       [
         "cloud.members.json",
-        "Who may sign in. An access list in Git, reviewed like code"
+        "The member list, reviewed and versioned with the code"
       ]
     ],
     "points": [
-      "nshc parses cloud.ts. It never runs your project's code in the process that holds deploy credentials.",
-      "The generated client is plain TypeScript over fetch, crypto and nsh Storage, so one client runs on every nsh target.",
-      "A migration compares a digest of these files before and after. Zero changes is checked, not assumed."
+      "Static parsing: nshc parses cloud.ts and never runs project code.",
+      "Plain TypeScript client: only fetch, crypto and nsh Storage, so it runs on every nsh target.",
+      "Zero changes, checked: the digests of these files are compared before and after a migration."
     ]
   },
   "clouds": {
-    "kicker": "Three targets",
-    "title": "Each platform's own services, one protocol",
-    "lead": "The app talks to one address. Behind it is a generated Worker on Cloudflare, an entry function on AWS, or the same entry program in a container, and all three answer with the same routes, status codes and error codes. No gateway sits between the targets and nothing extra runs all the time.",
+    "kicker": "Architecture",
+    "title": "Each platform's native services, one protocol",
+    "lead": "The app talks to one address. Behind it is a Worker on Cloudflare, a Lambda on AWS, or the same entry program in a container. Routes, status codes and error codes are identical, with no gateway in between.",
     "path": {
       "app": "Your app",
       "appSub": "Any nsh build",
@@ -124,7 +124,7 @@
       "dockerSub": "The entry in a container · your PostgreSQL"
     },
     "cols": [
-      "What the app does",
+      "Capability",
       "On Cloudflare",
       "On AWS",
       "On a Docker host",
@@ -160,20 +160,20 @@
         "The same id returns the same row"
       ]
     ],
-    "note": "A project that needs the database itself to enforce isolation is refused on Cloudflare before anything is created: D1 has no row-level security, and the check says so."
+    "note": "D1 has no row-level security. A project that requires the database to enforce isolation is refused on Cloudflare at preflight, before anything is created."
   },
   "clients": {
-    "kicker": "Every client",
-    "title": "One client for every nsh target",
-    "lead": "The same nsh test signs in with an emailed code, adds, checks off and deletes a todo, restarts with the session still there, and signs out. It ran over HTTP against the generated Worker on each host below.",
-    "ran": "3 of 3 passed",
+    "kicker": "Clients",
+    "title": "One client, every nsh target",
+    "lead": "One nsh test talks to the generated Worker over HTTP: sign in by code, add, change and delete a todo, keep the session across a restart, sign out. It ran on each host below.",
+    "ran": "3 passed",
     "notRun": "not run",
-    "note": "These are development hosts. Packaged installers have not been tested, and tokens are kept in nsh Storage, which is not the system keychain."
+    "note": "These are development hosts; packaged installers are untested. Tokens are kept in nsh Storage, not the system keychain."
   },
   "migrate": {
     "kicker": "Migration",
-    "title": "Seven steps, and each one can fail safely",
-    "lead": "One writer at any moment. The source keeps serving until the target is ready and its entry answers; only then do writes stop. Across two clouds there is no atomic switch, so the old end closes first and the new one opens after.",
+    "title": "Seven phases, each one reversible",
+    "lead": "There is one write end at any moment. The source keeps serving until the new end is ready and answering; only then do writes stop, data copy, checks run and the switch happen.",
     "steps": [
       {
         "title": "Plan",
@@ -211,8 +211,8 @@
         "fail": "Deleting it asks again."
       }
     ],
-    "tableTitle": "Three rows before, three rows after, and still wrong",
-    "tableLead": "Both migrations of the demo begin and end with three rows. Counting rows would miss a deleted todo coming back, a new one lost, a wrong state and a wrong owner. So the comparison is by stable id, over every field, per user.",
+    "tableTitle": "Equal row counts do not mean correct data",
+    "tableLead": "Both migrations start and end with 3 rows. Counting rows misses a deleted record coming back, a new one lost, and wrong state or ownership. So every field is compared, by stable id, per user.",
     "cols": [
       "Todo",
       "Owner",
@@ -253,8 +253,8 @@
   },
   "security": {
     "kicker": "Security",
-    "title": "Rules you can test from outside",
-    "lead": "The acceptance tests call the API as anonymous, as A and as B, around the app. An admin query is never used as proof of a permission.",
+    "title": "Security rules you can verify from outside",
+    "lead": "Acceptance tests call the API directly as anonymous, A and B, bypassing the app. An admin query is not proof of a permission.",
     "cards": [
       {
         "title": "Sign-in",
@@ -276,8 +276,8 @@
   },
   "status": {
     "kicker": "Status",
-    "title": "What is verified, and what is not",
-    "lead": "Native Shell Cloud is a proof of concept. By default everything runs on local stand-ins. The list on the left was also run on real accounts, except where an item says it ran on one machine only.",
+    "title": "Verified and not verified",
+    "lead": "Native Shell Cloud is a proof of concept and runs on local stand-ins by default. The left column was also run on real accounts, unless an item says one machine only.",
     "doneTitle": "Run for real",
     "done": [
       "A migration in each direction between Cloudflare (Worker, D1) and AWS (Lambda, RDS)",
@@ -302,8 +302,8 @@
   },
   "roadmap": {
     "kicker": "Roadmap",
-    "title": "Next: a hosted Native Shell Cloud",
-    "lead": "Today you bring your own Cloudflare and AWS accounts. The hosted form removes the accounts, the mail domain and the certificates, and keeps the exit: migrate to your own account with the same command. This is a design, not a service.",
+    "title": "Next: a hosted service",
+    "lead": "Today you bring your own cloud accounts. The hosted form removes accounts, mail domains and certificates, and keeps the exit: one command moves you back to your own account. Design only, for now.",
     "phases": [
       {
         "title": "Seams (done)",
@@ -325,10 +325,10 @@
   },
   "closing": {
     "title": [
-      "Deploy to one place.",
-      "Move when you need to."
+      "Try it now.",
+      "No cloud account needed."
     ],
-    "body": "Build nshc and run the whole round trip on your machine in about two minutes. It needs Go, Docker and jq, and no cloud account.",
+    "body": "Build nshc and run the full Cloudflare → AWS → Cloudflare round trip on your machine in about two minutes. Needs Go, Docker and jq.",
     "copy": "Copy",
     "copied": "Copied",
     "failed": "Select and copy"
@@ -337,26 +337,26 @@
     "line": "Native Shell Cloud is a proof of concept for Native Shell apps.",
     "docs": "The design, the protocol and the test record are in the repository's docs folder."
   },
-  "archNote": "nshc reads one cloud.ts and builds the same backend on each target. Cloudflare, AWS and any machine that runs Docker work today. Azure is planned and not built.",
+  "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and Docker work today. Azure is planned.",
   "demo": {
     "kicker": "Live demo",
-    "title": "This page has a backend. Write to it.",
-    "lead": "The site you are reading is an Native Shell Cloud app: one cloud.ts, deployed with nshc deploy. Its pages are static files; the notes below are rows in its database, behind the same address.",
+    "title": "This site is a Native Shell Cloud app",
+    "lead": "The pages are static files and the notes are rows in a database, behind one address, defined by one cloud.ts and deployed with nshc deploy. Sign in and write one.",
     "points": [
       [
-        "Sign in",
-        "A 6-digit code by email. No password, no cookie."
+        "Email sign-in",
+        "A 6-digit code. No password, no cookie."
       ],
       [
-        "Write",
-        "Each note is one row. A retried request never makes two."
+        "Idempotent writes",
+        "One note, one row. A retried request never writes a second."
       ],
       [
-        "Yours alone",
-        "The database, not the page, decides whose rows you see."
+        "Row ownership",
+        "Who reads which row is decided by the backend, not the page."
       ]
     ],
-    "file": "The whole backend of this site",
+    "file": "This site's entire backend",
     "bar": "this site · /api",
     "tagOut": "signed out",
     "tagIn": "signed in",
@@ -390,7 +390,7 @@
   },
   "probe": {
     "title": "Try to get in without signing in",
-    "lead": "These requests go from your browser to this site’s backend, with no token or a made-up one. Each should be refused, and you can see that it is.",
+    "lead": "These requests go from your browser to this site's backend with no token, or a made-up one. Each should be refused, and the answers show here.",
     "run": "Send the 5 requests",
     "again": "Send again",
     "expect": "expected",
@@ -407,8 +407,8 @@
     "note": "The same checks, and 27 more with a sign-in, are in nshc conformance."
   },
   "conform": {
-    "title": "Any entry can be checked from outside",
-    "lead": "nshc conformance speaks only HTTP, so it works on an entry you did not deploy. This is its output against this site on 2026-12-23, without a sign-in."
+    "title": "The protocol can be checked from outside",
+    "lead": "nshc conformance uses HTTP only, so it runs against any entry. This is its output for this site on 2026-12-23, not signed in."
   },
   "tree": {
     "bar": "one protocol",
@@ -571,6 +571,2334 @@
         "Only a handful of rows were ever migrated; nothing says how long a large database takes."
       ],
       "more": "The full record of what was run, and what the platforms do, is in docs/real-cloud.md and docs/verification.md in the repository."
+    }
+  },
+  "docs": {
+    "kicker": "Docs",
+    "nav": "Docs",
+    "menu": "All pages",
+    "sidebar": "Documentation",
+    "overview": "Overview",
+    "onPage": "On this page",
+    "prev": "Previous",
+    "next": "Next",
+    "guide": [
+      "Deploy guide",
+      "What each target needs in a real account, what nshc builds there, and how to take it down."
+    ],
+    "home": "Read the docs",
+    "labels": {
+      "Terminal": "Terminal",
+      "Output": "Output",
+      "Synopsis": "Synopsis",
+      "Project": "Project",
+      "Any error": "Any error",
+      "A record": "A record",
+      "A failed comparison": "A failed comparison"
+    },
+    "index": {
+      "title": "Docs — Native Shell Cloud",
+      "description": "Documentation for Native Shell Cloud: getting started, the cloud.ts reference, the generated client, the nshc command line, the HTTP protocol and migration.",
+      "h1": "Documentation",
+      "lead": "Everything needed to declare a backend in `cloud.ts`, run it on your machine, call it from an app, deploy it and move it. Every command on these pages was run on local stand-ins as written; where something was only run on one machine, or never for real, the page says so.",
+      "pagesTitle": "Pages",
+      "statusTitle": "What to know first",
+      "status": [
+        "Native Shell is the framework; Native Shell Cloud is where what it builds gets deployed. Neither needs the other: an nsh app runs without this project, and a backend made here runs on any of three kinds of target. What the project adds is the short path from an app to a backend: `nshc init` in an app's directory, `nshc dev` to run it, `nshc` to deploy it.",
+        "Native Shell Cloud is a proof of concept. There is no released binary: you build `nshc` from the repository.",
+        "Without an environment switch every target is a stand-in on your machine and no cloud account is touched. The pages here stay on stand-ins; the [deploy guide](guide:) covers real accounts.",
+        "A model has two field types, `string` and `boolean`, and one access rule: a row belongs to the member who created it.",
+        "What was verified, and what was not, is listed on the [home page](home:#status)."
+      ]
+    },
+    "pages": {
+      "start": {
+        "nav": "Getting started",
+        "title": "Getting started — Native Shell Cloud docs",
+        "description": "Build nshc, create a project, deploy it to a local stand-in, serve it, sign in and write the first record. No cloud account needed.",
+        "h1": "Getting started",
+        "lead": "Build `nshc`, create a project, deploy it on your machine, sign in and write a record. It takes a few minutes and no cloud account.",
+        "summary": "Build nshc, deploy to a local stand-in, sign in, write the first record.",
+        "sections": [
+          {
+            "id": "need",
+            "title": "What you need",
+            "blocks": [
+              [
+                "list",
+                [
+                  "**Go 1.26 or newer** and `make`, to build `nshc`.",
+                  "**Node 24 or newer**, to run the entry of a local Cloudflare target. `nshc serve` runs the generated Worker under Node.",
+                  "**Docker**, only when you get to the AWS or Docker targets: their stand-in database is PostgreSQL 16 in a container named `nshc-pg`.",
+                  "`curl`, for the requests on this page."
+                ]
+              ],
+              [
+                "p",
+                "No account, token or domain. Unless you set `NSHC_CF_REMOTE=1` or `NSHC_AWS_REMOTE=1`, nothing leaves your machine."
+              ]
+            ]
+          },
+          {
+            "id": "build",
+            "title": "Build nshc",
+            "blocks": [
+              [
+                "p",
+                "There is no released binary yet. Build from the repository:"
+              ],
+              [
+                "code",
+                "start.build"
+              ],
+              [
+                "p",
+                "`make build` also compiles the entry program for Linux (arm64 and amd64) and packs it inside `nshc`; the AWS and Docker targets deploy that copy. The examples below assume `nshc` is on your `PATH`."
+              ]
+            ]
+          },
+          {
+            "id": "init",
+            "title": "Create a project",
+            "blocks": [
+              [
+                "code",
+                "start.init"
+              ],
+              [
+                "p",
+                "`init` unpacks the Todo template: a Native Shell app and the backend it uses. It writes local files only."
+              ],
+              [
+                "code",
+                "start.files"
+              ],
+              [
+                "p",
+                "`--owner` becomes the first entry of `cloud.members.json`. Sign-in is by invitation: only addresses in that file are sent a code."
+              ],
+              [
+                "p",
+                "`--endpoint <origin>` is the address the app will call, `https://todo.example.com` unless you say otherwise. It is compiled into the generated client and its host goes into the allowlist of `nsh.json`. It matters when you build the app; the steps on this page do not use it."
+              ],
+              [
+                "p",
+                "For a backend with pages and no app, `nshc init <dir> --owner <email> --site` writes a `cloud.ts` with `site.static('site')` and a starter page instead."
+              ],
+              [
+                "p",
+                "`init` also works on an app you already have. Run `nshc init` in a directory that holds an `nsh.json` and it adds only the backend's files (`cloud.ts`, `cloud.members.json`, `nshc.lock`) and writes to none of the app's own. The directory defaults to the current one, and `--owner` to the address git commits with."
+              ]
+            ]
+          },
+          {
+            "id": "deploy",
+            "title": "Deploy to a local stand-in",
+            "blocks": [
+              [
+                "code",
+                "start.deploy"
+              ],
+              [
+                "code",
+                "start.deployOut"
+              ],
+              [
+                "p",
+                "`--target cf` without a switch is a SQLite file, `.nshc/cf-01.sqlite`, standing in for a D1 database. The command checks that the target can run the model, writes `generated/`, creates the database, opens it for writes, invites the members, and proves that an anonymous request is refused before it reports Ready."
+              ],
+              [
+                "p",
+                "The first deploy asks before creating anything; `--yes` answers for you. Targets are named by kind and number: `cf-01`, `aws-01`, `docker-01`."
+              ],
+              [
+                "p",
+                "`--target` may be left out. A first deploy then takes the first of `cf`, `aws` and `docker` that can run what `cloud.ts` declares, and prints which one it took. `nshc` with no command, in the project directory, is the same as `nshc deploy`."
+              ],
+              [
+                "note",
+                "On a stand-in the address on the Ready line is a label for the target. Nothing listens until you run `nshc serve`."
+              ]
+            ]
+          },
+          {
+            "id": "serve",
+            "title": "Serve it",
+            "blocks": [
+              [
+                "code",
+                "start.serve"
+              ],
+              [
+                "code",
+                "start.serveOut"
+              ],
+              [
+                "p",
+                "`serve` runs the entry of the write end on `127.0.0.1:8787`. With `--dev-code` every sign-in code is the six digits you gave, which is what makes scripted sign-in possible. Without it the code is random and printed in this terminal, since a local run has no mail sender."
+              ],
+              [
+                "note",
+                "`--dev-code` is for local runs. Anyone who can reach the listener can sign in as any member."
+              ],
+              [
+                "p",
+                "`nshc dev` does this step and the one before it in one command: it brings the stand-in up to date with `cloud.ts`, then serves it with the code `123456`. It refuses to run when the target would be a resource in a real account."
+              ]
+            ]
+          },
+          {
+            "id": "signin",
+            "title": "Sign in",
+            "blocks": [
+              [
+                "p",
+                "Sign-in is two requests: ask for a code, then trade the code for a token."
+              ],
+              [
+                "code",
+                "start.signin"
+              ],
+              [
+                "p",
+                "`auth/start` answers `{\"ok\":true}` for members and strangers alike, and takes at least 1.5 seconds either way, so the answer does not reveal who is a member. The token is 43 characters and lasts 30 days."
+              ]
+            ]
+          },
+          {
+            "id": "write",
+            "title": "Write the first record",
+            "blocks": [
+              [
+                "code",
+                "start.write"
+              ],
+              [
+                "code",
+                "start.writeOut"
+              ],
+              [
+                "p",
+                "The title came back trimmed because `cloud.ts` declares it `field.string().trim()`, and `done` is `false` because that is its declared default. `request_id` makes the create safe to retry: send the same request again and you get the same record, not a second one."
+              ]
+            ]
+          },
+          {
+            "id": "check",
+            "title": "Check the entry against the protocol",
+            "blocks": [
+              [
+                "code",
+                "start.conformance"
+              ],
+              [
+                "code",
+                "start.conformanceOut"
+              ],
+              [
+                "p",
+                "`conformance` speaks only HTTP. With `--write` it creates one record as that member, changes it and deletes it."
+              ]
+            ]
+          },
+          {
+            "id": "next",
+            "title": "Where to go next",
+            "blocks": [
+              [
+                "code",
+                "start.next"
+              ],
+              [
+                "list",
+                [
+                  "Change the model: [cloud.ts reference](doc:cloud-ts).",
+                  "Call the backend from the app in `App.tsx`: [the generated client](doc:client).",
+                  "Move it to another target: [migration](doc:migration).",
+                  "Put it in a real account: the [deploy guide](guide:)."
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      "cloud-ts": {
+        "nav": "cloud.ts reference",
+        "title": "cloud.ts reference — Native Shell Cloud docs",
+        "description": "Exactly what the cloud.ts parser accepts: auth, collections, string and boolean fields and their modifiers, owner(), site.static(), and which model changes nshc deploy allows later.",
+        "h1": "cloud.ts reference",
+        "lead": "`cloud.ts` declares the backend: how people sign in, which collections exist, what their fields accept, and optionally a directory of static files. This page is the whole language. What is not listed here is a syntax error.",
+        "summary": "Everything the parser accepts, and which changes a deployed model can take.",
+        "sections": [
+          {
+            "id": "file",
+            "title": "The file",
+            "blocks": [
+              [
+                "code",
+                "cloud.full"
+              ],
+              [
+                "p",
+                "`nshc` parses this file. It never runs it, so the process that holds your deploy credentials executes none of your project's code. The price is a small grammar:"
+              ],
+              [
+                "ref",
+                "cloud.syntax",
+                [
+                  "Accepted",
+                  "Notes"
+                ],
+                [
+                  [
+                    "Named imports, from `'nsh-cloud'` only. A name you use must be imported."
+                  ],
+                  [
+                    "Exactly one, and nothing after it."
+                  ],
+                  [
+                    "Object literals. Keys are identifiers or quoted strings; a duplicate key is an error. A trailing comma is fine."
+                  ],
+                  [
+                    "Member access and calls, on imported names only."
+                  ],
+                  [
+                    "Strings in single or double quotes, with the escapes `\\\\`, `\\'`, `\\\"`, `\\n` and `\\t`. No template literals."
+                  ],
+                  [
+                    "Non-negative integers. No decimals, exponents, hex or minus sign."
+                  ],
+                  [
+                    "Booleans."
+                  ],
+                  [
+                    "Both kinds of comment."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "Everything else is refused with the file, line and column: variables, functions, operators, spread, conditionals, other imports."
+              ],
+              [
+                "code",
+                "cloud.errors"
+              ],
+              [
+                "p",
+                "`nshc gen` writes `generated/nsh-cloud.d.ts`, which types the `nsh-cloud` import for your editor."
+              ]
+            ]
+          },
+          {
+            "id": "app",
+            "title": "app()",
+            "blocks": [
+              [
+                "p",
+                "`export default app({ ... })` takes one object. Two keys have a fixed meaning, and every other key declares a collection."
+              ],
+              [
+                "table",
+                [
+                  "Key",
+                  "Value",
+                  "Required"
+                ],
+                [
+                  [
+                    "`auth`",
+                    "`auth.emailOTP()`, with no arguments. It is the only sign-in method.",
+                    "Yes"
+                  ],
+                  [
+                    "`site`",
+                    "`site.static('<dir>')`. See [site.static()](#site).",
+                    "No"
+                  ],
+                  [
+                    "any other",
+                    "`collection({ ... })`. The key is the collection's name.",
+                    "At least one collection, or a site"
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "collections",
+            "title": "Collections",
+            "blocks": [
+              [
+                "p",
+                "A collection is a set of records with the same fields. Its name becomes its route, `/api/<name>`, and its property on the generated `db`."
+              ],
+              [
+                "list",
+                [
+                  "A name matches `^[a-z][a-z0-9_]{0,39}$`: lowercase, starting with a letter, at most 40 characters.",
+                  "`session`, `auth`, `health` and `site` are taken by built-in routes and keys.",
+                  "`collection({ ... })` takes one object of fields and needs at least one."
+                ]
+              ],
+              [
+                "h",
+                "owner()"
+              ],
+              [
+                "p",
+                "Every collection is owner-scoped: a record belongs to the member who created it, and nobody else can read, change or delete it. `.owner()` states that rule, and it is the only access rule there is. Leaving it out compiles to the same model."
+              ],
+              [
+                "table",
+                [
+                  "Form",
+                  "Who enforces the rule",
+                  "Targets"
+                ],
+                [
+                  [
+                    "`.owner()` or `.owner({ enforce: 'app' })`",
+                    "Whatever the target has. On Cloudflare the generated Worker scopes every query to the owner. On AWS and Docker PostgreSQL row-level security does.",
+                    "All"
+                  ],
+                  [
+                    "`.owner({ enforce: 'database' })`",
+                    "The database itself must enforce it.",
+                    "AWS and Docker. Cloudflare is refused: D1 has no row-level security."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "`publicRead()`, `authenticated()` and `serverOnly()` are reserved names. Using one is an error that says it is not implemented."
+              ],
+              [
+                "h",
+                "What every record has"
+              ],
+              [
+                "p",
+                "Besides your fields a record carries `id` (a lowercase UUID), `created_at` and `updated_at` (UTC milliseconds). The client can set none of them. These names, and `owner_id`, `request_id` and `request_hash`, cannot be used as field names."
+              ]
+            ]
+          },
+          {
+            "id": "fields",
+            "title": "Fields",
+            "blocks": [
+              [
+                "p",
+                "A field name follows the same pattern as a collection name. There are two types."
+              ],
+              [
+                "h",
+                "field.string()"
+              ],
+              [
+                "ref",
+                "cloud.string",
+                [
+                  "Call",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "A text field. Takes no arguments."
+                  ],
+                  [
+                    "Required. The longest value accepted, in Unicode code points, at most 10000. A string without `.max()` is refused."
+                  ],
+                  [
+                    "The shortest value accepted. 0 when left out. It cannot exceed the maximum."
+                  ],
+                  [
+                    "Leading and trailing whitespace is removed before the length is checked. The set is the one JavaScript's `String.prototype.trim` removes."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "A string with a minimum of 0 has a default, the empty string, and may be left out of a create. A string with `.min(1)` or more is required.",
+                  "Length is counted in code points, the same way in the Worker, in SQLite and in PostgreSQL, so an emoji counts as one on every target.",
+                  "Text is stored as sent, apart from `.trim()`. There is no Unicode normalization. Invalid UTF-8 and the NUL character are refused."
+                ]
+              ],
+              [
+                "h",
+                "field.boolean(default)"
+              ],
+              [
+                "p",
+                "Takes the default as a literal: `field.boolean(false)`. A boolean always has a default, so it may be left out of a create. It has no modifiers."
+              ],
+              [
+                "note",
+                "The parser also accepts `field.boolean()` and reads it as `false`. The generated type declaration asks for the argument, so write it."
+              ],
+              [
+                "h",
+                "Nothing else"
+              ],
+              [
+                "p",
+                "There are no numbers, dates, references, lists or nested objects. `field.number()` is an error: \"unknown field type; supported: string, boolean\". An app that needs one of these today keeps it in a string and parses it itself."
+              ]
+            ]
+          },
+          {
+            "id": "site",
+            "title": "site.static()",
+            "blocks": [
+              [
+                "p",
+                "`site: site.static('dist')` makes the entry serve the files of that directory on every path outside `/api`. Everything in it is public."
+              ],
+              [
+                "list",
+                [
+                  "The directory is a plain relative path inside the project: no leading `/`, no `.` or `..`, no backslash, no trailing slash.",
+                  "It must contain `index.html` when you deploy or migrate. Build the site first.",
+                  "Files and directories whose name starts with a dot are never uploaded and never served.",
+                  "The files belong to a deploy, not to the data. A migration deploys them with the new entry and copies nothing.",
+                  "An app may be a site and nothing else. It still has members, sign-in and a write state."
+                ]
+              ],
+              [
+                "p",
+                "How paths map to files is in [the protocol](doc:protocol#site)."
+              ]
+            ]
+          },
+          {
+            "id": "check",
+            "title": "Which targets can run it",
+            "blocks": [
+              [
+                "p",
+                "Each part of the model needs a capability, and each kind of target lists the ones it has. `nshc check` compares them and names the line of `cloud.ts` behind anything missing. `deploy` and `migrate` run the same check first and stop before creating anything."
+              ],
+              [
+                "code",
+                "cloud.check"
+              ],
+              [
+                "code",
+                "cloud.checkOut"
+              ],
+              [
+                "ref",
+                "cloud.caps",
+                [
+                  "Capability",
+                  "Needed by",
+                  "cf",
+                  "aws",
+                  "docker"
+                ],
+                [
+                  [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ],
+                  [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ],
+                  [
+                    "no",
+                    "yes",
+                    "yes"
+                  ],
+                  [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ],
+                  [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ],
+                  [
+                    "yes",
+                    "yes",
+                    "yes"
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "changes",
+            "title": "Changing a deployed model",
+            "blocks": [
+              [
+                "p",
+                "Before the first deploy you can change anything. After it, `nshc deploy` compares `cloud.ts` with the model the write end runs and accepts additions only:"
+              ],
+              [
+                "table",
+                [
+                  "Change",
+                  "Allowed",
+                  "Why"
+                ],
+                [
+                  [
+                    "A new collection",
+                    "Yes",
+                    "Nothing existing refers to it."
+                  ],
+                  [
+                    "A new boolean field",
+                    "Yes",
+                    "Existing rows get its default."
+                  ],
+                  [
+                    "A new string field with a minimum of 0",
+                    "Yes",
+                    "Existing rows get the empty string."
+                  ],
+                  [
+                    "A new string field with `.min(1)` or more",
+                    "No",
+                    "Existing rows, and installed app builds that do not know the field, would have no value for it."
+                  ],
+                  [
+                    "Removing or renaming a collection or a field",
+                    "No",
+                    "A rename is a removal and an addition."
+                  ],
+                  [
+                    "Changing a field: its type, `.trim()`, `.min()`, `.max()` or a boolean's default",
+                    "No",
+                    "Stored rows would have to be rewritten, or an installed build would break."
+                  ],
+                  [
+                    "Changing `enforce`, or `auth`",
+                    "No",
+                    ""
+                  ],
+                  [
+                    "Adding, removing or renaming the `site`",
+                    "Yes",
+                    "The site is not part of the data model."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "The change is all or nothing. If one part is refused, the target keeps its model and its data as they were."
+              ],
+              [
+                "code",
+                "cloud.grow"
+              ],
+              [
+                "code",
+                "cloud.growOut"
+              ],
+              [
+                "code",
+                "cloud.refusedOut"
+              ],
+              [
+                "list",
+                [
+                  "An addition cannot be taken back, so `deploy` asks before making one.",
+                  "An installed build that does not know a new field keeps working: its creates leave the field out and the entry fills in the default.",
+                  "The model a target runs is read from `cloud/history/`, one file per model that was generated. Commit that directory. Without the file `deploy` cannot tell what changed and refuses.",
+                  "A migration requires the write end to run the model in `cloud.ts`. Deploy a changed model first, then migrate."
+                ]
+              ],
+              [
+                "note",
+                "Model changes were run on local SQLite and PostgreSQL, and a collection was added to this site's real D1 database once. Changing a model on real RDS has not been run."
+              ]
+            ]
+          }
+        ]
+      },
+      "client": {
+        "nav": "Using it from an app",
+        "title": "Using the backend from an app — Native Shell Cloud docs",
+        "description": "The client nshc generates from cloud.ts: auth.start, auth.verify, db.<collection>.list/create/update/delete, paging, safe retries, and every error code.",
+        "h1": "Using the backend from an app",
+        "lead": "`nshc` generates one TypeScript file from `cloud.ts`. It exports `auth`, `db` and `CloudError`, and it is the only thing your app needs to import.",
+        "summary": "The generated client: auth and db calls, paging, retries, error codes.",
+        "sections": [
+          {
+            "id": "generate",
+            "title": "Generate the client",
+            "blocks": [
+              [
+                "code",
+                "client.gen"
+              ],
+              [
+                "p",
+                "`nshc deploy` generates too, so after a deploy the client is always current. The file is `generated/cloud.ts`. It is rewritten every time: do not edit it, and the template's `.gitignore` keeps `generated/` out of version control."
+              ],
+              [
+                "p",
+                "The client uses three things: the global `fetch`, the global `crypto`, and `Storage` from `nsh`. That is what lets one file run on every Native Shell host. It also means the file is for Native Shell apps. A plain web page calls [the HTTP protocol](doc:protocol) with `fetch`, as the demo on this site's home page does."
+              ],
+              [
+                "h",
+                "The endpoint"
+              ],
+              [
+                "p",
+                "The address the client calls is compiled into it. Set it with `nshc init --endpoint` or `nshc gen --endpoint`, and `nshc status` shows it. `nshc gen --endpoint \"\"` makes the client call the page's own origin, which only a web build has."
+              ],
+              [
+                "p",
+                "`nsh.json` lists the hosts the app may reach. `init` puts the endpoint's host there; `gen --endpoint` does not update it, so change it by hand when you change the endpoint."
+              ],
+              [
+                "p",
+                "The endpoint is one address for the life of the app. A migration moves what is behind it, and the installed builds stay as they are."
+              ]
+            ]
+          },
+          {
+            "id": "api",
+            "title": "What is exported",
+            "blocks": [
+              [
+                "p",
+                "For the Todo template, in outline:"
+              ],
+              [
+                "code",
+                "client.types"
+              ],
+              [
+                "p",
+                "A collection's types are named after it in PascalCase: `todos` gives `Todos`, `audit_notes` gives `AuditNotes`. In the `Create` type booleans are optional and strings are not, including a string that may be empty."
+              ]
+            ]
+          },
+          {
+            "id": "auth",
+            "title": "Sign-in",
+            "blocks": [
+              [
+                "ref",
+                "client.auth",
+                [
+                  "Call",
+                  "What it does"
+                ],
+                [
+                  [
+                    "Asks the backend to mail a code. It resolves the same way whether or not the address is a member."
+                  ],
+                  [
+                    "Trades the code for a session, keeps it on the device, and returns `{ email }`."
+                  ],
+                  [
+                    "The signed-in user kept on this device, or `null`. It makes no request."
+                  ],
+                  [
+                    "Ends the session on the device and on the server. The local session ends even when the device is offline."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "The session is kept in nsh `Storage` under the key `nshc.session`, and lasts 30 days. `Storage` is not the system keychain.",
+                  "A call that needs a session and finds none fails with `unauthenticated` without sending a request.",
+                  "When the backend answers 401 to a signed-in call, the client forgets the session before it raises the error. Show the sign-in screen.",
+                  "A code is 6 digits, lasts 10 minutes, works once, and dies after 5 wrong attempts. A mailbox gets one code a minute and 5 an hour."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "db",
+            "title": "Data",
+            "blocks": [
+              [
+                "code",
+                "client.use"
+              ],
+              [
+                "ref",
+                "client.db",
+                [
+                  "Call",
+                  "What it does"
+                ],
+                [
+                  [
+                    "The caller's records, oldest first: ordered by `created_at`, then `id`. At most 100 unless `limit` says otherwise; 500 is the ceiling."
+                  ],
+                  [
+                    "Creates a record and returns it, with its `id` and times. A field with a default may be left out."
+                  ],
+                  [
+                    "Changes the fields given and returns the record. An empty update is `invalid`."
+                  ],
+                  [
+                    "Deletes the record."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "There is no query language: no filter, no sort order to choose, no way to read another member's rows. A list returns your own records in creation order, and the app filters in memory."
+              ],
+              [
+                "h",
+                "Paging"
+              ],
+              [
+                "p",
+                "`after` is a cursor: `<created_at>_<id>` of the last record you have."
+              ],
+              [
+                "code",
+                "client.page"
+              ],
+              [
+                "h",
+                "Retries"
+              ],
+              [
+                "p",
+                "`create` sends a fresh request id with every call. If the request never gets an answer, the client sends it again with the same id, twice at most, waiting 300 ms and then 600 ms. The backend returns the row it already made, so a lost answer never leaves two records. Other calls are not retried."
+              ]
+            ]
+          },
+          {
+            "id": "errors",
+            "title": "Errors",
+            "blocks": [
+              [
+                "p",
+                "Every failed call throws a `CloudError`. `code` is what to branch on; `status` is the HTTP status; `detail` and `location` are set for the codes that carry them."
+              ],
+              [
+                "code",
+                "client.errors"
+              ],
+              [
+                "ref",
+                "client.codes",
+                [
+                  "code",
+                  "status",
+                  "When",
+                  "What an app does"
+                ],
+                [
+                  [
+                    "The request got no answer.",
+                    "Offer to try again."
+                  ],
+                  [
+                    "No session, or one that is unknown, expired or signed out.",
+                    "Show sign-in."
+                  ],
+                  [
+                    "The code is wrong, expired or used, or there were too many attempts.",
+                    "Ask again, or send a new code."
+                  ],
+                  [
+                    "The address is not an active member.",
+                    "Say access was not granted."
+                  ],
+                  [
+                    "The address has an account that this end holds no identity for. A migration writes the identities, so this should not be seen.",
+                    "Treat as `not_member`."
+                  ],
+                  [
+                    "A field fails the model or the body is malformed. `detail` names the field.",
+                    "Show it next to the field."
+                  ],
+                  [
+                    "No such collection or route.",
+                    "A bug: the app and the backend disagree on the model."
+                  ],
+                  [
+                    "An update or delete touched no row: the id does not exist or is not yours.",
+                    "Reload the list."
+                  ],
+                  [
+                    "A migration has stopped writes. Reads work.",
+                    "Go read-only and try again shortly."
+                  ],
+                  [
+                    "This end was migrated away. `location` is the current address.",
+                    "Ask the user to update the app."
+                  ],
+                  [
+                    "A request id was reused with different content.",
+                    "Not reachable through `db.create`, which never reuses one."
+                  ],
+                  [
+                    "Reserved for a hosted plan limit. No entry sends it today.",
+                    "The session is kept."
+                  ],
+                  [
+                    "The deployment has no mail sender, so it cannot send codes.",
+                    "An operator problem; say sign-in is unavailable."
+                  ],
+                  [
+                    "The answer was not a protocol error, for example a proxy's error page.",
+                    "Treat like `network`."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "The Todo template maps these codes to messages in one table at the top of `App.tsx`; it is a reasonable place to start."
+              ]
+            ]
+          },
+          {
+            "id": "hosts",
+            "title": "Where it was run",
+            "blocks": [
+              [
+                "p",
+                "One app test signs in with a code, adds, checks off and deletes a todo, restarts with the session still there, and signs out. It passed over HTTP against the generated Worker on the headless engine, macOS, the terminal host, the web (headless Chrome) and the iOS simulator."
+              ],
+              [
+                "p",
+                "Not run: Android, Windows, Linux, and installers built with `nsh package`."
+              ]
+            ]
+          }
+        ]
+      },
+      "cli": {
+        "nav": "CLI reference",
+        "title": "CLI reference — Native Shell Cloud docs",
+        "description": "Every nshc command and flag: init, dev, check, gen, deploy, members, status, migrate, destroy, api, entry-role, serve and conformance, plus the environment variables.",
+        "h1": "CLI reference",
+        "lead": "Every command and flag of `nshc`, and the environment variables that switch a target from a stand-in to a real account.",
+        "summary": "Every command and flag, and the environment switches.",
+        "sections": [
+          {
+            "id": "conventions",
+            "title": "Conventions",
+            "blocks": [
+              [
+                "code",
+                "cli.global"
+              ],
+              [
+                "ref",
+                "cli.global",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Run in that project directory. It must come before the command name."
+                  ],
+                  [
+                    "Read the member list from this file, not from `cloud.members.json` in the project. Accepted by `gen`, `deploy`, `migrate` and `members`. Use it to keep real addresses out of the repository."
+                  ],
+                  [
+                    "Answer yes to every confirmation. Accepted by `deploy`, `migrate` and `destroy`."
+                  ],
+                  [
+                    "Print the usage text."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "`nshc` with no command, in a directory with a `cloud.ts`, is `nshc deploy`; flags are passed on, as in `nshc --yes`. In a directory with an `nsh.json` and no `cloud.ts` it says to run `nshc init`. Anywhere else it prints the usage text.",
+                  "Flags may come before or after positional arguments.",
+                  "A command that fails prints `error: ...` and exits with status 1.",
+                  "`deploy`, `migrate` and `destroy` take a lock on the project. A second one started meanwhile is refused and creates nothing.",
+                  "Every command that touches a target says first whether it is a stand-in (`LOCAL SIMULATION`) or a real account."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "init",
+            "title": "init",
+            "blocks": [
+              [
+                "code",
+                "cli.init"
+              ],
+              [
+                "p",
+                "Writes a new project, or adds a backend to an nsh app that is already there. It touches no target."
+              ],
+              [
+                "ref",
+                "cli.init",
+                [
+                  "Argument",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The directory to write into, the current one when left out. It is created when missing, and existing files are never overwritten: the command stops and names them."
+                  ],
+                  [
+                    "The first member, with the role `owner`. When left out, the address git commits with (`git config user.email`); the command prints the one it took, and stops when git has none."
+                  ],
+                  [
+                    "The origin apps will call, `https://todo.example.com` by default: a scheme and a host, no path."
+                  ],
+                  [
+                    "Write a static site project (`cloud.ts` with `site.static('site')`, `site/index.html`, `site/404.html`), not the Todo app."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "When the directory holds an `nsh.json` and `--site` is not given, `init` adopts the app instead of unpacking the template. It writes `cloud.ts` with sign-in and one starter collection, `cloud.members.json` and `nshc.lock`, and adds `generated/` and `.nshc/` to `.gitignore`. It does not write `App.tsx`, `nsh.json` or `tsconfig.json`. If the manifest's `capabilities.network.hosts` lacks the endpoint's host, it says so and leaves the file to you."
+              ],
+              [
+                "code",
+                "cli.initAdoptOut"
+              ],
+              [
+                "p",
+                "Replace the starter collection before the first deploy. After that a model can only grow."
+              ]
+            ]
+          },
+          {
+            "id": "check",
+            "title": "check",
+            "blocks": [
+              [
+                "code",
+                "cli.check"
+              ],
+              [
+                "p",
+                "Compiles `cloud.ts`, prints the model digest and the number of collections, and says for each kind of target whether it can run the model. Exits 1 when any listed kind cannot."
+              ],
+              [
+                "ref",
+                "cli.check",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Comma-separated kinds to check. Every kind when left out."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "gen",
+            "title": "gen",
+            "blocks": [
+              [
+                "code",
+                "cli.gen"
+              ],
+              [
+                "p",
+                "Writes `generated/` from `cloud.ts`: the client, the type declarations for `cloud.ts`, the model as JSON, the D1 schema and Worker, and the PostgreSQL migration. The first time a model is seen it also writes `cloud/history/<digest>.json`."
+              ],
+              [
+                "code",
+                "cli.genOut"
+              ],
+              [
+                "ref",
+                "cli.gen",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Set the origin compiled into the client, and remember it for later runs."
+                  ],
+                  [
+                    "Clear it: the client calls the page's own origin (web builds only)."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "deploy",
+            "title": "deploy",
+            "blocks": [
+              [
+                "code",
+                "cli.deploy"
+              ],
+              [
+                "p",
+                "Creates the write end, or updates it in place. The same command is the first deploy and every later one."
+              ],
+              [
+                "ref",
+                "cli.deploy",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The kind of the write end once there is one; naming a different kind is refused, because that is a migration. On a first deploy without it, the first of `cf`, `aws`, `docker` that can run the model: `cf` unless `cloud.ts` asks for something D1 cannot do, such as `.owner({ enforce: 'database' })`. The command prints the kind it took and why it passed over the others."
+                  ],
+                  [
+                    "Deploy a preview with this label, not the write end. Without a label, the git branch, or `preview` outside a repository."
+                  ],
+                  [
+                    "Skip the confirmations."
+                  ],
+                  [
+                    "Record the origin of an entry you deployed yourself for this target. Not needed where nshc deploys the entry."
+                  ],
+                  [
+                    "See Conventions."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "In order:"
+              ],
+              [
+                "steps",
+                [
+                  "Check that the kind can run the model, and regenerate `generated/`.",
+                  "If `cloud.ts` changed since the last deploy, work out the additions or refuse. See [changing a deployed model](doc:cloud-ts#changes).",
+                  "Ask: before a first deploy, before adding to the model, and before disabling a member.",
+                  "Create the database when it is new, apply the schema, open it for writes.",
+                  "Bring the member list in line with the file: invite, reactivate, disable.",
+                  "Prove that an anonymous request is refused. Otherwise the target is not marked ready.",
+                  "Where nshc deploys the entry (a real Cloudflare account, AWS with `NSHC_AWS_REMOTE=1`, every Docker target): deploy it with the site's files and wait until its `/api/health` answers five times in a row.",
+                  "On a real Cloudflare account, attach the endpoint's hostname to the Worker."
+                ]
+              ],
+              [
+                "p",
+                "If the entry step fails, the database is already there and recorded. Running `deploy` again repairs it."
+              ],
+              [
+                "p",
+                "A preview is a target of its own: a database that starts empty, its own entry, and the members of the members file (`--members-file` gives it a different list). It is never the write end, the app's public address is never pointed at it, and `migrate` does not see it. One label is one preview: deploying the label again updates it in place, under the same rule as the write end, that a model only grows."
+              ],
+              [
+                "code",
+                "cli.previewOut"
+              ],
+              [
+                "p",
+                "`serve --target <name>` and `api --target <name>` reach a preview by its target name. `nshc destroy <name>` removes it, and the label is then free. `status` shows each preview's age, because a preview in a real account costs what any target costs until it is destroyed."
+              ],
+              [
+                "note",
+                "Previews were run on local stand-ins only. On a real account the same code deploys a second Worker, function or container next to the write end's; that has not been run."
+              ]
+            ]
+          },
+          {
+            "id": "dev",
+            "title": "dev",
+            "blocks": [
+              [
+                "code",
+                "cli.dev"
+              ],
+              [
+                "p",
+                "The local loop in one command. It brings the stand-in up to date with `cloud.ts` and the member list, the way `deploy --yes` would, and then serves its entry as `serve` does. Stop it with Ctrl-C; run it again after changing `cloud.ts`."
+              ],
+              [
+                "code",
+                "cli.devOut"
+              ],
+              [
+                "ref",
+                "cli.dev",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Where to listen. Keep it on loopback."
+                  ],
+                  [
+                    "The sign-in code every member gets. `123456` when left out."
+                  ],
+                  [
+                    "The kind of stand-in to create, for a project with nothing deployed. Chosen from `cloud.ts` when left out, as in `deploy`."
+                  ],
+                  [
+                    "See Conventions."
+                  ]
+                ]
+              ],
+              [
+                "note",
+                "`dev` creates and changes stand-ins only. When the kind is a real resource in this shell (`NSHC_CF_REMOTE=1`, `NSHC_AWS_REMOTE=1` or `NSHC_PG_URL` set), or the write end is a real D1 database, it stops before creating anything."
+              ]
+            ]
+          },
+          {
+            "id": "members",
+            "title": "members",
+            "blocks": [
+              [
+                "code",
+                "cli.members"
+              ],
+              [
+                "p",
+                "Edits `cloud.members.json`. It changes nothing on a target; the next `nshc deploy` does."
+              ],
+              [
+                "code",
+                "cli.membersOut"
+              ],
+              [
+                "ref",
+                "cli.members",
+                [
+                  "Action",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Each address with its role and its state on the write end: `not synced`, `invited` (never signed in), `active` or `disabled`."
+                  ],
+                  [
+                    "Add an address. Addresses are lowercased."
+                  ],
+                  [
+                    "Remove an address. On the next deploy the member is disabled, after a confirmation, and their next request is refused."
+                  ],
+                  [
+                    "For `add`. The file must keep at least one `owner`; the role has no other effect today."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "status",
+            "title": "status",
+            "blocks": [
+              [
+                "code",
+                "cli.status"
+              ],
+              [
+                "p",
+                "Shows the write end, the endpoint, the site's state if there is one, every target with the write state its database reports right now and its record count, and every migration with its phase."
+              ],
+              [
+                "code",
+                "cli.statusOut"
+              ]
+            ]
+          },
+          {
+            "id": "migrate",
+            "title": "migrate",
+            "blocks": [
+              [
+                "code",
+                "cli.migrate"
+              ],
+              [
+                "p",
+                "Moves the members and the data to a new target of another kind and makes it the write end. The phases and what each failure does are on the [migration page](doc:migration)."
+              ],
+              [
+                "ref",
+                "cli.migrate",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The kind to move to. It must differ from the kind of the write end."
+                  ],
+                  [
+                    "Run the plan and stop. Creates nothing and freezes nothing."
+                  ],
+                  [
+                    "Copy the unexpired sessions just before the switch, so members stay signed in."
+                  ],
+                  [
+                    "A shell command that deploys the new entry. It runs after Prepare, while the source still takes writes."
+                  ],
+                  [
+                    "An origin where the new entry answers directly. Before writes stop, its `/api/health` must report the new database five times in a row."
+                  ],
+                  [
+                    "A shell command run right after the switch, to repoint the public address."
+                  ],
+                  [
+                    "Record the origin of the new target's entry when you deploy it yourself."
+                  ],
+                  [
+                    "End an unfinished migration. Takes no `--to`."
+                  ],
+                  [
+                    "Skip both confirmations."
+                  ],
+                  [
+                    "See Conventions."
+                  ],
+                  [
+                    "For demonstrations: withhold one record from the copy, so Verify fails and rolls back."
+                  ],
+                  [
+                    "Ignored. It was once needed to link identities by hand."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "destroy",
+            "title": "destroy",
+            "blocks": [
+              [
+                "code",
+                "cli.destroy"
+              ],
+              [
+                "p",
+                "Deletes a target: its database and whatever nshc deployed for it. It lists what will be deleted, and what belongs to the target but is yours to remove, and asks."
+              ],
+              [
+                "code",
+                "cli.destroyOut"
+              ],
+              [
+                "ref",
+                "cli.destroy",
+                [
+                  "Argument",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "A target name from `nshc status`, such as `cf-01`."
+                  ],
+                  [
+                    "Required to delete the write end, and accepted for that target only. It takes the app down with its data."
+                  ],
+                  [
+                    "Skip the confirmation."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "A target whose database reports that it accepts writes is never deleted without `--write-end`, whatever the local state says.",
+                  "A target that is part of an unfinished migration is refused. Abort the migration first.",
+                  "The target's record stays, marked `destroyed`, and its name is not used again.",
+                  "There is no undo and no snapshot. On AWS the RDS instance goes with its last database, without a final snapshot."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "api",
+            "title": "api",
+            "blocks": [
+              [
+                "code",
+                "cli.api"
+              ],
+              [
+                "p",
+                "Calls a target as a member, from the command line. It goes through the same access rules as the entry but not over HTTP, so it works with nothing listening. Use it to seed and inspect data while developing; it is not for production data."
+              ],
+              [
+                "code",
+                "cli.apiOut"
+              ],
+              [
+                "ref",
+                "cli.api",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The member to act as. Without it the call is anonymous and refused."
+                  ],
+                  [
+                    "The target to call. The write end when left out."
+                  ],
+                  [
+                    "Print records as JSON, with `owner_id` and `request_id`."
+                  ],
+                  [
+                    "For `add`: the request id. Random when left out."
+                  ],
+                  [
+                    "Field values for `add` and `set`. A boolean takes `true` or `false`."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "`signin` is what a first sign-in does: it turns an invited member into an active one. A member must have signed in once, here or through the entry, before their writes are accepted."
+              ]
+            ]
+          },
+          {
+            "id": "entry-role",
+            "title": "entry-role",
+            "blocks": [
+              [
+                "code",
+                "cli.entryRole"
+              ],
+              [
+                "p",
+                "For a target on PostgreSQL. Sets a new password on the database role the entry connects with, a role of that target alone, and prints the connection URL. The output contains the password: redirect it to a file outside the repository. You need it only when you deploy the entry function yourself."
+              ],
+              [
+                "ref",
+                "cli.entryRole",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The target. The write end when left out."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "serve",
+            "title": "serve",
+            "blocks": [
+              [
+                "code",
+                "cli.serve"
+              ],
+              [
+                "p",
+                "Runs a target's entry on this machine. For a local Cloudflare target that is the generated Worker under Node, on the target's SQLite file; for a target on PostgreSQL it is the entry function. A site is served from its directory as it is now. Stop it with Ctrl-C."
+              ],
+              [
+                "ref",
+                "cli.serve",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The target to serve. The write end when left out. Serving a retained target shows what an old end answers after a migration."
+                  ],
+                  [
+                    "Where to listen. Keep it on loopback."
+                  ],
+                  [
+                    "Make every sign-in code these six digits. Without it the code is random and printed to the terminal."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "A target that is a real D1 database cannot be served locally: the command points you to its deployed Worker."
+              ]
+            ]
+          },
+          {
+            "id": "conformance",
+            "title": "conformance",
+            "blocks": [
+              [
+                "code",
+                "cli.conformance"
+              ],
+              [
+                "p",
+                "Checks a running entry against the protocol over HTTP, using no database connection and no cloud credential. It says the same about a Worker, the entry function, or an entry somebody else wrote."
+              ],
+              [
+                "ref",
+                "cli.conformance",
+                [
+                  "Argument",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The entry to check. Alone, it runs the anonymous checks and stores nothing."
+                  ],
+                  [
+                    "Sign in as this member. The entry mails a code and the command asks for it."
+                  ],
+                  [
+                    "The code, when it is known in advance: an entry run with `--dev-code`."
+                  ],
+                  [
+                    "A token of a signed-in member, instead of `--email`."
+                  ],
+                  [
+                    "The collection for the data checks. The first one in `cloud.ts` when left out."
+                  ],
+                  [
+                    "Also create one record as that member, change it and delete it."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "The data checks read `cloud.ts` to know the collection and what its fields accept, so run them with `-C <project>` or inside the project. The exit status is 1 when any check fails."
+              ]
+            ]
+          },
+          {
+            "id": "env",
+            "title": "Environment",
+            "blocks": [
+              [
+                "p",
+                "With none of these set, every target is a stand-in on this machine."
+              ],
+              [
+                "ref",
+                "cli.env",
+                [
+                  "Variable",
+                  "Effect"
+                ],
+                [
+                  [
+                    "`cf` targets are real D1 databases and Workers in a Cloudflare account. A shell that only holds a token creates nothing; this switch must be set too."
+                  ],
+                  [
+                    "The Cloudflare credentials, read when the switch above is set."
+                  ],
+                  [
+                    "`aws` targets are made in the AWS account through the `aws` command line and its credentials: an RDS PostgreSQL instance for the project and a Lambda with a function URL for each target."
+                  ],
+                  [
+                    "The region for those. The `aws` command line's own when left out."
+                  ],
+                  [
+                    "The admin URL of a PostgreSQL server. `aws` and `docker` targets put their databases there, not in the local `nshc-pg` container."
+                  ],
+                  [
+                    "The sender of sign-in codes, on a domain the platform may send from. Without it a deployed entry answers `503 mail_not_configured`."
+                  ],
+                  [
+                    "The region of the SES sender, when it is not the target's."
+                  ],
+                  [
+                    "`docker` targets: the mail server for sign-in codes, `smtp://user:password@host:587`, or `smtps://` for TLS from the first byte."
+                  ],
+                  [
+                    "`docker` targets: the `address:port` the container is published at. `127.0.0.1` and a free port by default."
+                  ],
+                  [
+                    "`docker` targets: the origin where that port is reached from the machine nshc runs on."
+                  ],
+                  [
+                    "Which Docker the `docker` target talks to, as for any docker command."
+                  ]
+                ]
+              ],
+              [
+                "note",
+                "Leave the two `_REMOTE` switches out of a shell where you run the tests. Since 2026-12-23 `go test` reads both as unset, after a test run created real resources."
+              ],
+              [
+                "p",
+                "`--entry-cmd` and `--switch-cmd` run with these set:"
+              ],
+              [
+                "ref",
+                "cli.hookEnv",
+                [
+                  "Variable",
+                  "Value"
+                ],
+                [
+                  [
+                    "The absolute path of the project."
+                  ],
+                  [
+                    "The new target's name, such as `aws-01`."
+                  ],
+                  [
+                    "Its kind: `cf`, `aws` or `docker`."
+                  ],
+                  [
+                    "What names its database: a file path, a D1 id or a database name."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "files",
+            "title": "Files nshc reads and writes",
+            "blocks": [
+              [
+                "code",
+                "cli.files"
+              ],
+              [
+                "p",
+                "The state in `.nshc/` exists on one machine only. Somebody else who clones the repository has the model and the history, but not the list of targets."
+              ]
+            ]
+          }
+        ]
+      },
+      "protocol": {
+        "nav": "HTTP protocol",
+        "title": "HTTP protocol — Native Shell Cloud docs",
+        "description": "The HTTP protocol every Native Shell Cloud entry speaks: sign-in and data routes, the record shape, static site rules, health, status and error codes, and write states.",
+        "h1": "HTTP protocol",
+        "lead": "Every app talks to one HTTP origin, its entry. On Cloudflare the entry is the generated Worker; on AWS and Docker it is the entry function. They answer with the same routes, status codes and error codes, which is what lets one app build keep working after a migration.",
+        "summary": "Routes, the record shape, status and error codes, write states.",
+        "sections": [
+          {
+            "id": "rules",
+            "title": "Rules for every route",
+            "blocks": [
+              [
+                "list",
+                [
+                  "JSON in, JSON out. A request with a body carries `content-type: application/json`.",
+                  "Authentication is `Authorization: Bearer <token>`. There are no cookies, so no CORS headers and no cross-site request forgery surface.",
+                  "An error is a JSON object with an `error` code, and for some codes `detail` or `location`.",
+                  "Times are UTC milliseconds. Ids are lowercase UUIDs.",
+                  "The path names no tenant, account or cloud. An entry serves one app, and the hostname selects it."
+                ]
+              ],
+              [
+                "code",
+                "protocol.error"
+              ]
+            ]
+          },
+          {
+            "id": "sign-in",
+            "title": "Sign-in",
+            "blocks": [
+              [
+                "ref",
+                "protocol.auth",
+                [
+                  "Route",
+                  "Body",
+                  "Answer",
+                  "Notes"
+                ],
+                [
+                  [
+                    "The same answer whether or not the address is a member. Mail goes to members only."
+                  ],
+                  [
+                    "The token is 43 URL-safe characters. `expires_at` is 30 days ahead."
+                  ],
+                  [
+                    "Needs a token."
+                  ],
+                  [
+                    "Also 200 for an unknown token."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "A code is 6 digits, lives 10 minutes, signs in once, and dies after 5 wrong attempts.",
+                  "A mailbox gets one code a minute and 5 an hour. A successful sign-in resets the count.",
+                  "Only the SHA-256 of `email:code` and of the token is stored.",
+                  "Member status is checked on every request, so removing a member ends their access at once.",
+                  "`start` holds every answer for at least 1500 ms, so the time taken does not tell a member from a stranger. A mail that fails to send is logged and still answers 200. If sending takes longer than that, the difference shows again."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "data",
+            "title": "Data",
+            "blocks": [
+              [
+                "p",
+                "`<collection>` is a collection of the app's `cloud.ts`. Every route here needs a token, and the rows are always the caller's own."
+              ],
+              [
+                "ref",
+                "protocol.data",
+                [
+                  "Route",
+                  "Body",
+                  "Answer",
+                  "Notes"
+                ],
+                [
+                  [
+                    "Ordered by `created_at`, then `id`. `limit` is 100 by default and 500 at most. `after` is `<created_at>_<id>` of the last row seen."
+                  ],
+                  [
+                    "`request_id` is 1 to 64 characters. A field with a default may be left out of `fields`."
+                  ],
+                  [
+                    "The body is the fields themselves, not wrapped. Only the fields given change."
+                  ],
+                  [
+                    ""
+                  ],
+                  [
+                    "Binds the signed-in identity on first use."
+                  ],
+                  [
+                    "No token needed. See [Health](#health)."
+                  ]
+                ]
+              ],
+              [
+                "h",
+                "A record"
+              ],
+              [
+                "code",
+                "protocol.record"
+              ],
+              [
+                "p",
+                "The record is flat: `id`, your fields, `created_at`, `updated_at`. Both entries also return the `request_id` the record was created with. The client cannot set `id`, the owner or the times."
+              ],
+              [
+                "h",
+                "Creates that are safe to retry"
+              ],
+              [
+                "list",
+                [
+                  "The same `request_id` again returns the row as it is now, with status 201, and creates nothing.",
+                  "The same `request_id` with different content is `409 request_conflict`. \"Different\" is decided by a hash of the fields as first sent, so changing the record afterwards does not turn a retry into a conflict.",
+                  "A field at its default is not part of that hash. A field added to the model later therefore changes no earlier request."
+                ]
+              ],
+              [
+                "h",
+                "In practice"
+              ],
+              [
+                "code",
+                "protocol.session"
+              ]
+            ]
+          },
+          {
+            "id": "site",
+            "title": "Site",
+            "blocks": [
+              [
+                "p",
+                "When `cloud.ts` declares `site.static()`, the entry serves that directory on every path outside `/api`, for `GET` and `HEAD` only. Everything in it is public. The rules are the ones Cloudflare applies to a Worker's static assets by default; the entry function implements the same ones."
+              ],
+              [
+                "ref",
+                "protocol.site",
+                [
+                  "Request",
+                  "Answer",
+                  "Notes"
+                ],
+                [
+                  [
+                    ""
+                  ],
+                  [
+                    ""
+                  ],
+                  [
+                    "When `dir/index.html` exists."
+                  ],
+                  [
+                    ""
+                  ],
+                  [
+                    ""
+                  ],
+                  [
+                    "The file."
+                  ],
+                  [
+                    "Anything else: the nearest `404.html` up the tree, with status 404."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "Files and directories whose name starts with a dot are never served.",
+                  "Caching headers and `ETag` values differ between the two kinds of entry.",
+                  "On Cloudflare a file is served without running the Worker. The old end of a migration therefore keeps serving the site while its `/api` answers `409 moved`."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "health",
+            "title": "Health",
+            "blocks": [
+              [
+                "p",
+                "`GET /api/health` needs no token and answers `{\"ok\": true, \"write_state\": \"<state>\"}`. It says which database the entry is in front of and whether it takes writes. `nshc deploy` waits on it before reporting Ready, and `nshc migrate --entry-check` reads it to confirm that a new entry is connected to the database being prepared before the source stops taking writes."
+              ]
+            ]
+          },
+          {
+            "id": "errors",
+            "title": "Status and error codes",
+            "blocks": [
+              [
+                "ref",
+                "protocol.errors",
+                [
+                  "Status",
+                  "error",
+                  "When"
+                ],
+                [
+                  [
+                    "A field fails the model, or the body is malformed. `detail` says which."
+                  ],
+                  [
+                    "No token, or one that is unknown, expired or signed out."
+                  ],
+                  [
+                    "A wrong, expired or used code, or too many attempts."
+                  ],
+                  [
+                    "Reserved: the app is over a limit of its plan. No entry sends it today; a hosted one may."
+                  ],
+                  [
+                    "The address is not an active member."
+                  ],
+                  [
+                    "The address has an account that this end holds no identity for. A migration writes the identities of all active members, so this means the end was not reached by one."
+                  ],
+                  [
+                    "No such route or collection."
+                  ],
+                  [
+                    "An update or delete touched no row. Whether the row is missing or someone else's is not revealed."
+                  ],
+                  [
+                    "The route exists but not for this method."
+                  ],
+                  [
+                    "A migration has stopped writes. Reads still work."
+                  ],
+                  [
+                    "This end was migrated away. `location` is the current address. Reads still work."
+                  ],
+                  [
+                    "A `request_id` was reused with different content."
+                  ],
+                  [
+                    "The entry function failed on its own side."
+                  ],
+                  [
+                    "The entry has no mail sender, so `auth/start` cannot send a code."
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "A request without a token is answered `401 unauthenticated` before the collection is looked up, so a stranger cannot learn which collections exist."
+              ]
+            ]
+          },
+          {
+            "id": "states",
+            "title": "Write states",
+            "blocks": [
+              [
+                "p",
+                "One row in each database says who may write. The entry reports it at `/api/health`, and a migration moves it."
+              ],
+              [
+                "ref",
+                "protocol.states",
+                [
+                  "State",
+                  "Who may write",
+                  "What a member's write gets"
+                ],
+                [
+                  [
+                    "Members.",
+                    "The normal answer."
+                  ],
+                  [
+                    "Nobody.",
+                    "`409 frozen`"
+                  ],
+                  [
+                    "The migration only. A target being prepared is in this state.",
+                    "`409 frozen`"
+                  ],
+                  [
+                    "The migration and its two probe users.",
+                    "`409 frozen`"
+                  ],
+                  [
+                    "Nobody. The app lives at another address now.",
+                    "`409 moved`, with `location`"
+                  ]
+                ]
+              ],
+              [
+                "p",
+                "Reads work in every state. The state is in the database and not in the entry, so an entry that restarts or a second copy of it cannot disagree about who may write."
+              ]
+            ]
+          },
+          {
+            "id": "check",
+            "title": "Checking an entry",
+            "blocks": [
+              [
+                "p",
+                "The protocol exists twice, in TypeScript (the Worker) and in Go (the entry function), with no shared code. The same checks are run against both. The ones that need nothing but HTTP are packaged as a command:"
+              ],
+              [
+                "code",
+                "protocol.conformance"
+              ],
+              [
+                "p",
+                "Rules that need a clock or a mailbox under test control stay in the repository's tests: code expiry, the hourly limit, lockout after 5 wrong codes. The full text of the protocol is [docs/protocol.md](repo:docs/protocol.md)."
+              ]
+            ]
+          }
+        ]
+      },
+      "migration": {
+        "nav": "Migration",
+        "title": "Migration — Native Shell Cloud docs",
+        "description": "How nshc migrate moves members and data to another target: the phases, every flag, what happens when a step fails, --abort, sessions, and what was measured.",
+        "h1": "Migration",
+        "lead": "`nshc migrate --to <kind>` creates a new target of another kind, copies the members and the data, proves the copy is complete, and makes the new target the write end. Until that proof the source keeps the data and can take writes again.",
+        "summary": "The phases, the flags, and what happens when a step fails.",
+        "sections": [
+          {
+            "id": "run",
+            "title": "Running one",
+            "blocks": [
+              [
+                "code",
+                "migrate.run"
+              ],
+              [
+                "code",
+                "migrate.out"
+              ],
+              [
+                "p",
+                "There is one writer at any moment. Two clouds have no atomic switch between them, so the order is fixed: the old end closes, then the new one opens. An app sees `409 frozen` while the copy runs, and `409 moved` from the old address after the switch."
+              ]
+            ]
+          },
+          {
+            "id": "before",
+            "title": "What has to be true first",
+            "blocks": [
+              [
+                "p",
+                "The plan refuses to start, and writes nothing, when any of these fails:"
+              ],
+              [
+                "list",
+                [
+                  "Something is deployed, and no earlier migration is unfinished.",
+                  "The target kind differs from the source's. A move within one kind is not implemented.",
+                  "The target kind can run the model. `enforce: 'database'` cannot go to Cloudflare.",
+                  "The project's source files are byte for byte what was last deployed: `App.tsx`, `cloud.ts`, `nsh.json`, `tsconfig.json`, `nshc.lock`. If they changed, run `nshc deploy` first.",
+                  "The member list on the source matches `cloud.members.json`. If not, run `nshc deploy` first.",
+                  "A site, if the app has one, is built: its directory has an `index.html`.",
+                  "The data fits the target. A snapshot over 500 MB is refused for Cloudflare."
+                ]
+              ],
+              [
+                "code",
+                "migrate.blocked"
+              ]
+            ]
+          },
+          {
+            "id": "phases",
+            "title": "The phases",
+            "blocks": [
+              [
+                "ref",
+                "migrate.phases",
+                [
+                  "Phase",
+                  "In nshc status",
+                  "What happens",
+                  "If it fails"
+                ],
+                [
+                  [
+                    "Reads only. Prints the source, the target, the digest of the source files, the members who will move and the size of the data. `--dry-run` stops here.",
+                    "Nothing was written or created."
+                  ],
+                  [
+                    "After the first confirmation. Creates the target's database and applies the schema in the state `import`: closed to members.",
+                    "The target is isolated. The source was never frozen."
+                  ],
+                  [
+                    "The new entry is deployed, by `--entry-cmd` or by nshc where it knows how. With an address to check, nshc waits until the entry reports the new database.",
+                    "The target is isolated. The source was never frozen."
+                  ],
+                  [
+                    "The source's write state becomes `frozen`, in its database. nshc then sends a test write and requires it to be refused.",
+                    "The source is reopened."
+                  ],
+                  [
+                    "Exports the source, adds an identity on the new kind for each active member, and imports into the empty target.",
+                    "The target is isolated and the source reopened."
+                  ],
+                  [
+                    "Exports the target and compares it with the snapshot. Then two probe users write on the target through its access rules, are removed, and the comparison runs again.",
+                    "The target is isolated, and kept for inspection. The source is reopened."
+                  ],
+                  [
+                    "After the second confirmation. Sessions are copied if asked for. The source becomes `moved` with the target's address; then the target becomes `open`. The public address is repointed.",
+                    "See [When something fails](#failure)."
+                  ],
+                  [
+                    "The old end is kept, read-only. Its writes answer `409 moved` with the new address.",
+                    ""
+                  ]
+                ]
+              ],
+              [
+                "h",
+                "What the comparison covers"
+              ],
+              [
+                "p",
+                "Counting rows would miss a deleted record coming back or a record landing with the wrong owner. The comparison is by id: every record must exist on the target with the same fields, owner, request id, request hash and both timestamps, the target must hold no record the source lacks, and the users and their identities must match."
+              ],
+              [
+                "h",
+                "Who moves"
+              ],
+              [
+                "p",
+                "Every active member. On every target a member signs in with a code mailed to their address, so their identity on the new target is that address and nothing has to be confirmed by hand. Members who were invited and never signed in stay invited."
+              ]
+            ]
+          },
+          {
+            "id": "flags",
+            "title": "Flags",
+            "blocks": [
+              [
+                "ref",
+                "migrate.flags",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Run the plan and stop. Creates nothing, freezes nothing, asks nothing."
+                  ],
+                  [
+                    "Copy the source's unexpired sessions to the target just before the switch. See [Sessions](#sessions)."
+                  ],
+                  [
+                    "A shell command that deploys the new entry. It runs after Prepare and before Freeze, so the deploy costs no time without writes. If it exits non-zero the migration rolls back. Where nshc would deploy the entry itself, this command replaces that."
+                  ],
+                  [
+                    "An origin where the new entry answers directly, not the public address, which still points at the source. nshc asks its `/api/health` once a second and goes on when it has reported the state `import` five times in a row. After 5 minutes without that, the migration rolls back and the source was never frozen."
+                  ],
+                  [
+                    "A shell command run right after the switch, to repoint the public address. If it fails, nshc says so and goes on: the switch is not undone."
+                  ],
+                  [
+                    "Record this origin as the new target's entry, when you deploy it yourself and it is not a stand-in."
+                  ],
+                  [
+                    "End an unfinished migration. See [When something fails](#failure)."
+                  ],
+                  [
+                    "Answer yes to both confirmations: before Prepare and before Switch."
+                  ]
+                ]
+              ],
+              [
+                "code",
+                "migrate.hooks"
+              ],
+              [
+                "p",
+                "Both commands run through `sh -c` with `NSHC_PROJECT`, `NSHC_TARGET`, `NSHC_TARGET_KIND` and `NSHC_TARGET_LOCATOR` set ([CLI reference](doc:cli#env))."
+              ],
+              [
+                "h",
+                "Who deploys the entry and repoints the address"
+              ],
+              [
+                "table",
+                [
+                  "Target",
+                  "The new entry",
+                  "The public address"
+                ],
+                [
+                  [
+                    "A stand-in for `cf` or `aws`",
+                    "Nothing to deploy. `nshc serve` runs it.",
+                    "Nothing to repoint."
+                  ],
+                  [
+                    "`cf` with `NSHC_CF_REMOTE=1`",
+                    "nshc deploys the Worker and waits for it.",
+                    "nshc attaches the endpoint's hostname to the Worker as a custom domain."
+                  ],
+                  [
+                    "`aws` with `NSHC_AWS_REMOTE=1`",
+                    "nshc deploys the Lambda and waits for it.",
+                    "Yours: `--switch-cmd`. A function URL cannot carry a hostname; CloudFront in front of it can."
+                  ],
+                  [
+                    "`docker`",
+                    "nshc builds and runs the container and waits for it.",
+                    "Yours: `--switch-cmd`. nshc stops at an HTTP port."
+                  ],
+                  [
+                    "`aws` on `NSHC_PG_URL` only",
+                    "Yours: `--entry-cmd` and `--entry-check`.",
+                    "Yours."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "failure",
+            "title": "When something fails",
+            "blocks": [
+              [
+                "p",
+                "A step that fails before the switch rolls back by itself: the target is marked `isolated` and closed, the source is opened again, and the command exits with status 1. Nothing has to be cleaned up before the next attempt, which makes a new target with the next number."
+              ],
+              [
+                "code",
+                "migrate.failed"
+              ],
+              [
+                "code",
+                "migrate.verifyFailed"
+              ],
+              [
+                "p",
+                "Declining the second confirmation does the same."
+              ],
+              [
+                "h",
+                "During the switch"
+              ],
+              [
+                "list",
+                [
+                  "If the source is marked `moved` and the target then fails to open, both ends are closed. No write is accepted anywhere, which is safe. nshc stops and tells you to run `nshc migrate --abort`.",
+                  "If the sessions cannot be copied, the switch goes on. Members sign in again.",
+                  "If `--switch-cmd` fails, or nshc cannot repoint the address, the new target is the write end and the address still reaches the old one. Apps get `409 moved` until you repoint it.",
+                  "Once the target is open it may hold new writes, so nothing goes back by itself. To return, migrate the other way."
+                ]
+              ],
+              [
+                "h",
+                "--abort"
+              ],
+              [
+                "p",
+                "`nshc migrate --abort` is for a migration that did not finish on its own terms: the process was killed, the machine slept, the network dropped. It does not trust the local state file. It reads the write state both databases report and decides from that:"
+              ],
+              [
+                "table",
+                [
+                  "The source says",
+                  "The target says",
+                  "What --abort does"
+                ],
+                [
+                  [
+                    "anything",
+                    "never opened: `import`, `probe`, `frozen`, or unreadable",
+                    "Isolates the target and reopens the source."
+                  ],
+                  [
+                    "`moved`",
+                    "`open`",
+                    "The switch had happened. Brings the local state up to date and rolls nothing back."
+                  ],
+                  [
+                    "not `moved`",
+                    "`open`",
+                    "Refuses to change either end: both may be accepting writes. This needs a person."
+                  ],
+                  [
+                    "`moved`",
+                    "cannot be read",
+                    "Refuses to change either end."
+                  ]
+                ]
+              ],
+              [
+                "code",
+                "migrate.abort"
+              ],
+              [
+                "p",
+                "`nshc status` shows a finished rollback as `aborted` with its cause. A phase of `failed-source-frozen` means the rollback could not reopen the source: fix what stopped it and run `--abort`."
+              ],
+              [
+                "ref",
+                "migrate.status",
+                [
+                  "In nshc status",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Target: the write end."
+                  ],
+                  [
+                    "Target: the old end of a finished migration. Read-only."
+                  ],
+                  [
+                    "Target: left by a migration that rolled back. Closed, kept for inspection. Remove it with `nshc destroy`."
+                  ],
+                  [
+                    "Target: deleted. The record keeps the name from being reused."
+                  ],
+                  [
+                    "Migration: rolled back. The ERROR column says why."
+                  ],
+                  [
+                    "Migration: failed, and the source could not be reopened."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "sessions",
+            "title": "Sessions",
+            "blocks": [
+              [
+                "p",
+                "By default sessions stay behind. After the switch the new end answers `401 unauthenticated` to every old token and members sign in again with a new code. Their data is there."
+              ],
+              [
+                "p",
+                "With `--keep-sessions` the unexpired session rows are copied just before the switch. They hold hashes of tokens, never tokens. A token issued by the old end then works on the new one. A sign-out on the old end after that moment does not reach the new one."
+              ],
+              [
+                "note",
+                "`--keep-sessions` was tested on one machine, in both directions between a Cloudflare stand-in and PostgreSQL. The one real run had no session rows on the source, so sessions moving between real databases has not been seen."
+              ]
+            ]
+          },
+          {
+            "id": "after",
+            "title": "After the switch",
+            "blocks": [
+              [
+                "list",
+                [
+                  "The old end stays readable. Its writes answer `409 moved`, and `location` is the new address. A build of the template shows \"the app has moved\" for it.",
+                  "The old end is the only copy of the data as it was before the migration. `nshc destroy <target>` removes it when you no longer want that, and says so before asking.",
+                  "Site files are not copied. The new entry is deployed with the files on your machine, and the plan tells you when they differ from what the source serves.",
+                  "To go back, run `nshc migrate --to <the old kind>`. It makes a new target; the retained one is not reused."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "measured",
+            "title": "What was measured",
+            "blocks": [
+              [
+                "p",
+                "Real accounts, a Todo app with a handful of rows, watched from one machine."
+              ],
+              [
+                "ref",
+                "migrate.measured",
+                [
+                  "Date",
+                  "Time",
+                  "What"
+                ],
+                [
+                  [
+                    "Cloudflare (Worker, D1) to AWS (Lambda, RDS): the whole command. The entry was deployed by hand afterwards, which left about a minute with the new address on the old database."
+                  ],
+                  [
+                    "AWS back to Cloudflare under one fixed hostname: the database switch. The hostname reached the new end 11 seconds after it was repointed, and every connection did by 83 seconds."
+                  ],
+                  [
+                    "Cloudflare to AWS with `--entry-cmd`, `--entry-check` and `--switch-cmd`: the time without writes at the fixed hostname. The Lambda was deployed in the 28 seconds before it, while writes still succeeded. The timeline on the home page is this run."
+                  ],
+                  [
+                    "A local Cloudflare target to real AWS, with nshc creating the RDS instance and the Lambda inside the migration: the whole command, nearly all of it waiting for RDS while the source took writes."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "Not measured: a large database. Only a few rows were ever migrated, and nothing here says how long a big one takes or where D1's API limits bite.",
+                  "Not run: a migration in or out of a Docker target on anything but one machine; a migration of an app with a site between two real clouds.",
+                  "DNS was watched from one network location."
+                ]
+              ],
+              [
+                "p",
+                "The full record is [docs/verification.md](repo:docs/verification.md)."
+              ]
+            ]
+          }
+        ]
+      }
     }
   }
 }
