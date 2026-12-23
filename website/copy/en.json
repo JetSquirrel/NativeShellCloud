@@ -275,12 +275,12 @@
       "Sign-in mail delivered through the SES sandbox",
       "Deploying the new entry before writes stop: about 28 seconds without writes",
       "The same app test on the headless engine, macOS, terminal, web and the iOS simulator",
-      "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later"
+      "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later",
+      "A sign-in code sent by Cloudflare Email Service from this site's Worker, received in a real mailbox"
     ],
     "openTitle": "Not yet",
     "open": [
       "Sessions do not move: everyone signs in again after a switch",
-      "Mail from Cloudflare Email Service was never sent for real",
       "Only a few rows were ever migrated; large databases are unmeasured",
       "Android, Windows, Linux, and packaged installers",
       "Storage, queues and functions: only what both clouds pass is promised"

@@ -275,12 +275,12 @@
       "登录邮件经 SES 沙箱实际送达",
       "先部署新入口、后停写：不可写时间约 28 秒",
       "同一份应用测试在无界面引擎、macOS、终端、Web 和 iOS 模拟器上通过",
-      "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的"
+      "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的",
+      "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到"
     ],
     "openTitle": "还没有",
     "open": [
       "会话不随迁移：切换后所有人要重新登录",
-      "Cloudflare Email Service 从未真实发过信",
       "只迁移过几条数据，大库的耗时没有测过",
       "Android、Windows、Linux，以及打包后的安装包",
       "存储、队列和函数：只承诺两朵云都通过验证的能力"
