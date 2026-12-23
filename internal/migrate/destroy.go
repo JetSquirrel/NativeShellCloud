@@ -27,6 +27,8 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 		return fmt.Errorf("%s was already destroyed", name)
 	case (t.Name == e.S.Active || t.Status == "active") && !writeEnd:
 		return fmt.Errorf("%s is the write end; migrate away from it first, or take the app down with --write-end", name)
+	case writeEnd && e.S.Active == "":
+		return fmt.Errorf("the project has no write end; %s is destroyed without --write-end", name)
 	case writeEnd && t.Name != e.S.Active:
 		return fmt.Errorf("%s is not the write end (%s is); --write-end is for that one only", name, e.S.Active)
 	}
@@ -46,7 +48,8 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 			records = fmt.Sprint(snap.Count())
 		}
 		b.Close()
-		if serr == nil && state == backend.StateOpen && !writeEnd {
+		// A preview is open by design and was never the app's data.
+		if serr == nil && state == backend.StateOpen && !writeEnd && t.Status != "preview" {
 			return fmt.Errorf("%s accepts writes (write state open); it was left alone", name)
 		}
 	}

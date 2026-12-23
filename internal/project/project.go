@@ -109,6 +109,105 @@ func Init(dir, owner, apiHost string) error {
 	return nil
 }
 
+// IsNshApp says whether dir holds an nsh app: it has an nsh.json.
+func IsNshApp(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "nsh.json"))
+	return err == nil && st.Mode().IsRegular()
+}
+
+// HasCloud says whether dir is an nshc project: it has a cloud.ts.
+func HasCloud(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "cloud.ts"))
+	return err == nil && st.Mode().IsRegular()
+}
+
+// Adopt gives an nsh app that already exists in dir a backend: it writes
+// cloud.ts, the members file and nshc.lock, and adds nshc's directories to
+// .gitignore. It writes none of the app's own files (App.tsx, nsh.json,
+// tsconfig.json) and refuses to overwrite the ones it does write.
+//
+// allowed says whether nsh.json already lets the app reach apiHost
+// (capabilities.network.hosts); the app's manifest is the developer's to edit.
+func Adopt(dir, owner, apiHost string) (allowed bool, err error) {
+	if !emailRe.MatchString(owner) {
+		return false, fmt.Errorf("--owner %q is not an email address", owner)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "nsh.json"))
+	if err != nil {
+		return false, err
+	}
+	var manifest struct {
+		Capabilities struct {
+			Network struct {
+				Hosts []string `json:"hosts"`
+			} `json:"network"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return false, fmt.Errorf("nsh.json: %w", err)
+	}
+	for _, h := range manifest.Capabilities.Network.Hosts {
+		allowed = allowed || strings.EqualFold(h, apiHost)
+	}
+	lock, err := tmpl.ReadFile("template/nshc.lock")
+	if err != nil {
+		return false, err
+	}
+	mb, _ := json.MarshalIndent(Members{Version: 1, Members: []Member{{Email: strings.ToLower(owner), Role: "owner"}}}, "", "  ")
+	files := map[string]string{
+		// A starter, not the app's model: the developer replaces the
+		// collection before the first deploy, while nothing holds it yet.
+		"cloud.ts": "import { app, auth, collection, field } from 'nsh-cloud'\n\n" +
+			"// Members sign in with a code sent to their mailbox. Each collection is one\n" +
+			"// kind of record, and .owner() lets a member see only their own. `notes` is\n" +
+			"// a starter: replace it with what the app stores before the first deploy.\n" +
+			"export default app({\n  auth: auth.emailOTP(),\n" +
+			"  notes: collection({\n    text: field.string().max(2000),\n    pinned: field.boolean(false)\n  }).owner()\n})\n",
+		"nshc.lock": string(lock),
+		MembersFile: string(mb) + "\n",
+	}
+	var clash []string
+	for f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			clash = append(clash, f)
+		}
+	}
+	if len(clash) > 0 {
+		sort.Strings(clash)
+		return false, fmt.Errorf("refusing to overwrite existing files: %s", strings.Join(clash, ", "))
+	}
+	for f, c := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(c), 0o644); err != nil {
+			return false, err
+		}
+	}
+	// .gitignore is the developer's file: lines are added, none changed.
+	ignore := filepath.Join(dir, ".gitignore")
+	have, err := os.ReadFile(ignore)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	listed := map[string]bool{}
+	for _, l := range strings.Split(string(have), "\n") {
+		listed[strings.TrimSuffix(strings.TrimSpace(l), "/")] = true
+	}
+	add := ""
+	for _, l := range []string{"generated/", ".nshc/"} {
+		if !listed[strings.TrimSuffix(l, "/")] {
+			add += l + "\n"
+		}
+	}
+	if add != "" {
+		if len(have) > 0 && !strings.HasSuffix(string(have), "\n") {
+			add = "\n" + add
+		}
+		if err := os.WriteFile(ignore, append(have, add...), 0o644); err != nil {
+			return false, err
+		}
+	}
+	return allowed, nil
+}
+
 // InitSite writes a project that is a static site and nothing else: sign-in
 // is declared, because every app has it, but there are no collections.
 func InitSite(dir, owner string) error {
@@ -293,12 +392,21 @@ type Target struct {
 	Kind         string `json:"kind"`            // the adapter that runs it (internal/provider), e.g. cf, aws; never read from Name
 	Locator      string `json:"locator"`         // sqlite path, "d1:<database id>", or postgres database
 	Entry        string `json:"entry,omitempty"` // the deployed entry's origin, when there is one
-	Status       string `json:"status"`          // preparing | active | retained | isolated | destroyed (the record stays, so the name is never reused)
+	Status       string `json:"status"`          // preparing | active | preview | retained | isolated | destroyed (the record stays, so the name is never reused)
 	SourceDigest string `json:"source_digest"`
 	ModelDigest  string `json:"model_digest"`
 	// SiteDigest is the site the target's entry was last given
 	// (Project.SiteDigest), "" for an app without one.
 	SiteDigest string `json:"site_digest,omitempty"`
+	// Preview is the label of a preview target (status preview), and
+	// Created when it was first deployed, in Unix seconds.
+	Preview string `json:"preview,omitempty"`
+	Created int64  `json:"created,omitempty"`
+	// Where says what the target was made as: "local", a stand-in on this
+	// machine, or "cloud", resources in an account. Which of the two a
+	// command would reach depends on the environment it runs in, so deploy
+	// compares. "" on records written before this was kept.
+	Where string `json:"where,omitempty"`
 }
 
 // URL is the simulated entry for a target (served by `nshc serve`).
@@ -429,6 +537,17 @@ func (s *State) Save(dir string) error { return FileStore{dir}.Save(s) }
 func (s *State) Target(name string) *Target {
 	for i := range s.Targets {
 		if s.Targets[i].Name == name {
+			return &s.Targets[i]
+		}
+	}
+	return nil
+}
+
+// Preview returns the preview target with that label, or nil. A destroyed
+// one no longer holds its label.
+func (s *State) Preview(label string) *Target {
+	for i := range s.Targets {
+		if s.Targets[i].Status == "preview" && s.Targets[i].Preview == label {
 			return &s.Targets[i]
 		}
 	}

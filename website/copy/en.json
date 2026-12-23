@@ -687,7 +687,7 @@
               ],
               [
                 "p",
-                "`init` also works on an app you already have. Run `nshc init` in a directory that holds an `nsh.json` and it adds only the backend's files (`cloud.ts`, `cloud.members.json`, `nshc.lock`) and writes to none of the app's own. The directory defaults to the current one, and `--owner` to the address git commits with."
+                "`init` also works on an app you already have. Run `nshc init` in a directory that holds an `nsh.json` and it adds only the backend's files (`cloud.ts`, `cloud.members.json`, `nshc.lock`) and writes none of the app's source files; an existing `.gitignore` gets two lines. The directory defaults to the current one, and `--owner` to the address git commits with."
               ]
             ]
           },
@@ -743,7 +743,7 @@
               ],
               [
                 "p",
-                "`nshc dev` does this step and the one before it in one command: it brings the stand-in up to date with `cloud.ts`, then serves it with the code `123456`. It refuses to run when the target would be a resource in a real account."
+                "`nshc dev` is the short form of the last two steps: one command that keeps a stand-in of the project on this machine, up to date with `cloud.ts`, and serves it with the code `123456`. That stand-in is a target of its own, with its own data. It is not the write end you made with `deploy` above, and it is not what a later `nshc deploy` to a real account updates."
               ]
             ]
           },
@@ -1506,7 +1506,7 @@
                     "Run in that project directory. It must come before the command name."
                   ],
                   [
-                    "Read the member list from this file, not from `cloud.members.json` in the project. Accepted by `gen`, `deploy`, `migrate` and `members`. Use it to keep real addresses out of the repository."
+                    "Read the member list from this file, not from `cloud.members.json` in the project. Accepted by `gen`, `deploy`, `dev`, `migrate` and `members`. Use it to keep real addresses out of the repository."
                   ],
                   [
                     "Answer yes to every confirmation. Accepted by `deploy`, `migrate` and `destroy`."
@@ -1661,7 +1661,7 @@
                     "The kind of the write end once there is one; naming a different kind is refused, because that is a migration. On a first deploy without it, the first of `cf`, `aws`, `docker` that can run the model: `cf` unless `cloud.ts` asks for something D1 cannot do, such as `.owner({ enforce: 'database' })`. The command prints the kind it took and why it passed over the others."
                   ],
                   [
-                    "Deploy a preview with this label, not the write end. Without a label, the git branch, or `preview` outside a repository."
+                    "Deploy a preview with this label, not the write end. A label is letters, digits and `. _ / -`, at most 64. Without one, the git branch; `preview` when there is no branch to name (no repository, no commit yet, a detached HEAD). An empty label, as from an unset variable in a script, is refused."
                   ],
                   [
                     "Skip the confirmations."
@@ -1697,6 +1697,10 @@
               ],
               [
                 "p",
+                "A target remembers whether it was made as a stand-in or in an account. `deploy` refuses to update a stand-in from a shell where its kind is real, and a real target from a shell where it is not: under either mistake the command would reach a different database under the same name."
+              ],
+              [
+                "p",
                 "A preview is a target of its own: a database that starts empty, its own entry, and the members of the members file (`--members-file` gives it a different list). It is never the write end, the app's public address is never pointed at it, and `migrate` does not see it. One label is one preview: deploying the label again updates it in place, under the same rule as the write end, that a model only grows."
               ],
               [
@@ -1723,11 +1727,15 @@
               ],
               [
                 "p",
-                "The local loop in one command. It brings the stand-in up to date with `cloud.ts` and the member list, the way `deploy --yes` would, and then serves its entry as `serve` does. Stop it with Ctrl-C; run it again after changing `cloud.ts`."
+                "The local loop in one command. It keeps a stand-in of the project on this machine, brings it up to date with `cloud.ts` and the member list, the way `deploy --yes` would, and then serves its entry as `serve` does. Stop it with Ctrl-C; run it again after changing `cloud.ts`."
               ],
               [
                 "code",
                 "cli.devOut"
+              ],
+              [
+                "p",
+                "The stand-in is a target of its own, shown by `status` as `dev stand-in`. It starts empty and keeps its data between runs. `dev` neither opens nor changes the write end, so trying something locally cannot reach the app's data, and the first `nshc deploy` to a real account creates its target from nothing."
               ],
               [
                 "ref",
@@ -1744,7 +1752,7 @@
                     "The sign-in code every member gets. `123456` when left out."
                   ],
                   [
-                    "The kind of stand-in to create, for a project with nothing deployed. Chosen from `cloud.ts` when left out, as in `deploy`."
+                    "The kind of the stand-in when `dev` makes it: `cf` or `aws`. When left out, the kind of the write end, or what `cloud.ts` picks if there is none. For a `docker` write end it is `aws`, which is the same entry on the same PostgreSQL without a container."
                   ],
                   [
                     "See Conventions."
@@ -1753,7 +1761,7 @@
               ],
               [
                 "note",
-                "`dev` creates and changes stand-ins only. When the kind is a real resource in this shell (`NSHC_CF_REMOTE=1`, `NSHC_AWS_REMOTE=1` or `NSHC_PG_URL` set), or the write end is a real D1 database, it stops before creating anything."
+                "`dev` makes stand-ins only. When the kind is a real resource in this shell (`NSHC_CF_REMOTE=1`, `NSHC_AWS_REMOTE=1` or `NSHC_PG_URL` set) it stops before creating anything."
               ]
             ]
           },

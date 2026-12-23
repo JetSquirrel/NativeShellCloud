@@ -133,11 +133,17 @@ func (e *Env) NewTarget(ctx context.Context, kind string) (project.Target, error
 	if err != nil {
 		return project.Target{}, err
 	}
-	return project.Target{Name: name, Kind: kind, Locator: loc, Entry: e.Entry, Status: "preparing", ModelDigest: e.P.App.Digest()}, nil
+	where := "local"
+	if p.Real(e.Creds) {
+		where = "cloud"
+	}
+	return project.Target{Name: name, Kind: kind, Locator: loc, Entry: e.Entry, Status: "preparing", ModelDigest: e.P.App.Digest(), Where: where}, nil
 }
 
-// label says what a target kind really is in this process: a stand-in or a
+// Label says what a target kind really is in this process: a stand-in or a
 // real database.
+func (e *Env) Label(kind string) string { return e.label(kind) }
+
 func (e *Env) label(kind string) string {
 	p, err := provider.Get(kind)
 	if err != nil {
