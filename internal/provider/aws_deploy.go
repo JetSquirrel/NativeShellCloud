@@ -3,6 +3,7 @@ package provider
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -38,11 +39,25 @@ import (
 // custom domain, and the CloudFront distribution, certificate and DNS record
 // that give it one are the operator's (SwitchRoute answers ErrNotBuiltIn).
 
-// entryBin holds the entry function built for Lambda (linux/arm64), put
-// there by `make build`.
+// entryBin holds the entry function built for Linux, gzipped, one file per
+// architecture, put there by `make build`.
 //
 //go:embed entrybin
 var entryBin embed.FS
+
+// entryBinary returns the entry function for Linux on arch (arm64, amd64).
+func entryBinary(arch string) ([]byte, error) {
+	f, err := entryBin.Open("entrybin/entry-" + arch + ".gz")
+	if err != nil {
+		return nil, fmt.Errorf("this nshc carries no entry function for linux/%s; build it with `make build`", arch)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(zr)
+}
 
 const rdsCAURL = "https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem"
 
@@ -295,9 +310,9 @@ func (p aws) DeployEntry(ctx context.Context, s *Project, t *project.Target) (st
 	if !p.remote(s.Creds) {
 		return "", ErrNotBuiltIn
 	}
-	boot, err := entryBin.ReadFile("entrybin/bootstrap")
+	boot, err := entryBinary("arm64")
 	if err != nil {
-		return "", errors.New("this nshc was built without the AWS entry function; build it with `make build`")
+		return "", err
 	}
 	a, err := p.cli(ctx, s, t.Name)
 	if err != nil {

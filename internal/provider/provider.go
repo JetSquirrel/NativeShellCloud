@@ -30,15 +30,18 @@ type Credentials interface {
 // Keys an adapter may ask for. EnvCredentials reads the environment
 // variables of the same names.
 const (
-	KeyCFRemote   = "NSHC_CF_REMOTE"        // "1": cf targets are real D1 databases
-	KeyCFToken    = "CLOUDFLARE_API_TOKEN"  // Cloudflare API token
-	KeyCFAccount  = "CLOUDFLARE_ACCOUNT_ID" // Cloudflare account
-	KeyCFAPI      = "NSHC_D1_API"           // API origin override (tests)
-	KeyPGURL      = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws targets
-	KeyMailFrom   = "NSHC_MAIL_FROM"        // sender of sign-in codes, on a domain the cloud may send from
-	KeyAWSRemote  = "NSHC_AWS_REMOTE"       // "1": aws targets are an RDS database and a Lambda, made with the aws CLI
-	KeyAWSRegion  = "NSHC_AWS_REGION"       // their region; default: the aws CLI's own
-	KeyMailRegion = "NSHC_MAIL_REGION"      // region of the SES sender, when it is not the target's
+	KeyCFRemote      = "NSHC_CF_REMOTE"        // "1": cf targets are real D1 databases
+	KeyCFToken       = "CLOUDFLARE_API_TOKEN"  // Cloudflare API token
+	KeyCFAccount     = "CLOUDFLARE_ACCOUNT_ID" // Cloudflare account
+	KeyCFAPI         = "NSHC_D1_API"           // API origin override (tests)
+	KeyPGURL         = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws targets
+	KeyMailFrom      = "NSHC_MAIL_FROM"        // sender of sign-in codes, on a domain the cloud may send from
+	KeyAWSRemote     = "NSHC_AWS_REMOTE"       // "1": aws targets are an RDS database and a Lambda, made with the aws CLI
+	KeyAWSRegion     = "NSHC_AWS_REGION"       // their region; default: the aws CLI's own
+	KeyMailRegion    = "NSHC_MAIL_REGION"      // region of the SES sender, when it is not the target's
+	KeySMTPURL       = "NSHC_SMTP_URL"         // docker targets: where sign-in codes are sent, smtp[s]://user:password@host:port
+	KeyDockerPublish = "NSHC_DOCKER_PUBLISH"   // docker targets: host address the entry is published at (default 127.0.0.1 and a free port)
+	KeyDockerOrigin  = "NSHC_DOCKER_ORIGIN"    // docker targets: origin where that address is reached from here (default http://127.0.0.1:<port>)
 )
 
 // EnvCredentials takes every answer from the process environment, the same

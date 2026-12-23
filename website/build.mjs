@@ -17,21 +17,22 @@ const PROBE = [[-3,'ok'],[-1,'ok'],[0,'ok'],[1,'ok'],[3,'ok'],[4,'ok'],[5,'ok'],
 const T0 = -3, T1 = 70;
 const LEGEND = [['ok', '0–28 s', '200'], ['frozen', '29–44 s', '409 frozen'], ['moved', '46–48 s', '409 moved'], ['gap', '50–55 s', '522'], ['relogin', '53 s →', '401']];
 const SWATCH = { ok: 'var(--up)', frozen: 'var(--warn)', moved: 'var(--info)', gap: 'var(--danger)', relogin: 'var(--citrus)' };
-const STATS = ['2', '1', '0'];
+const STATS = ['3', '1', '0'];
 
 // The hosts the app test ran on (true) and the ones it has not (false).
 const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], ['Web', true], ['iOS simulator', true], ['Android', false], ['Windows', false], ['Linux', false]];
 
 // ---- code ----------------------------------------------------------------
-const CMD = `nshc init todo
+const CMD = `nshc init todo --owner you@example.com
 cd todo
-nshc deploy --target cf
 
-# after using it on Cloudflare for a while
-nshc migrate --to aws
+# pick where it runs
+nshc deploy --target cf        # Worker + D1
+nshc deploy --target aws       # Lambda + RDS PostgreSQL
+nshc deploy --target docker    # a container + your PostgreSQL
 
-# after new data on AWS
-nshc migrate --to cf`;
+# later, move the users and the data
+nshc migrate --to aws`;
 
 const CLOUD_TS = `import { app, auth, collection, field } from 'nsh-cloud'
 
@@ -158,16 +159,17 @@ function timeline(c) {
 
 // The hero figure is the product's one idea: nshc at the root, one protocol
 // as the bar, and a branch up to each cloud. A solid branch is a cloud nshc
-// deploys to today; the dashed one is planned and not built. The page asks its own
+// deploys to today (Docker stands for any machine that runs containers); the dashed one is planned and not built. The page asks its own
 // /api/health which cloud answered, and that branch is marked.
 function targets(c) {
   const t = c.tree;
-  const card = (x, key, name, sub, off) => `
+  // sub is "service · service": one line each, so it can be read on a phone.
+  const card = (x, key, name, sub, note, off) => `
           <g class="tree__node${off ? ' tree__node--off' : ''}" data-cloud="${key}">
-            <rect x="${x - 78}" y="44" width="156" height="104" rx="18"/>
-            <text class="tree__name" x="${x}" y="88">${esc(name)}</text>
-            <text class="tree__sub" x="${x}" y="111">${esc(sub)}</text>
-            ${off ? `<text class="tree__plan" x="${x}" y="133">${esc(t.planned)}</text>` : `<text class="tree__here" x="${x}" y="133">● ${esc(t.here)}</text>`}
+            <rect x="${x - 62}" y="28" width="124" height="120" rx="16"/>
+            <text class="tree__name" x="${x}" y="64">${esc(name)}</text>${sub.split(' · ').map((line, i) => `
+            <text class="tree__sub" x="${x}" y="${86 + i * 16}">${esc(line)}</text>`).join('')}
+            ${note ? `<text class="tree__plan" x="${x}" y="133">${esc(note)}</text>` : `<text class="tree__here" x="${x}" y="133">● ${esc(t.here)}</text>`}
           </g>`;
   return `
       <figure class="tree rise" style="--i:3" data-tree data-live="${esc(t.live)}">
@@ -175,11 +177,12 @@ function targets(c) {
           <defs>
             <linearGradient id="branch" gradientUnits="userSpaceOnUse" x1="0" y1="352" x2="0" y2="148"><stop offset="0" stop-color="#5f8a10"/><stop offset="0.5" stop-color="#93c821"/><stop offset="1" stop-color="#c9f060"/></linearGradient>
           </defs>
-          <path class="tree__branch tree__branch--off" d="M280 262H420a30 30 0 0 0 30-30V148"/>
-          <path class="tree__branch" data-cloud="aws" d="M280 262H140a30 30 0 0 1-30-30V148"/>
-          <path class="tree__branch" data-cloud="cf" d="M280 262V148"/>
-          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(110, 'aws', 'AWS', 'Lambda · PostgreSQL')}${card(280, 'cf', 'Cloudflare', 'Worker · D1')}${card(450, 'azure', 'Azure', 'Functions · PostgreSQL', true)}
-          <text class="tree__bar" x="182" y="290">${esc(t.bar)}</text>
+          <path class="tree__branch tree__branch--off" d="M280 262H448a30 30 0 0 0 30-30V148"/>
+          <path class="tree__branch" data-cloud="aws" d="M280 262H112a30 30 0 0 1-30-30V148"/>
+          <path class="tree__branch" data-cloud="cf" d="M214 262V148"/>
+          <path class="tree__branch" data-cloud="docker" d="M280 262H316a30 30 0 0 0 30-30V148"/>
+          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(82, 'aws', 'AWS', 'Lambda · PostgreSQL')}${card(214, 'cf', 'Cloudflare', 'Worker · D1')}${card(346, 'docker', 'Docker', t.dockerSub)}${card(478, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned, true)}
+          <text class="tree__bar" x="148" y="290">${esc(t.bar)}</text>
           <rect class="tree__root" x="212" y="346" width="136" height="50" rx="25"/>
           <text class="tree__cli" x="280" y="378">nshc deploy</text>
           <text class="tree__file" x="280" y="424">cloud.ts</text>
@@ -252,17 +255,21 @@ const table = (cols, rows, strongLast = false) => `
         </table>
       </div>`;
 
-function page(c, lang) {
+// The frame every page shares. path is '' for the home page and 'guide/' for
+// the guide; links are relative, so the site works under any address.
+function frame(c, lang, path, title, description, main) {
   const zh = lang === 'zh-CN';
-  const up = zh ? '../' : '';
-  const other = zh ? '../' : 'zh-CN/';
+  const up = '../'.repeat((zh ? 1 : 0) + (path ? 1 : 0));
+  const home = path ? '../' : './';
+  const at = path ? home : '';
+  const other = up + (zh ? '' : 'zh-CN/') + path;
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(c.title)}</title>
-<meta name="description" content="${esc(c.description)}">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
 <meta property="og:title" content="Native Shell Cloud">
 <meta property="og:description" content="${esc(c.slogan)}">
 <meta property="og:type" content="website">
@@ -279,14 +286,14 @@ function page(c, lang) {
 <a class="skip" href="#main">${esc(c.skip)}</a>
 <header class="site-nav">
   <div class="site-nav__inner">
-    <a class="brand" href="${zh ? './' : './'}" aria-label="Native Shell Cloud">${LOGO}<span>Native Shell Cloud</span></a>
+    <a class="brand" href="${home}" aria-label="Native Shell Cloud">${LOGO}<span>Native Shell Cloud</span></a>
     <nav class="site-nav__links" aria-label="Native Shell Cloud">
-      <a href="#demo">${esc(c.nav.demo)}</a>
-      <a href="#how">${esc(c.nav.how)}</a>
-      <a href="#migration">${esc(c.nav.migration)}</a>
-      <a href="#security">${esc(c.nav.security)}</a>
-      <a href="#status">${esc(c.nav.status)}</a>
-      <a href="#roadmap">${esc(c.nav.roadmap)}</a>
+      <a href="${at}#demo">${esc(c.nav.demo)}</a>
+      <a href="${at}#how">${esc(c.nav.how)}</a>
+      <a href="${path ? './' : 'guide/'}"${path ? ' aria-current="page"' : ''}>${esc(c.nav.guide)}</a>
+      <a href="${at}#migration">${esc(c.nav.migration)}</a>
+      <a href="${at}#security">${esc(c.nav.security)}</a>
+      <a href="${at}#status">${esc(c.nav.status)}</a>
     </nav>
     <div class="site-nav__end">
       <a class="nsh-link" href="https://nsh.dev">${esc(c.nav.nsh)}</a>
@@ -301,14 +308,109 @@ function page(c, lang) {
   </div>
 </header>
 
-<main id="main">
+<main id="main">${main}</main>
+
+<footer class="footer">
+  <div class="footer__inner">
+    <span>${esc(c.footer.line)}</span>
+    <span>${esc(c.footer.docs)}</span>
+    <span class="footer__end"><a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
+  </div>
+</footer>
+<script type="module" src="${up}assets/site.js"></script>
+</body>
+</html>
+`;
+}
+
+// ---- the guide: one section per target ------------------------------------
+const GUIDE_LOCAL = `make build                # nshc with the entry function inside
+bin/nshc init todo --owner you@example.com
+cd todo
+../bin/nshc deploy --target cf
+../bin/nshc serve --dev-code 123456
+
+# in another terminal
+bin/nshc conformance http://127.0.0.1:8787 --email you@example.com --code 123456 --write`;
+
+const GUIDE_CMD = {
+  cloudflare: `export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+
+NSHC_CF_REMOTE=1 NSHC_MAIL_FROM=login@example.com nshc deploy --target cf`,
+  aws: `NSHC_AWS_REMOTE=1 NSHC_AWS_REGION=ap-east-1 NSHC_MAIL_FROM=login@example.com nshc deploy --target aws`,
+  docker: `export NSHC_PG_URL=postgres://admin:...@db.example.com:5432/postgres
+export NSHC_SMTP_URL=smtp://user:...@mail.example.com:587
+
+NSHC_MAIL_FROM=login@example.com nshc deploy --target docker`,
+};
+
+const GUIDE_MOVE = `nshc migrate --to aws --dry-run
+nshc migrate --to aws
+nshc status
+
+# when the old end is no longer needed
+nshc destroy cf-01`;
+
+const rowList = (rows) => `
+          <ul class="rows rows--guide">${rows.map(([k, v]) => `
+            <li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('')}
+          </ul>`;
+
+function guide(c, lang) {
+  const g = c.guide;
+  const band = (id, tinted, kicker, title, lead, rows, code) => `
+  <section class="band${tinted ? ' band--tinted' : ''}" id="${id}">
+    <div class="band__inner">
+      <p class="kicker">${esc(kicker)}</p>
+      <h2>${esc(title)}</h2>
+      <p class="lead">${esc(lead)}</p>
+      <div class="stack">${codePanel('Terminal', code, 'sh', c, true)}${rowList(rows)}
+      </div>
+    </div>
+  </section>`;
+  const main = `
+  <section class="hero hero--page">
+    <div class="band__inner">
+      <p class="kicker">${esc(g.kicker)}</p>
+      <h1>${esc(g.h1)}</h1>
+      <p class="hero__lead">${esc(g.lead)}</p>
+      <nav class="toc" aria-label="${esc(g.onPage)}">
+        <a href="#local">${esc(g.local.title)}</a>${g.targets.map((t) => `
+        <a href="#${t.id}">${esc(t.name)}</a>`).join('')}
+        <a href="#move">${esc(g.move.title)}</a>
+        <a href="#caveats">${esc(g.caveats.title)}</a>
+      </nav>
+    </div>
+  </section>
+${band('local', true, g.local.kicker, g.local.title, g.local.lead, g.local.rows, GUIDE_LOCAL)}
+${g.targets.map((t, i) => band(t.id, i % 2 === 1, `--target ${t.id === 'cloudflare' ? 'cf' : t.id}`, t.name, t.lead, t.rows, GUIDE_CMD[t.id])).join('\n')}
+${band('move', false, g.move.kicker, g.move.title, g.move.lead, g.move.rows, GUIDE_MOVE)}
+
+  <section class="band band--tinted" id="caveats">
+    <div class="band__inner">
+      <p class="kicker">${esc(g.caveats.kicker)}</p>
+      <h2>${esc(g.caveats.title)}</h2>
+      <ul class="points points--open" style="max-width:46rem">${g.caveats.items.map((p) => `
+        <li>${esc(p)}</li>`).join('')}
+      </ul>
+      <p class="note">${esc(g.caveats.more)}</p>
+    </div>
+  </section>
+`;
+  return frame(c, lang, 'guide/', g.title, g.description, main);
+}
+
+function page(c, lang) {
+  const zh = lang === 'zh-CN';
+  const main = `
   <section class="hero">
     <div class="band__inner hero__inner">
       <div>
         <span class="badge rise"><i></i>${esc(c.badge)}</span>
         <h1 class="rise" style="--i:1">Native Shell <span>Cloud</span></h1>
         <p class="hero__slogan rise" style="--i:1">${esc(c.slogan)}</p>
-        <ul class="hero__clouds rise" style="--i:2"><li>Cloudflare</li><li>AWS</li><li>${esc(c.yourAccount)}</li></ul>
+        <ul class="hero__clouds rise" style="--i:2"><li>Cloudflare</li><li>AWS</li><li>Docker</li><li>${esc(c.yourAccount)}</li></ul>
         <p class="hero__lead rise" style="--i:2">${esc(c.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
           <a class="button button--accent" href="#start">${esc(c.start)}</a>
@@ -329,10 +431,12 @@ ${demo(c)}
       <h2>${esc(c.cmd.title)}</h2>
       <p class="lead">${esc(c.cmd.lead)}</p>
       <div class="split">${codePanel('Terminal', CMD, 'sh', c)}
-        <ul class="rows">${c.cmd.rows.map((r) => `
-          <li><b>${esc(r[0])}</b><span>${esc(r[1])}${zh ? '。' : '.'}<br>${esc(c.cmd.cols[2])}${zh ? '：' : ': '}${esc(r[2])}${zh ? '。' : '.'}</span></li>`).join('')}
+        <ul class="rows rows--targets">${c.cmd.rows.map((r) => `
+          <li><b>${esc(r[0])}</b><span>${esc(r[1])}<small>${esc(r[2])}</small></span></li>`).join('')}
         </ul>
       </div>
+      <p class="note">${esc(c.cmd.note)}</p>
+      <p style="margin-top:1.25rem"><a class="button button--secondary" href="guide/">${esc(c.cmd.more)} →</a></p>
     </div>
   </section>
 
@@ -367,6 +471,7 @@ ${demo(c)}
         <div class="path__ends">
           <div class="path__node"><b>${esc(c.clouds.path.cf)}</b><span>${esc(c.clouds.path.cfSub)}</span></div>
           <div class="path__node"><b>${esc(c.clouds.path.aws)}</b><span>${esc(c.clouds.path.awsSub)}</span></div>
+          <div class="path__node"><b>${esc(c.clouds.path.docker)}</b><span>${esc(c.clouds.path.dockerSub)}</span></div>
         </div>
       </div>${table(c.clouds.cols, c.clouds.rows)}
       <p class="note">${esc(c.clouds.note)}</p>
@@ -456,19 +561,8 @@ ${demo(c)}
       <p class="lead">${esc(c.closing.body)}</p>${codePanel('Terminal', START, 'sh', c, true)}
     </div>
   </section>
-</main>
-
-<footer class="footer">
-  <div class="footer__inner">
-    <span>${esc(c.footer.line)}</span>
-    <span>${esc(c.footer.docs)}</span>
-    <span class="footer__end"><a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
-  </div>
-</footer>
-<script type="module" src="${up}assets/site.js"></script>
-</body>
-</html>
 `;
+  return frame(c, lang, '', c.title, c.description, main);
 }
 
 // The two languages must hold the same keys, in the same shape.
@@ -489,6 +583,10 @@ await mkdir(here('dist/zh-CN/'), { recursive: true });
 await cp(here('assets/'), here('dist/assets/'), { recursive: true });
 await writeFile(here('dist/index.html'), page(copy.en, 'en'));
 await writeFile(here('dist/zh-CN/index.html'), page(copy['zh-CN'], 'zh-CN'));
+await mkdir(here('dist/guide/'), { recursive: true });
+await mkdir(here('dist/zh-CN/guide/'), { recursive: true });
+await writeFile(here('dist/guide/index.html'), guide(copy.en, 'en'));
+await writeFile(here('dist/zh-CN/guide/index.html'), guide(copy['zh-CN'], 'zh-CN'));
 // What the entry answers for a path the site does not have. Paths are absolute:
 // the page is served under whatever address was asked for.
 await writeFile(here('dist/404.html'), `<!doctype html>

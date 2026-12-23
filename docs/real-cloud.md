@@ -35,6 +35,34 @@ Keep tokens, database URLs and DSN files outside the repository, mode 600. `.git
 Cloudflare token permissions that were needed: Workers Scripts edit, D1 edit, and DNS edit on the zone of the fixed
 hostname. AWS permissions: RDS, EC2 security groups, Lambda, IAM role creation, CloudWatch Logs deletion, SES send; CloudFront and ACM for a fixed hostname.
 
+## Any machine that runs containers
+
+`--target docker` is the target for everything that is not a cloud nshc knows by name: a server of your own, or a
+host that runs a container next to a PostgreSQL database.
+
+```sh
+NSHC_PG_URL=<admin url> nshc deploy --target docker
+```
+
+nshc creates the database on that server, builds an image with the entry function (the same one as on AWS, for
+the CPU of the Docker it talks to), the site's files and the database's CA bundle, and runs it as container
+`nshc-<project>-<target>` with a database role of that target alone. `DOCKER_HOST` chooses the machine, as for any
+docker command. Without `NSHC_PG_URL` the database is the local `nshc-pg` container, which makes the whole target
+a stand-in on this machine.
+
+| Variable | Effect |
+|---|---|
+| `NSHC_DOCKER_PUBLISH=<address>:<port>` | Where the container's port is published. Default: `127.0.0.1` and a free port, kept across deploys |
+| `NSHC_DOCKER_ORIGIN=<origin>` | Where that port is reached from the machine nshc runs on. Default: `http://127.0.0.1:<port>` |
+| `NSHC_MAIL_FROM` with `NSHC_SMTP_URL=smtp://user:password@host:587` | Sign-in codes go through that mail server (`smtps://` for TLS from the first byte) |
+
+nshc stops at an HTTP port. The hostname, the certificate and the proxy in front are yours, and so is the switch
+of the hostname in a migration (`--switch-cmd`).
+
+Run on 2026-12-23, on one machine only: a migration from a local Cloudflare target to a docker target, a sign-in
+with a code the container sent by SMTP, and the protocol's checks with writes. Not run: a remote `DOCKER_HOST`, a
+real mail server, a database over TLS.
+
 ## A migration that deploys the entry before writes stop
 
 ```sh
@@ -79,7 +107,7 @@ Found by running, on 2026-12-22. Check again before relying on them.
 
 - The database URL sits in the function's environment, and the RDS instance nshc creates accepts connections from the internet (its security group opens 5432 to every address; a Lambda outside a VPC has no fixed address to allow). Password and verified TLS are all that guard it.
 - The instance's admin URL, with the master password, is in the project's `.nshc/aws-pg.url` on the machine that created it, and nowhere else.
-- Sessions are not migrated: everyone signs in again after a switch.
+- Sessions are not migrated unless `nshc migrate --keep-sessions` is given: without it everyone signs in again after a switch. With it the unexpired session rows (token hashes, never tokens) are copied just before the switch; a sign-out on the old end after that moment does not reach the new one.
 - Per-IP rate limiting is left to the platform and was not configured.
 - Tokens are kept in nsh `Storage`, which is not the system keychain.
 - Only a handful of rows were ever migrated; nothing here says how long a large database takes.

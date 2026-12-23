@@ -1,9 +1,9 @@
 {
   "title": "Native Shell Cloud — 一份后端，部署到你选的云",
-  "description": "Native Shell Cloud 用一份 cloud.ts 给 Native Shell 应用提供登录和私有数据。nshc 把它部署到你自己账号下的 Cloudflare 或 AWS，用各家云自己的服务，两边是同一个协议。应用的源码和构建产物在哪朵云上都一样。",
+  "description": "Native Shell Cloud 用一份 cloud.ts 给 Native Shell 应用提供登录和私有数据。nshc 把它部署到你自己账号下的 Cloudflare、AWS，或任何能跑 Docker 的服务器，各处是同一个协议。应用的源码和构建产物在哪里运行都一样。",
   "skip": "跳到正文",
   "nav": {
-    "how": "工作方式",
+    "how": "部署",
     "migration": "迁移",
     "security": "安全",
     "status": "验证状态",
@@ -15,18 +15,19 @@
     "theme": "主题",
     "otherLang": "English",
     "demo": "在线示例",
-    "github": "GitHub"
+    "github": "GitHub",
+    "guide": "部署指南"
   },
   "badge": "概念验证",
   "slogan": "一份后端，部署到你选的云",
   "yourAccount": "用你自己的账号",
-  "lead": "在一份 cloud.ts 里声明数据和谁能登录。nshc 把它部署到你自己账号下的 Cloudflare 或 AWS，用的是那朵云自己的服务。应用在两边看到的是同一套接口，所以它不知道自己在哪朵云上，你以后也可以从一朵换到另一朵。",
+  "lead": "在一份 cloud.ts 里声明数据和谁能登录。nshc 把它部署到你自己账号下的 Cloudflare、AWS，或任何能跑 Docker 的服务器，用的是那个平台自己的服务。应用在各处看到的是同一套接口，所以它不知道自己跑在哪里，你以后也可以从一处换到另一处。",
   "start": "快速开始",
-  "how": "工作方式",
+  "how": "怎么部署",
   "stats": [
-    "nshc 今天能部署的云",
+    "个目标今天可以部署",
     "份文件描述整个后端",
-    "两朵云之间应用源码相差的字节数"
+    "各目标之间应用源码相差的字节数"
   ],
   "timeline": {
     "bar": "Cloudflare → AWS",
@@ -51,30 +52,32 @@
   },
   "cmd": {
     "kicker": "主路径",
-    "title": "三个命令，三个可以验收的结果",
-    "lead": "先放在 Cloudflare。需要 PostgreSQL 或组织的管控时迁到 AWS，不再需要时迁回来。每一步结束时都有一个你自己能测的结果。",
-    "cols": [
-      "操作",
-      "你能看到什么",
-      "通过的条件"
-    ],
+    "title": "同一条命令，换一个 --target",
+    "lead": "cloud.ts 不变。--target 决定后端建在哪里：nshc 用那个平台自己的服务把它建出来，等入口开始应答，然后给你一个地址。",
     "rows": [
       [
-        "首发",
-        "一个只有获准邮箱能登录的地址",
-        "本人能新增、勾选、刷新读回，匿名请求被拒"
+        "Cloudflare",
+        "生成的 Worker 和一个 D1 数据库，可以绑定你的域名，验证码经 Cloudflare Email Service 发出。",
+        "需要一个 API 令牌。本站就是这样部署的。"
       ],
       [
-        "迁往 AWS",
-        "同一份清单，现在在 PostgreSQL 上",
-        "A 只能看到 A 的记录，B 同理。旧端不再接受写入"
+        "AWS",
+        "Lambda 入口函数、RDS PostgreSQL 和公开的 Function URL，连同安全组和角色，都由 nshc 创建。",
+        "需要本机 aws 命令行的凭据。从零开始实测 5 分 13 秒，几乎都在等数据库。"
       ],
       [
-        "迁回 Cloudflare",
-        "原入口连接一份新的 D1 数据库",
-        "在 AWS 上新增、修改和删除的内容全部保留，旧端继续拒写"
+        "Docker",
+        "一个运行入口的容器，连接你指定的任意 PostgreSQL，验证码走 SMTP。",
+        "需要 docker 命令和一个数据库地址。只在一台机器上跑过。"
+      ],
+      [
+        "以后想换",
+        "nshc migrate 把用户和数据搬到另一个目标，逐条比对相同之后才切换。",
+        "两朵云之间真实跑过两个方向。"
       ]
-    ]
+    ],
+    "note": "不设开关时，三个目标都建在本机的替身上，可以先试。设了 NSHC_CF_REMOTE=1 或 NSHC_AWS_REMOTE=1，nshc 才会动真实账号。",
+    "more": "每个目标要准备什么、会建出什么、怎么撤掉，见部署指南"
   },
   "project": {
     "kicker": "一个项目",
@@ -105,9 +108,9 @@
     ]
   },
   "clouds": {
-    "kicker": "两朵云",
-    "title": "用各家云自己的服务，说同一个协议",
-    "lead": "应用只访问一个地址。地址后面是 Cloudflare 上生成的 Worker，或 AWS 上的入口函数，两者的路由、状态码和错误码完全相同。两朵云之间没有网关，也没有常驻服务。",
+    "kicker": "三个目标",
+    "title": "用各家平台自己的服务，说同一个协议",
+    "lead": "应用只访问一个地址。地址后面是 Cloudflare 上生成的 Worker，或 AWS 上的入口函数，或容器里的同一个入口程序，三者的路由、状态码和错误码完全相同。目标之间没有网关，也没有额外的常驻服务。",
     "path": {
       "app": "你的应用",
       "appSub": "任意 nsh 构建产物",
@@ -116,12 +119,15 @@
       "cf": "Cloudflare",
       "cfSub": "生成的 Worker · D1",
       "aws": "AWS",
-      "awsSub": "入口函数 · 带 RLS 的 PostgreSQL"
+      "awsSub": "入口函数 · 带 RLS 的 PostgreSQL",
+      "docker": "Docker",
+      "dockerSub": "容器里的入口 · 你的 PostgreSQL"
     },
     "cols": [
       "应用行为",
       "在 Cloudflare 上",
       "在 AWS 上",
+      "在 Docker 主机上",
       "用同一种方式验收"
     ],
     "rows": [
@@ -129,24 +135,28 @@
         "邮箱验证码登录",
         "Worker 签发验证码，经 Cloudflare Email Service 发信",
         "入口函数签发验证码，经 Amazon SES 发信",
+        "同一个入口程序，经你的 SMTP 服务器发信",
         "同一套规则，同一组测试"
       ],
       [
         "保存数据",
         "Worker 绑定 D1",
-        "入口函数加 PostgreSQL",
+        "入口函数加 RDS PostgreSQL",
+        "入口加你指定的 PostgreSQL",
         "相同的 ID、默认值、校验和分页顺序"
       ],
       [
         "隔离用户",
         "Worker 把每条查询限定在本人范围",
         "由行级安全决定，入口不加过滤",
+        "同 AWS：行级安全",
         "A、B 和匿名请求，直接调 API"
       ],
       [
         "安全重试",
         "每次创建带请求 ID，每用户唯一",
         "相同，哈希由数据库触发器计算",
+        "同 AWS",
         "同一个 ID 返回同一条记录"
       ]
     ],
@@ -267,7 +277,7 @@
   "status": {
     "kicker": "验证状态",
     "title": "哪些验证过，哪些还没有",
-    "lead": "Native Shell Cloud 是概念验证。默认全部在本地替身上运行。左边这些另外在真实账号上跑过。",
+    "lead": "Native Shell Cloud 是概念验证。默认全部在本地替身上运行。左边这些另外在真实账号上跑过，除非那一条自己写明只在一台机器上。",
     "doneTitle": "真实环境跑过",
     "done": [
       "Cloudflare（Worker、D1）与 AWS（Lambda、RDS）之间，两个方向各一次迁移",
@@ -276,14 +286,18 @@
       "先部署新入口、后停写：不可写时间约 28 秒",
       "同一份应用测试在无界面引擎、macOS、终端、Web 和 iOS 模拟器上通过",
       "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的",
-      "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到"
+      "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到",
+      "AWS 一条命令部署：nshc 自己创建 RDS 实例、Lambda 和 Function URL，也能再把它们删掉",
+      "容器目标，面向任何 Docker 主机：入口跑在容器里，数据库是任意 PostgreSQL，验证码走 SMTP。只在一台机器上跑过",
+      "AWS 上的 Lambda 经 SES 发出的验证码，真实邮箱已收到",
+      "迁移过程中由 nshc 自己部署 Lambda，源端在它应答之前一直可写"
     ],
     "openTitle": "还没有",
     "open": [
-      "会话不随迁移：切换后所有人要重新登录",
+      "会话默认不随迁移，切换后所有人重新登录。nshc migrate --keep-sessions 可以把会话带走，只在本机测过",
       "只迁移过几条数据，大库的耗时没有测过",
       "Android、Windows、Linux，以及打包后的安装包",
-      "存储、队列和函数：只承诺两朵云都通过验证的能力"
+      "存储、队列和函数：只承诺每个目标都通过验证的能力"
     ]
   },
   "roadmap": {
@@ -311,8 +325,8 @@
   },
   "closing": {
     "title": [
-      "从一朵云开始，",
-      "需要时带着数据离开"
+      "先部署到一处，",
+      "需要时带着数据换一处"
     ],
     "body": "构建 nshc，两分钟左右在本机跑完整个往返。需要 Go、Docker 和 jq，不需要任何云账号。",
     "copy": "复制",
@@ -323,7 +337,7 @@
     "line": "Native Shell Cloud 是面向 Native Shell 应用的概念验证。",
     "docs": "设计、协议和验证记录在仓库的 docs 目录里。"
   },
-  "archNote": "nshc 读一份 cloud.ts，在每朵云上建出同一个后端。Cloudflare 和 AWS 今天可用。Azure 在计划中，还没有做。",
+  "archNote": "nshc 读一份 cloud.ts，在每个目标上建出同一个后端。Cloudflare、AWS 和任何能跑 Docker 的机器今天可用。Azure 在计划中，还没有做。",
   "demo": {
     "kicker": "在线示例",
     "title": "这个页面有后台，写点东西进去",
@@ -400,6 +414,163 @@
     "bar": "同一个协议",
     "here": "本页在这里",
     "live": "此刻回答本页的是 {cloud}，写入状态 {state}。",
-    "planned": "计划中，尚未实现"
+    "planned": "计划中",
+    "dockerSub": "任意服务器 · PostgreSQL"
+  },
+  "guide": {
+    "title": "部署指南 — Native Shell Cloud",
+    "description": "把一份 cloud.ts 部署到 Cloudflare、AWS 或任何能跑 Docker 的机器：每个目标要准备什么，用哪条命令，nshc 会建出什么，怎么撤掉，哪些实测过。",
+    "kicker": "部署指南",
+    "h1": "三个目标，各一条命令",
+    "lead": "先在本机试，不需要任何账号。然后选一个目标。每一节写明要准备什么、nshc 会建出什么、怎么撤掉，以及哪些实测过、哪些没有。",
+    "onPage": "本页",
+    "local": {
+      "kicker": "第 0 步",
+      "title": "先在本机试",
+      "lead": "不设任何开关时，三个目标都是本机的替身：Cloudflare 目标是一个 SQLite 文件，AWS 和 Docker 目标是本机容器里的 PostgreSQL。命令和真实环境完全相同。",
+      "rows": [
+        [
+          "要准备",
+          "Go、Docker。运行本机的 Cloudflare 入口还需要 Node。"
+        ],
+        [
+          "你会得到",
+          "一个带登录和待办列表的应用后端，在 127.0.0.1:8787 上应答，验证码固定为你给的那 6 位。"
+        ],
+        [
+          "然后",
+          "nshc conformance 对它跑协议检查；nshc migrate --to aws 把它迁到本机的 PostgreSQL。"
+        ]
+      ]
+    },
+    "targets": [
+      {
+        "id": "cloudflare",
+        "name": "Cloudflare",
+        "lead": "生成的 Worker 加一个 D1 数据库。没有常驻进程，适合从这里开始。",
+        "rows": [
+          [
+            "要准备",
+            "一个 API 令牌，权限：Workers Scripts 编辑、D1 编辑，以及固定域名所在区域的 DNS 编辑。外加账号 ID。"
+          ],
+          [
+            "nshc 建出",
+            "D1 数据库；名为 nshc-<项目>-<目标> 的 Worker，站点文件一并上传；把项目的入口域名绑到这个 Worker 上。"
+          ],
+          [
+            "验证码邮件",
+            "发件域名要先接入 Cloudflare Email Service。没配置时登录接口返回 503。"
+          ],
+          [
+            "撤掉",
+            "nshc destroy cf-01 --write-end 删除 Worker 和数据库。Worker 还挂着域名时什么都不删。"
+          ],
+          [
+            "实测过",
+            "本站就是这样部署和更新的；验证码邮件真实送达；真实 D1 数据库的删除。"
+          ],
+          [
+            "没测过",
+            "由 nshc 删除它自己部署的 Worker。"
+          ]
+        ]
+      },
+      {
+        "id": "aws",
+        "name": "AWS",
+        "lead": "Lambda 入口函数加 RDS PostgreSQL，隔离由数据库的行级安全强制执行。",
+        "rows": [
+          [
+            "要准备",
+            "本机的 aws 命令行及其凭据，权限：RDS、EC2 安全组、Lambda、创建 IAM 角色、CloudWatch Logs、SES 发信。"
+          ],
+          [
+            "nshc 建出",
+            "每个项目一个 RDS 实例（db.t4g.micro，PostgreSQL 16）和它的安全组；每个目标一个数据库、一个只属于它的入口角色、一个 Lambda（arm64）、一个 IAM 角色和一个公开的 Function URL。"
+          ],
+          [
+            "验证码邮件",
+            "一个已验证的 SES 发件地址。SES 沙箱里收件地址也要验证。SES 在另一个区域时设 NSHC_MAIL_REGION。"
+          ],
+          [
+            "撤掉",
+            "nshc destroy aws-01 --write-end 删除上面全部，包括 RDS 实例，不留最终快照。"
+          ],
+          [
+            "实测过",
+            "从零开始 5 分 13 秒，几乎都在等 RDS；再次部署原地更新，地址不变；撤掉后账号里查不到剩余；经 SES 发出的验证码真实送达。"
+          ],
+          [
+            "没测过",
+            "固定域名。Function URL 不能绑域名，需要你自己在前面放 CloudFront 和证书。"
+          ]
+        ]
+      },
+      {
+        "id": "docker",
+        "name": "Docker",
+        "lead": "给 nshc 不认识名字的所有地方：你自己的服务器，或任何能在 PostgreSQL 旁边跑一个容器的主机。",
+        "rows": [
+          [
+            "要准备",
+            "docker 命令（DOCKER_HOST 决定是哪台机器），和一个 PostgreSQL 的管理员连接地址。"
+          ],
+          [
+            "nshc 建出",
+            "那台服务器上的一个数据库和入口角色；一个带入口程序和站点文件的镜像；名为 nshc-<项目>-<目标> 的容器，端口默认只发布在 127.0.0.1 上。"
+          ],
+          [
+            "验证码邮件",
+            "经你的 SMTP 服务器发出：NSHC_SMTP_URL，smtps:// 表示从第一个字节起就用 TLS。"
+          ],
+          [
+            "归你管",
+            "域名、证书和前面的反向代理。nshc 只做到一个 HTTP 端口为止。"
+          ],
+          [
+            "撤掉",
+            "nshc destroy docker-01 --write-end 删除容器、镜像、数据库和角色。"
+          ],
+          [
+            "实测过",
+            "只在一台机器上：从 Cloudflare 目标迁入，用容器经 SMTP 发出的验证码登录，协议检查含写入全部通过。"
+          ],
+          [
+            "没测过",
+            "远程 DOCKER_HOST、真实邮件服务器、经 TLS 连接的数据库、amd64 机器。"
+          ]
+        ]
+      }
+    ],
+    "move": {
+      "kicker": "之后",
+      "title": "换一个目标",
+      "lead": "nshc migrate 新建目标并部署它的入口，这期间源端照常可写；然后停写、复制、逐字段比对、用探针用户试写，全部通过才切换。任何一步失败，源端恢复可写。",
+      "rows": [
+        [
+          "--dry-run",
+          "只出计划，不创建任何东西。"
+        ],
+        [
+          "--keep-sessions",
+          "把未过期的会话也带走，已登录的人不用重新登录。默认不带。只在本机测过。"
+        ],
+        [
+          "旧端",
+          "切换后只读保留，写请求返回 409 moved 和新地址。不再需要时用 nshc destroy 删除。"
+        ]
+      ]
+    },
+    "caveats": {
+      "kicker": "用之前",
+      "title": "这是概念验证",
+      "items": [
+        "AWS 上的数据库地址放在函数的环境变量里，RDS 实例对公网开放 5432 端口，只靠密码和经过校验的 TLS 保护。",
+        "RDS 实例存在期间按小时计费。试完记得撤掉。",
+        "没有配置按 IP 的限流。",
+        "只迁移过几条数据，大库要多久没有测过。"
+      ],
+      "more": "完整的实测记录和平台细节在仓库的 docs/real-cloud.md 与 docs/verification.md。"
+    }
   }
 }

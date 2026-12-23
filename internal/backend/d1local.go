@@ -270,6 +270,40 @@ func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
 	return tx.Commit()
 }
 
+func (d *D1Local) Sessions(ctx context.Context, now int64) ([]Session, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT token_hash, email, expires_at, created_at FROM _nshc_sessions WHERE expires_at > ?1 ORDER BY token_hash`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.TokenHash, &s.Email, &s.ExpiresAt, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (d *D1Local) AddSessions(ctx context.Context, ss []Session) error {
+	if len(ss) == 0 {
+		return nil
+	}
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, s := range ss {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO _nshc_sessions (token_hash, email, expires_at, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (token_hash) DO NOTHING`, s.TokenHash, s.Email, s.ExpiresAt, s.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (d *D1Local) users(ctx context.Context) ([]AppUser, error) {
 	s, err := d.Export(ctx)
 	if err != nil {

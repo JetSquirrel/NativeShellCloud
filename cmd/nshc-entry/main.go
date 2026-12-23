@@ -3,9 +3,12 @@
 //
 //	NSHC_MODEL         the app model (generated/model.json), as JSON
 //	NSHC_DATABASE_URL  PostgreSQL DSN of the target, with the nshc_entry role
-//	NSHC_MAIL_FROM     verified SES sender; with NSHC_MAIL_REGION and NSHC_APP_NAME
+//	NSHC_MAIL_FROM     sender of sign-in codes: through SES (NSHC_MAIL_REGION), or
+//	                   through the mail server of NSHC_SMTP_URL when that is set
+//	NSHC_SITE_DIR      directory of the app's site, if it has one
 //
-// Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it listens on NSHC_ADDR, for tests.
+// Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it is an HTTP server on
+// NSHC_ADDR: that is how it runs in a container, and in tests.
 package main
 
 import (
@@ -45,7 +48,11 @@ func main() {
 	}
 	o := entry.Options{StartFloor: entry.DefaultStartFloor}
 	if from := os.Getenv("NSHC_MAIL_FROM"); from != "" {
-		o.Mail, err = sesMailer(ctx, from, os.Getenv("NSHC_MAIL_REGION"), os.Getenv("NSHC_APP_NAME"))
+		if smtpURL := os.Getenv("NSHC_SMTP_URL"); smtpURL != "" {
+			o.Mail, err = entry.SMTPMailer(smtpURL, from, os.Getenv("NSHC_APP_NAME"))
+		} else {
+			o.Mail, err = sesMailer(ctx, from, os.Getenv("NSHC_MAIL_REGION"), os.Getenv("NSHC_APP_NAME"))
+		}
 		if err != nil {
 			log.Fatalf("mail: %v", err)
 		}
@@ -123,13 +130,14 @@ func sesMailer(ctx context.Context, from, region, appName string) (entry.Mailer,
 	c := sesv2.NewFromConfig(cfg)
 	return func(ctx context.Context, to, code string) error {
 		// The code goes to the mailbox only: it is never logged.
+		subject, body := entry.CodeMail(appName, code)
 		_, err := c.SendEmail(ctx, &sesv2.SendEmailInput{
 			FromEmailAddress: aws.String(fmt.Sprintf("%s <%s>", appName, from)),
 			Destination:      &types.Destination{ToAddresses: []string{to}},
 			Content: &types.EmailContent{Simple: &types.Message{
-				Subject: &types.Content{Data: aws.String(appName + " 登录验证码 " + code), Charset: aws.String("UTF-8")},
+				Subject: &types.Content{Data: aws.String(subject), Charset: aws.String("UTF-8")},
 				Body: &types.Body{
-					Text: &types.Content{Data: aws.String("你的登录验证码是 " + code + "，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。"), Charset: aws.String("UTF-8")},
+					Text: &types.Content{Data: aws.String(body), Charset: aws.String("UTF-8")},
 				},
 			}},
 		})

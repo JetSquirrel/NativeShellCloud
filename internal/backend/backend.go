@@ -51,6 +51,16 @@ type AuthStore interface {
 	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
+// Session is one signed-in session as an entry keeps it: the hash of the
+// token, never the token. Both entries hash the same way, so a session
+// copied to another target is good there.
+type Session struct {
+	TokenHash string
+	Email     string
+	ExpiresAt int64 // UTC ms
+	CreatedAt int64
+}
+
 // Record is the portable form of one row (RFC §05 data format).
 type Record struct {
 	ID        string `json:"id"`
@@ -177,6 +187,10 @@ type Backend interface {
 	ApplyMembers(ctx context.Context, d MemberDiff) error
 	AddProbe(ctx context.Context, id *Identity) error
 	RemoveProbes(ctx context.Context) (rows int, err error)
+	// Sessions returns the sessions that have not expired at now (UTC ms).
+	Sessions(ctx context.Context, now int64) ([]Session, error)
+	// AddSessions stores sessions; one that is already there is left alone.
+	AddSessions(ctx context.Context, ss []Session) error
 	API() API
 	Close() error
 }

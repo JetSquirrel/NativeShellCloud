@@ -14,5 +14,5 @@ website/dist/
 # the site as an nshc project: generated files
 website/generated/
 
-# the AWS entry function, built by `make build` and embedded in nshc
-internal/provider/entrybin/bootstrap
+# the entry function, built by `make build` and embedded in nshc
+internal/provider/entrybin/entry-*

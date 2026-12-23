@@ -50,7 +50,7 @@ func TestAWSDeployEntry(t *testing.T) {
 	if os.Getenv("NSHC_SKIP_PG") != "" {
 		t.Skip("NSHC_SKIP_PG is set")
 	}
-	if _, err := entryBin.ReadFile("entrybin/bootstrap"); err != nil {
+	if _, err := entryBinary("arm64"); err != nil {
 		t.Skip("nshc was built without the entry function (make build)")
 	}
 	ctx := context.Background()

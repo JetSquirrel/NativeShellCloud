@@ -33,9 +33,9 @@ Main path:
                                         unpack the Todo template (a real nsh app)
   nshc init <dir> --owner <email> --site [--endpoint <origin>]
                                         start a static site instead: cloud.ts with site.static('site')
-  nshc deploy --target cf|aws           create or update the write end: the database, a grown model
+  nshc deploy --target cf|aws|docker    create or update the write end: the database, a grown model
                                         (new collections, new fields with a default), the site's files
-  nshc migrate --to aws|cf
+  nshc migrate --to aws|cf|docker
                                         move users and data; source stays writable until verified
 
 Also:
@@ -43,6 +43,8 @@ Also:
   nshc gen [--endpoint <origin>]        write generated/ (D1 SQL, Worker, PG migration, client)
   nshc members add|remove|list [<email>] [--role member|owner]
   nshc migrate --to <kind> --dry-run    plan only
+  nshc migrate --to <kind> --keep-sessions
+                                        copy sessions too: members stay signed in after the switch
   nshc migrate --to <kind> --entry-cmd <cmd> --entry-check <origin> [--switch-cmd <cmd>]
                                         deploy the new entry and see it answer before writes stop;
                                         repoint the public address right after the switch
@@ -329,7 +331,7 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 
 func cmdMigrate(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
-	to := fs.String("to", "", "cf or aws")
+	to := fs.String("to", "", "cf, aws or docker")
 	var links multi
 	fs.Var(&links, "link", "no longer needed: every active member moves with the mailbox they sign in with")
 	dry := fs.Bool("dry-run", false, "plan only")
@@ -340,6 +342,7 @@ func cmdMigrate(ctx context.Context, dir string, args []string) error {
 	entryCheck := fs.String("entry-check", "", "origin where the target's entry answers directly; must report the new database before writes are frozen")
 	switchCmd := fs.String("switch-cmd", "", "shell command run right after the switch, to repoint the public address")
 	entry := fs.String("entry", "", "origin of the deployed entry of the target this command creates")
+	keep := fs.Bool("keep-sessions", false, "copy unexpired sessions to the target, so members stay signed in")
 	mf := fs.String("members-file", "", "")
 	if _, err := parse(fs, args); err != nil {
 		return err
@@ -362,9 +365,9 @@ func cmdMigrate(ctx context.Context, dir string, args []string) error {
 		fmt.Fprintln(os.Stderr, "note: --link is no longer needed and is ignored")
 	}
 	if *to == "" {
-		return errors.New("usage: nshc migrate --to aws|cf")
+		return errors.New("usage: nshc migrate --to aws|cf|docker")
 	}
-	return e.Migrate(ctx, migrate.Options{To: *to, DryRun: *dry, SimulateDrop: *drop, EntryCmd: *entryCmd, EntryCheck: *entryCheck, SwitchCmd: *switchCmd})
+	return e.Migrate(ctx, migrate.Options{To: *to, DryRun: *dry, SimulateDrop: *drop, EntryCmd: *entryCmd, EntryCheck: *entryCheck, SwitchCmd: *switchCmd, KeepSessions: *keep})
 }
 
 func cmdMembers(ctx context.Context, dir string, args []string) error {

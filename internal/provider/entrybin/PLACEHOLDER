@@ -1,2 +1,3 @@
-`make build` puts the AWS entry function here as `bootstrap` (linux/arm64) before it builds nshc, which embeds
-this directory. The binary is not committed. An nshc built without it deploys no Lambda and says so.
+`make build` puts the entry function here, for Linux, as `entry-arm64.gz` and `entry-amd64.gz`, before it builds
+nshc, which embeds this directory. The binaries are not committed. An nshc built without them deploys no Lambda
+and no container, and says so.
