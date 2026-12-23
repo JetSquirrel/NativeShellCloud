@@ -9,9 +9,17 @@ and `nshc migrate` moves the users and the data from one target to another later
 ```sh
 nshc init todo --owner you@example.com --endpoint https://todo.example.com
 cd todo
-nshc deploy --target cf        # or aws, or docker
+nshc dev                       # run it on this machine: a stand-in of its own, sign-in code 123456
+nshc                           # deploy it; the same as nshc deploy. --target cf|aws|docker to choose
+nshc deploy --preview          # a preview of this branch: its own empty database, never the write end
 nshc migrate --to aws          # later: move users and data, switch after every row compares equal
 ```
+
+Native Shell is the framework and Native Shell Cloud is the place to deploy what it builds, in the way Next.js and
+Vercel are a framework and its platform. An nsh app does not need this project, and a backend made here does not
+need any one cloud. What the project adds is the short path: `cloud.ts` says what to build, so `nshc` in the
+project directory is the whole deploy, and `nshc init` in a directory that already holds an nsh app adds a backend
+to it without writing the app's source files. [docs/platform.md](docs/platform.md) compares the two item by item.
 
 **Status: proof of concept.** By default every target is a local stand-in (SQLite for D1, `postgres:16` in Docker
 for PostgreSQL) and no cloud account is touched. The same code was also run on real Cloudflare and AWS accounts,
@@ -40,7 +48,7 @@ By hand:
 
 ```sh
 bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && cd todo
-../bin/nshc deploy --target cf
+../bin/nshc deploy             # no --target: the first of cf, aws, docker that can run what cloud.ts declares
 ../bin/nshc api --as a@example.com signin
 ../bin/nshc api --as a@example.com todos add title="Ship the first NSH app"
 ../bin/nshc migrate --to aws
@@ -57,6 +65,7 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 | [docs/protocol.md](docs/protocol.md) | The HTTP protocol both entries speak |
 | [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's guide page is the short form |
 | [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
+| [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
 | [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
 | [website/](website/) | The website, in English and Chinese: `make site` builds and serves it. It is an nshc project and is deployed with `nshc deploy` |
 

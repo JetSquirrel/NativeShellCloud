@@ -167,6 +167,42 @@ func Check(app *model.App, kinds []string) ([]model.Blocker, error) {
 	})
 }
 
+// preferred is the order a first deploy without --target tries the kinds in:
+// the cheapest to run first. Kinds registered beyond these follow, sorted.
+var preferred = []string{"cf", "aws", "docker"}
+
+// Default picks the kind for a first deploy that names none: the first, in
+// order of preference, that can run everything app declares. So cloud.ts
+// decides: an app that asks the database to enforce ownership does not land
+// on a kind without row-level security. passed lists the kinds it skipped,
+// with the reason for each.
+func Default(app *model.App) (kind string, passed []model.Blocker, err error) {
+	order := append([]string{}, preferred...)
+	for _, k := range Kinds() {
+		known := false
+		for _, o := range order {
+			known = known || o == k
+		}
+		if !known {
+			order = append(order, k)
+		}
+	}
+	for _, k := range order {
+		if _, ok := registry[k]; !ok {
+			continue
+		}
+		bl, err := Check(app, []string{k})
+		if err != nil {
+			return "", nil, err
+		}
+		if len(bl) == 0 {
+			return k, passed, nil
+		}
+		passed = append(passed, bl...)
+	}
+	return "", passed, errors.New("no kind of target can run everything cloud.ts declares; `nshc check` lists what is missing")
+}
+
 // AnyReal says whether any registered kind is a real cloud with c.
 func AnyReal(c Credentials) bool {
 	for _, p := range registry {

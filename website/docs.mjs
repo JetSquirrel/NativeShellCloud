@@ -291,9 +291,9 @@ Endpoint    https://todo.example.com
 TARGET  KIND  STATUS                  WRITE STATE  RECORDS  ENTRY
 cf-01   cf    active                  open         1        http://127.0.0.1:8787/t/cf-01/
 cf-02   cf    preview pr-12 · 0d old  open         0        http://127.0.0.1:8787/t/cf-02/`],
-  'cli.dev': ['Synopsis', 'sh', `nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws|docker] [--members-file <path>]`],
+  'cli.dev': ['Synopsis', 'sh', `nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws] [--members-file <path>]`],
   'cli.devOut': ['Output', 'plain', `Kind        cf  (chosen from cloud.ts; --target aws|cf|docker to choose)
-Local       cf-01  D1 (local SQLite stand-in)  · as cloud.ts declares it
+Local       cf-01  D1 (local SQLite stand-in)  · as cloud.ts declares it; its data is its own
 Members     you@example.com
 Sign-in     code 123456, for every member
 Address     http://127.0.0.1:8787
@@ -485,7 +485,7 @@ export const REF = {
   // CLI flags
   'cli.global': [['-C <dir>'], ['--members-file <path>'], ['--yes'], ['help  -h  --help']],
   'cli.init': [['<dir>'], ['--owner <email>'], ['--endpoint <origin>'], ['--site']],
-  'cli.dev': [['--addr <host:port>'], ['--code <6 digits>'], ['--target cf|aws|docker'], ['--members-file <path>']],
+  'cli.dev': [['--addr <host:port>'], ['--code <6 digits>'], ['--target cf|aws'], ['--members-file <path>']],
   'cli.check': [['--targets <kinds>']],
   'cli.gen': [['--endpoint <origin>'], ['--endpoint ""']],
   'cli.deploy': [['--target cf|aws|docker'], ['--preview [<label>]'], ['--yes'], ['--entry <origin>'], ['--members-file <path>']],
