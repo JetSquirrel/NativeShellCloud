@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"testing"
 
 	"nshc/internal/backend"
 	"nshc/internal/model"
@@ -29,19 +30,32 @@ type Credentials interface {
 // Keys an adapter may ask for. EnvCredentials reads the environment
 // variables of the same names.
 const (
-	KeyCFRemote  = "NSHC_CF_REMOTE"        // "1": cf targets are real D1 databases
-	KeyCFToken   = "CLOUDFLARE_API_TOKEN"  // Cloudflare API token
-	KeyCFAccount = "CLOUDFLARE_ACCOUNT_ID" // Cloudflare account
-	KeyCFAPI     = "NSHC_D1_API"           // API origin override (tests)
-	KeyPGURL     = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws targets
-	KeyMailFrom  = "NSHC_MAIL_FROM"        // sender of sign-in codes, on a domain the cloud may send from
+	KeyCFRemote   = "NSHC_CF_REMOTE"        // "1": cf targets are real D1 databases
+	KeyCFToken    = "CLOUDFLARE_API_TOKEN"  // Cloudflare API token
+	KeyCFAccount  = "CLOUDFLARE_ACCOUNT_ID" // Cloudflare account
+	KeyCFAPI      = "NSHC_D1_API"           // API origin override (tests)
+	KeyPGURL      = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws targets
+	KeyMailFrom   = "NSHC_MAIL_FROM"        // sender of sign-in codes, on a domain the cloud may send from
+	KeyAWSRemote  = "NSHC_AWS_REMOTE"       // "1": aws targets are an RDS database and a Lambda, made with the aws CLI
+	KeyAWSRegion  = "NSHC_AWS_REGION"       // their region; default: the aws CLI's own
+	KeyMailRegion = "NSHC_MAIL_REGION"      // region of the SES sender, when it is not the target's
 )
 
 // EnvCredentials takes every answer from the process environment, the same
-// for all targets.
+// for all targets, except that under `go test` the switches that turn real
+// clouds on read as unset.
 type EnvCredentials struct{}
 
-func (EnvCredentials) Lookup(_, key string) string { return os.Getenv(key) }
+func (EnvCredentials) Lookup(_, key string) string {
+	// A test never makes cloud resources because the shell that ran it had
+	// a switch set: on 2026-12-23 a test run with NSHC_AWS_REMOTE=1 in its
+	// environment created two RDS instances. Tests that want a real cloud
+	// pass their own Credentials.
+	if testing.Testing() && (key == KeyAWSRemote || key == KeyCFRemote) {
+		return ""
+	}
+	return os.Getenv(key)
+}
 
 // Project is the project a Provider works on.
 type Project struct {
@@ -82,7 +96,7 @@ type Provider interface {
 	// Label names what a target of this kind is in this process.
 	Label(c Credentials) string
 	// RealNote is the line printed before a deploy to a real account.
-	RealNote() string
+	RealNote(c Credentials) string
 	// Allocate creates what a new target named name needs before it can be
 	// opened, and returns its locator.
 	Allocate(ctx context.Context, s *Project, name string) (locator string, err error)

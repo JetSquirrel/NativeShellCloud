@@ -26,7 +26,7 @@ import (
 	"nshc/internal/provider"
 )
 
-const usage = `nshc — NSH Cloud CLI (local stand-ins unless NSHC_CF_REMOTE=1 or NSHC_PG_URL is set)
+const usage = `nshc — NSH Cloud CLI (local stand-ins unless NSHC_CF_REMOTE=1, NSHC_AWS_REMOTE=1 or NSHC_PG_URL is set)
 
 Main path:
   nshc init <dir> --owner <email> [--endpoint <origin>]
@@ -48,7 +48,8 @@ Also:
                                         repoint the public address right after the switch
   nshc migrate --abort                  end an unfinished migration, reopen the source
   nshc status                           write end, targets, live write state, migrations
-  nshc destroy <target>                 delete a target that is not the write end: its database and entry
+  nshc destroy <target> [--write-end]   delete a target: its database and entry. The write end only with
+                                        --write-end, which takes the app down with its data
   nshc api --as <email> [--target <name>] <collection> list|add k=v..|set <id> k=v..|rm <id>
   nshc api --as <email> signin          simulated host calls (first sign-in consumes an invite)
   nshc entry-role [--target <name>]     give the entry function of an AWS target a new database password
@@ -461,19 +462,20 @@ func saveValidated(path string, m *project.Members) error {
 func cmdDestroy(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("destroy", flag.ContinueOnError)
 	yes := fs.Bool("yes", false, "skip the confirmation")
+	writeEnd := fs.Bool("write-end", false, "delete the write end itself: takes the app down, with its data")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return errors.New("usage: nshc destroy <target> [--yes]")
+		return errors.New("usage: nshc destroy <target> [--write-end] [--yes]")
 	}
 	e, err := migrate.NewEnv(dir, "")
 	if err != nil {
 		return err
 	}
 	e.Yes = *yes
-	return e.Destroy(ctx, pos[0])
+	return e.Destroy(ctx, pos[0], *writeEnd)
 }
 
 func cmdStatus(ctx context.Context, dir string, args []string) error {

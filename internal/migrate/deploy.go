@@ -142,7 +142,7 @@ func (e *Env) Deploy(ctx context.Context, kind string) error {
 	}
 
 	if prov.Real(e.Creds) {
-		e.printf("%s\n", prov.RealNote())
+		e.printf("%s\n", prov.RealNote(e.Creds))
 	} else {
 		e.printf("LOCAL SIMULATION — no cloud account is used\n")
 	}

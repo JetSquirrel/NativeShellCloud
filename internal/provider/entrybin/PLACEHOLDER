@@ -1,0 +1,2 @@
+`make build` puts the AWS entry function here as `bootstrap` (linux/arm64) before it builds nshc, which embeds
+this directory. The binary is not committed. An nshc built without it deploys no Lambda and says so.

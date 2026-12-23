@@ -9,10 +9,11 @@ import (
 	"nshc/internal/provider"
 )
 
-// Destroy deletes a target that is not the write end: its database and what
-// the adapter deployed for it. The target's record stays, marked destroyed,
-// so its name is never given to another.
-func (e *Env) Destroy(ctx context.Context, name string) error {
+// Destroy deletes a target: its database and what the adapter deployed for
+// it. The target's record stays, marked destroyed, so its name is never
+// given to another. The write end holds the app's only live data, so it is
+// deleted only with writeEnd, which is how an app is taken down for good.
+func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	unlock, err := e.lock("destroy")
 	if err != nil {
 		return err
@@ -24,8 +25,10 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 		return fmt.Errorf("no target named %s; run `nshc status`", name)
 	case t.Status == "destroyed":
 		return fmt.Errorf("%s was already destroyed", name)
-	case t.Name == e.S.Active || t.Status == "active":
-		return fmt.Errorf("%s is the write end; migrate away from it first", name)
+	case (t.Name == e.S.Active || t.Status == "active") && !writeEnd:
+		return fmt.Errorf("%s is the write end; migrate away from it first, or take the app down with --write-end", name)
+	case writeEnd && t.Name != e.S.Active:
+		return fmt.Errorf("%s is not the write end (%s is); --write-end is for that one only", name, e.S.Active)
 	}
 	if m := e.S.OpenMigration(); m != nil && (m.From == name || m.To == name) {
 		return fmt.Errorf("%s is part of unfinished migration %s; run `nshc migrate --abort` first", name, m.ID)
@@ -43,7 +46,7 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 			records = fmt.Sprint(snap.Count())
 		}
 		b.Close()
-		if serr == nil && state == backend.StateOpen {
+		if serr == nil && state == backend.StateOpen && !writeEnd {
 			return fmt.Errorf("%s accepts writes (write state open); it was left alone", name)
 		}
 	}
@@ -67,13 +70,21 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 			break
 		}
 	}
-	if !e.confirm("Delete " + name + "? This cannot be undone.") {
+	question := "Delete " + name + "? This cannot be undone."
+	if writeEnd {
+		e.printf("! %s is the write end. Its records and members are the app's only live copy, and the app stops working.\n", name)
+		question = "Take the app down and delete " + name + "? This cannot be undone."
+	}
+	if !e.confirm(question) {
 		return fmt.Errorf("cancelled; nothing was deleted")
 	}
 	if err := prov.Destroy(ctx, e.site(), t); err != nil {
 		return fmt.Errorf("%s was not destroyed, or only in part: %w", name, err)
 	}
 	t.Status = "destroyed"
+	if writeEnd {
+		e.S.Active = ""
+	}
 	if err := e.save(); err != nil {
 		return err
 	}

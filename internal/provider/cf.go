@@ -42,7 +42,7 @@ func (p cf) Label(c Credentials) string {
 	return "D1 (local SQLite stand-in)"
 }
 
-func (cf) RealNote() string {
+func (cf) RealNote(Credentials) string {
 	return "D1 and the Worker in the Cloudflare account — nshc deploys both, and attaches the project's endpoint as a custom domain"
 }
 

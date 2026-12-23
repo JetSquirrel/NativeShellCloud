@@ -12,6 +12,7 @@ before using it for anything you care about. What was measured is in [verificati
 |---|---|
 | `NSHC_CF_REMOTE=1` | `cf` targets are real D1 databases, reached through the D1 REST API. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
 | `NSHC_PG_URL=<admin url>` | `aws` targets are databases on that PostgreSQL server instead of the Docker one |
+| `NSHC_AWS_REMOTE=1` | `aws` targets are made in the AWS account by nshc, through the `aws` command line and its credentials: an RDS PostgreSQL instance for the project (unless `NSHC_PG_URL` names a server) and a Lambda with a function URL per target. Region: `NSHC_AWS_REGION`, or the CLI's own |
 
 A shell that merely holds a Cloudflare token creates nothing: `NSHC_CF_REMOTE` must be set as well. `nshc deploy`
 and `nshc migrate` print which kind each target is before asking for confirmation.
@@ -26,13 +27,13 @@ Keep tokens, database URLs and DSN files outside the repository, mode 600. `.git
 
 | Step | Cloudflare | AWS |
 |---|---|---|
-| Database | `NSHC_CF_REMOTE=1 nshc deploy --target cf --entry <origin>` creates the D1 database | `NSHC_PG_URL=... nshc deploy --target aws --entry <origin>` creates a database on the server |
-| Entry | `nshc deploy` and `nshc migrate` do it (Worker `nshc-<project>-<target>`, site files included), then attach the project's endpoint as a custom domain. `scripts/cf-worker-deploy.sh <project> <worker name> [mail from]` remains for a Worker name of your choice | `nshc entry-role > entry.dsn` (the role in it belongs to that one target), then `scripts/aws-entry-deploy.sh <project> entry.dsn <CA bundle> [mail from] [mail region]` |
+| Database | `NSHC_CF_REMOTE=1 nshc deploy --target cf` creates the D1 database | `NSHC_AWS_REMOTE=1 nshc deploy --target aws` creates the RDS instance `nshc-<project>` the first time (5 to 10 minutes) and a database on it. With `NSHC_PG_URL` the database goes on that server |
+| Entry | `nshc deploy` and `nshc migrate` do it (Worker `nshc-<project>-<target>`, site files included), then attach the project's endpoint as a custom domain. `scripts/cf-worker-deploy.sh <project> <worker name> [mail from]` remains for a Worker name of your choice | With `NSHC_AWS_REMOTE=1`, `nshc deploy` and `nshc migrate` do it: Lambda `nshc-<project>-<target>` (the entry function carried inside nshc, the site's files, the RDS CA bundle), its IAM role, a public function URL, and a database role of that target alone with a new password at every deploy. Without the switch: `nshc entry-role > entry.dsn`, then `scripts/aws-entry-deploy.sh` |
 | Mail | A domain onboarded to Cloudflare Email Service | A verified SES sender. In the SES sandbox the recipient must be verified too |
-| Fixed address | A Worker custom domain | A CNAME to a CloudFront distribution in front of the Function URL, with an ACM certificate in us-east-1 |
+| Fixed address | A Worker custom domain, attached by nshc | Not done by nshc. A CNAME to a CloudFront distribution in front of the Function URL, with an ACM certificate in us-east-1 |
 
 Cloudflare token permissions that were needed: Workers Scripts edit, D1 edit, and DNS edit on the zone of the fixed
-hostname. AWS permissions: RDS, Lambda, IAM role creation, CloudFront, ACM, SES send.
+hostname. AWS permissions: RDS, EC2 security groups, Lambda, IAM role creation, CloudWatch Logs deletion, SES send; CloudFront and ACM for a fixed hostname.
 
 ## A migration that deploys the entry before writes stop
 
@@ -76,7 +77,8 @@ Found by running, on 2026-12-22. Check again before relying on them.
 
 ## Not production
 
-- The database URL sits in the function's environment, and the database was reachable from the internet.
+- The database URL sits in the function's environment, and the RDS instance nshc creates accepts connections from the internet (its security group opens 5432 to every address; a Lambda outside a VPC has no fixed address to allow). Password and verified TLS are all that guard it.
+- The instance's admin URL, with the master password, is in the project's `.nshc/aws-pg.url` on the machine that created it, and nowhere else.
 - Sessions are not migrated: everyone signs in again after a switch.
 - Per-IP rate limiting is left to the platform and was not configured.
 - Tokens are kept in nsh `Storage`, which is not the system keychain.

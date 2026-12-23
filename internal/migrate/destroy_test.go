@@ -52,24 +52,24 @@ func TestDestroy(t *testing.T) {
 	}
 
 	// The write end is never destroyed.
-	if err := newEnv(t, dir).Destroy(ctx, "aws-01"); err == nil || !strings.Contains(err.Error(), "write end") {
+	if err := newEnv(t, dir).Destroy(ctx, "aws-01", false); err == nil || !strings.Contains(err.Error(), "write end") {
 		t.Fatalf("destroy of the write end: %v", err)
 	}
-	if err := newEnv(t, dir).Destroy(ctx, "nope-01"); err == nil {
+	if err := newEnv(t, dir).Destroy(ctx, "nope-01", false); err == nil {
 		t.Fatal("destroy of an unknown target succeeded")
 	}
 	// Declined: nothing happens.
 	e := newEnv(t, dir)
 	e.Yes = false
 	sqlite := filepath.Join(dir, e.S.Target("cf-01").Locator)
-	if err := e.Destroy(ctx, "cf-01"); err == nil || !strings.Contains(err.Error(), "cancelled") {
+	if err := e.Destroy(ctx, "cf-01", false); err == nil || !strings.Contains(err.Error(), "cancelled") {
 		t.Fatalf("declined destroy: %v", err)
 	}
 	if _, err := os.Stat(sqlite); err != nil {
 		t.Fatalf("declined destroy removed the database: %v", err)
 	}
 
-	must(newEnv(t, dir).Destroy(ctx, "cf-01"))
+	must(newEnv(t, dir).Destroy(ctx, "cf-01", false))
 	if _, err := os.Stat(sqlite); !os.IsNotExist(err) {
 		t.Fatalf("database file still there: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestDestroy(t *testing.T) {
 	if _, err := os.Stat(sqlite); !os.IsNotExist(err) {
 		t.Fatal("opening a destroyed target brought its file back")
 	}
-	if err := newEnv(t, dir).Destroy(ctx, "cf-01"); err == nil || !strings.Contains(err.Error(), "already") {
+	if err := newEnv(t, dir).Destroy(ctx, "cf-01", false); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Fatalf("second destroy: %v", err)
 	}
 
@@ -95,7 +95,7 @@ func TestDestroy(t *testing.T) {
 	if !dbExists() {
 		t.Fatal("aws-01 lost its database before it was destroyed")
 	}
-	must(newEnv(t, dir).Destroy(ctx, "aws-01"))
+	must(newEnv(t, dir).Destroy(ctx, "aws-01", false))
 	if dbExists() {
 		t.Fatal("database of aws-01 still exists")
 	}
@@ -106,5 +106,21 @@ func TestDestroy(t *testing.T) {
 	defer b.Close()
 	if st, _, err := b.State(ctx); err != nil || st != backend.StateOpen {
 		t.Fatalf("write end is %s (%v)", st, err)
+	}
+	b.Close()
+
+	// Taking the app down: the write end goes only when asked for by name
+	// with writeEnd, and a later deploy starts a new target.
+	if err := newEnv(t, dir).Destroy(ctx, "cf-02", false); err == nil || !strings.Contains(err.Error(), "--write-end") {
+		t.Fatalf("destroying the write end without the flag: %v", err)
+	}
+	must(newEnv(t, dir).Destroy(ctx, "cf-02", true))
+	e = newEnv(t, dir)
+	if e.S.Active != "" || e.S.Target("cf-02").Status != "destroyed" {
+		t.Fatalf("after taking the app down: active %q, cf-02 %s", e.S.Active, e.S.Target("cf-02").Status)
+	}
+	must(newEnv(t, dir).Deploy(ctx, "cf"))
+	if a := newEnv(t, dir).S.Active; a != "cf-03" {
+		t.Fatalf("a deploy after the app was taken down made %q, want cf-03", a)
 	}
 }
