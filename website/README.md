@@ -51,3 +51,40 @@ read as one family:
 - "NSH Cloud" is the product; `nshc` is the command, in code only.
 - Chinese headings do not end with "。".
 - The hosted service is described as a design until it exists.
+
+## The live demo
+
+The home page has a demo that writes to the site's own backend. The site is an NSH Cloud app (`cloud.ts`): its
+pages are the static site, and `notes` is its one collection. The demo's script (`assets/site.js`) signs in with an
+emailed code and then lists, adds and deletes notes through `/api`, the same protocol every entry speaks.
+
+- Sign-in is by invitation, like every NSH Cloud app: a code goes only to an address in the member list. The
+  committed `cloud.members.json` holds a placeholder; deploy with `--members-file <path outside the repository>` to
+  keep real addresses out of version control.
+- Codes are mailed only when the deployment has a sender (`NSHC_MAIL_FROM`, on a domain onboarded to Cloudflare
+  Email Service). Without one the demo says so.
+- To try it locally: `node build.mjs`, then in this directory `nshc deploy --target cf`, and
+  `nshc serve --dev-code 123456` (every code is then 123456; never expose that listener).
+
+## The hero
+
+The picture is the product's one idea, drawn with its mark by `moving()` in `build.mjs`: two arches for the two
+clouds, a bead for the data, a line under both for the address that never changes. It replays the migration
+measured on 2026-12-22: every cell is one second of `PROBE`, and the bead is where the data was at that second.
+The line under it is live: the page asks its own `/api/health` and says which cloud answered and in which write
+state.
+
+## What each section has to show
+
+The site borrows one rule from nsh.dev and none of its pictures: a section's heading is a claim, and the section
+shows the thing itself, not a description of it.
+
+| Claim | What the visitor can check |
+|---|---|
+| Data moves between clouds | The hero's replay of the measured log |
+| This page has a backend | The notes demo, writing to the site's own database |
+| One protocol on both clouds | `nshc conformance` output against this site, as printed |
+| Rules you can test from outside | Five requests sent from the visitor's browser, each next to what must come back |
+
+A number or an output on the page is copied from a run, with its date. When it goes stale, run it again and
+replace it; do not round it or reword it.

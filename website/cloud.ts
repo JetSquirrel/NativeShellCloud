@@ -1,8 +1,11 @@
-import { app, auth, site } from 'nsh-cloud'
+import { app, auth, collection, field, site } from 'nsh-cloud'
 
-// The NSH Cloud site is deployed with nshc, like any app. It has no data of
-// its own: the entry serves the built files in dist/ and nothing else.
+// The website is an NSH Cloud app itself: its pages are the site, and the
+// notes of the demo on the home page are its one collection.
 export default app({
   auth: auth.emailOTP(),
-  site: site.static('dist')
+  site: site.static('dist'),
+  notes: collection({
+    text: field.string().trim().min(1).max(200)
+  }).owner()
 })

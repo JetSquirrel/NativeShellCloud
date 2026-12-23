@@ -43,6 +43,57 @@ export default app({
   }).owner()
 })`;
 
+// This site's own cloud.ts, shown beside the demo as it is on disk.
+const SITE_CLOUD_TS = (await readFile(here('cloud.ts'), 'utf8')).replace(/^\/\/.*\n/gm, '').replace(/\n\n+/g, '\n\n').trim();
+
+// `nshc conformance https://nsh.jetsquirrel.cloud`, 2026-12-23, as printed.
+const CONFORMANCE = `$ nshc conformance https://nsh.jetsquirrel.cloud
+✓ health answers {ok, write_state} without a token
+✓ no token is 401 unauthenticated
+✓ an unknown token is 401 unauthenticated
+✓ signing out an unknown token is 200
+✓ a code nobody was sent is 401 invalid_code
+✓ a code request by a stranger answers 200 {ok} and nothing else
+✓ a code request is held for at least 1.5s
+✓ the site's home page is served as HTML
+✓ a page the site does not have is 404
+✓ a dot file is never served
+✓ a collection without a token is 401 unauthenticated
+– sign-in, reads and writes as a member  (not run: no sign-in given)
+
+11 passed, 0 failed, 1 not run`;
+
+// What a stranger's browser may send to this site's backend, and what the
+// protocol says comes back. The page sends them when asked and shows the answer.
+const PROBES = [
+  ['GET', '/api/health', 'none', 200, ''],
+  ['GET', '/api/notes', 'none', 401, 'unauthenticated'],
+  ['POST', '/api/notes', 'none', 401, 'unauthenticated'],
+  ['GET', '/api/notes', 'made-up', 401, 'unauthenticated'],
+  ['DELETE', '/api/notes/<id>', 'none', 401, 'unauthenticated'],
+];
+
+function probe(c) {
+  const p = c.probe;
+  return `
+      <div class="split probe" data-probe data-pass="${esc(p.pass)}" data-fail="${esc(p.fail)}" data-offline="${esc(p.offline)}" data-again="${esc(p.again)}">
+        <div>
+          <h3>${esc(p.title)}</h3>
+          <p class="lead">${esc(p.lead)}</p>
+          <p style="margin-top:1.25rem"><button class="button button--accent" type="button" data-probe-run hidden>${esc(p.run)}</button></p>
+          <p class="note">${esc(p.note)}</p>
+        </div>
+        <ol class="probe__list">${PROBES.map(([m, path, token, status, code], i) => `
+          <li data-method="${m}" data-path="${path}" data-token="${token}" data-status="${status}">
+            <code>${m} ${path}${token === 'made-up' ? ' <i>+ Bearer ????</i>' : ''}</code>
+            <span>${esc(p.says[i])}</span>
+            <small>${esc(p.expect)} <b>${status}${code ? ' ' + code : ''}</b></small>
+            <em data-got></em>
+          </li>`).join('')}
+        </ol>
+      </div>`;
+}
+
 const START = `go build -o bin/nshc ./cmd/nshc
 scripts/demo.sh        # Cloudflare -> AWS -> Cloudflare on local stand-ins
 go test ./...`;
@@ -88,7 +139,7 @@ function timeline(c) {
   const legend = LEGEND.map(([k, range, code], i) => `
             <li><i style="background:${SWATCH[k]}"></i><span>${range}</span><code>${code}</code><span>${esc(c.timeline.legend[i])}</span></li>`).join('');
   return `
-      <figure class="panel timeline rise" style="--i:3;margin:0" data-timeline>
+      <figure class="panel timeline" style="margin:0" data-timeline>
         <div class="panel__bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>probe.log</b><span>${esc(c.timeline.bar)}</span><span class="tag">${esc(c.timeline.tag)}</span></div>
         <div class="panel__body">
           <figcaption class="timeline__head">${esc(c.timeline.title)}</figcaption>
@@ -100,6 +151,103 @@ function timeline(c) {
           <p class="note" style="margin-top:0.9rem">${esc(c.timeline.source)}</p>
         </div>
       </figure>`;
+}
+
+
+// The hero's picture is the product's one idea, drawn with its mark: two
+// arches for two clouds, a bead for the data, a line under both for the
+// address that does not change. It replays the measured migration: each cell
+// is one second of PROBE, and the bead is where the data was at that second.
+const FREEZE = 29, SWITCH = 46;
+function moving(c) {
+  const seen = new Map(PROBE);
+  let cells = '';
+  for (let t = T0; t <= T1; t++) {
+    const k = seen.get(t);
+    cells += `<i data-t="${t}"${k ? ` data-k="${k}" data-say="${esc(c.timeline.says[k])}"` : ''}></i>`;
+  }
+  const arch = (x) => `M${x} 362V214a92 92 0 0 1 184 0V362`;
+  const side = (x, name, cls) => `
+          <text class="move__name" x="${x}" y="262">${name}</text>
+          <g class="move__state move__state--${cls}" transform="translate(${x} 288)">
+            <text data-s="open">open</text><text data-s="frozen">frozen</text><text data-s="moved">moved</text><text data-s="none">${esc(c.move.dash)}</text>
+          </g>`;
+  return `
+      <figure class="move rise" style="--i:3" data-move data-phase="cf" data-freeze="${FREEZE}" data-switch="${SWITCH}" data-live="${esc(c.move.live)}" data-again="${esc(c.move.again)}">
+        <svg viewBox="0 0 560 420" role="img" aria-label="${esc(c.archNote)}">
+          <defs>
+            <linearGradient id="arch-on" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#c9f060"/><stop offset="0.55" stop-color="#93c821"/><stop offset="1" stop-color="#5f8a10"/></linearGradient>
+            <linearGradient id="arch-off" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="art__hi"/><stop offset="0.6" class="art__mid"/><stop offset="1" class="art__lo"/></linearGradient>
+            <radialGradient id="bead" cx="0.36" cy="0.3" r="0.8"><stop offset="0" class="art__bead-hi"/><stop offset="0.35" class="art__bead"/><stop offset="1" class="art__bead-lo"/></radialGradient>
+          </defs>
+          <g class="move__bead"><circle cx="188" cy="338" r="21" fill="url(#bead)"/></g>
+          <path class="move__arch" d="${arch(96)}"/><path class="move__arch" d="${arch(280)}"/>
+          <path class="move__arch move__arch--on move__arch--cf" d="${arch(96)}"/>
+          <path class="move__arch move__arch--on move__arch--aws" d="${arch(280)}"/>${side(188, 'Cloudflare', 'cf')}${side(372, 'AWS', 'aws')}
+          <path class="move__ground" d="M36 362H524"/>
+          <text class="move__address" x="280" y="392">${esc(c.move.address)}</text>
+        </svg>
+        <figcaption>${esc(c.move.label)}</figcaption>
+        <div class="move__cells timeline__cells" role="img" aria-label="${esc(c.timeline.title)}">${cells}</div>
+        <div class="move__foot">
+          <p class="move__readout" data-readout aria-live="polite">${esc(c.move.rest)}</p>
+          <button class="button button--secondary" type="button" data-play hidden>${esc(c.move.play)}</button>
+        </div>
+        <p class="move__live" data-live-line hidden></p>
+      </figure>`;
+}
+
+const GITHUB = 'https://github.com/JetSquirrel/NativeShellCloud';
+const OCTOCAT = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>';
+
+function demo(c) {
+  const d = c.demo;
+  return `
+  <section class="band band--tinted" id="demo">
+    <div class="band__inner">
+      <p class="kicker">${esc(d.kicker)}</p>
+      <h2>${esc(d.title)}</h2>
+      <p class="lead">${esc(d.lead)}</p>
+      <div class="split">
+        <div class="panel demo" data-demo data-state="boot">
+          <div class="panel__bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(d.bar)}</b><span class="tag is-out" data-demo-tag>${esc(d.tagOut)}</span></div>
+          <div class="panel__body">
+            <noscript><p class="demo__hint">${esc(d.noscript)}</p></noscript>
+            <form class="demo__form" data-step="out">
+              <label for="demo-email">${esc(d.email)}</label>
+              <div class="demo__row"><input id="demo-email" name="email" type="email" required autocomplete="email" placeholder="${esc(d.emailPh)}"><button class="button button--accent" type="submit">${esc(d.send)}</button></div>
+              <p class="demo__hint">${esc(d.members)}</p>
+            </form>
+            <form class="demo__form" data-step="code">
+              <p class="demo__hint" data-demo-sent></p>
+              <label for="demo-code">${esc(d.code)}</label>
+              <div class="demo__row"><input id="demo-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"><button class="button button--accent" type="submit">${esc(d.verify)}</button></div>
+              <button class="demo__link" type="button" data-demo-back>${esc(d.back)}</button>
+            </form>
+            <div data-step="in">
+              <div class="demo__who"><span data-demo-who></span><button class="demo__link" type="button" data-demo-out>${esc(d.signOut)}</button></div>
+              <form class="demo__form" data-demo-add>
+                <div class="demo__row"><input name="text" maxlength="200" required aria-label="${esc(d.notePh)}" placeholder="${esc(d.notePh)}"><button class="button button--accent" type="submit">${esc(d.add)}</button></div>
+              </form>
+              <ul class="demo__notes" data-demo-notes aria-live="polite"></ul>
+              <p class="demo__foot"><span><b data-demo-count>0</b> ${esc(d.count)}</span><button class="demo__link" type="button" data-demo-reload>${esc(d.reload)}</button></p>
+            </div>
+            <p class="demo__error" data-demo-error role="alert" hidden></p>
+            <p class="demo__wire" data-demo-wire>${esc(d.idle)}</p>
+          </div>
+          <script type="application/json" data-demo-copy>${JSON.stringify({ sent: d.sent, tagIn: d.tagIn, tagOut: d.tagOut, empty: d.empty, remove: d.remove, errors: d.errors }).replace(/</g, '\\u003c')}</script>
+        </div>
+        <div>
+          <ul class="rows">${d.points.map(([t, b]) => `
+            <li><b>${esc(t)}</b><span>${esc(b)}</span></li>`).join('')}
+          </ul>
+          <div style="margin-top:1.5rem">${codePanel('cloud.ts', SITE_CLOUD_TS, 'ts', c)}</div>
+          <p class="note" style="margin-top:0.8rem">${esc(d.file)}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+`;
 }
 
 const table = (cols, rows, strongLast = false) => `
@@ -141,6 +289,7 @@ function page(c, lang) {
   <div class="site-nav__inner">
     <a class="brand" href="${zh ? './' : './'}" aria-label="NSH Cloud">${LOGO}<span>NSH Cloud</span></a>
     <nav class="site-nav__links" aria-label="NSH Cloud">
+      <a href="#demo">${esc(c.nav.demo)}</a>
       <a href="#how">${esc(c.nav.how)}</a>
       <a href="#migration">${esc(c.nav.migration)}</a>
       <a href="#security">${esc(c.nav.security)}</a>
@@ -149,6 +298,7 @@ function page(c, lang) {
     </nav>
     <div class="site-nav__end">
       <a class="nsh-link" href="https://nsh.dev">${esc(c.nav.nsh)}</a>
+      <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
       <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
       <div class="segmented" role="group" aria-label="${esc(c.nav.theme)}">
         <button type="button" data-theme="system" aria-pressed="true">${esc(c.nav.system)}</button>
@@ -167,17 +317,20 @@ function page(c, lang) {
         <h1 class="rise" style="--i:1">NSH Cloud</h1>
         <p class="hero__slogan rise" style="--i:1">${esc(c.slogan)}</p>
         <ul class="hero__clouds rise" style="--i:2"><li>Cloudflare</li><li>AWS</li><li>${esc(c.yourAccount)}</li></ul>
+        <p class="hero__note rise" style="--i:2">${esc(c.archNote)}</p>
         <p class="hero__lead rise" style="--i:2">${esc(c.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
-          <a class="button button--primary" href="#start">${esc(c.start)}</a>
+          <a class="button button--accent" href="#start">${esc(c.start)}</a>
+          <a class="button button--secondary" href="#demo">${esc(c.nav.demo)}</a>
           <a class="button button--secondary" href="#how">${esc(c.how)}</a>
         </div>
         <dl class="hero__stats rise" style="--i:4">${STATS.map((n, i) => `
           <div><dt>${esc(c.stats[i])}</dt><dd>${n}</dd></div>`).join('')}
         </dl>
-      </div>${timeline(c)}
+      </div>${moving(c)}
     </div>
   </section>
+${demo(c)}
 
   <section class="band" id="how">
     <div class="band__inner">
@@ -226,6 +379,12 @@ function page(c, lang) {
         </div>
       </div>${table(c.clouds.cols, c.clouds.rows)}
       <p class="note">${esc(c.clouds.note)}</p>
+      <div class="split" style="margin-top:3.5rem">
+        <div>
+          <h3>${esc(c.conform.title)}</h3>
+          <p class="lead">${esc(c.conform.lead)}</p>
+        </div>${codePanel('Terminal', CONFORMANCE, 'log', c)}
+      </div>
     </div>
   </section>
 
@@ -246,6 +405,8 @@ function page(c, lang) {
       <p class="kicker">${esc(c.migrate.kicker)}</p>
       <h2>${esc(c.migrate.title)}</h2>
       <p class="lead">${esc(c.migrate.lead)}</p>
+      <div class="measured">${timeline(c)}
+      </div>
       <ol class="cards" style="--cols:4">${c.migrate.steps.map((s, i) => `
         <li class="card"><span class="step">0${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p><p class="fail">${esc(s.fail)}</p></li>`).join('')}
       </ol>
@@ -261,7 +422,7 @@ function page(c, lang) {
       <p class="lead">${esc(c.security.lead)}</p>
       <ul class="cards" style="--cols:4">${c.security.cards.map((s) => `
         <li class="card"><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></li>`).join('')}
-      </ul>
+      </ul>${probe(c)}
     </div>
   </section>
 
@@ -310,7 +471,7 @@ function page(c, lang) {
   <div class="footer__inner">
     <span>${esc(c.footer.line)}</span>
     <span>${esc(c.footer.docs)}</span>
-    <span class="footer__end"><a href="https://nsh.dev">nsh.dev</a></span>
+    <span class="footer__end"><a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
   </div>
 </footer>
 <script type="module" src="${up}assets/site.js"></script>

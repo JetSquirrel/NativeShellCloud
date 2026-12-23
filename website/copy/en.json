@@ -13,7 +13,9 @@
     "light": "Light",
     "dark": "Dark",
     "theme": "Theme",
-    "otherLang": "简体中文"
+    "otherLang": "简体中文",
+    "demo": "Live demo",
+    "github": "GitHub"
   },
   "badge": "Proof of concept",
   "slogan": "One backend. Move it between clouds.",
@@ -21,7 +23,11 @@
   "lead": "Declare your data and who may sign in, in one cloud.ts. nshc deploys it to Cloudflare or AWS and moves users and data between the two. The app you shipped keeps working: same source, same build, same address.",
   "start": "Get started",
   "how": "How it works",
-  "stats": ["writes paused in a real migration", "the whole migration", "bytes of app source changed"],
+  "stats": [
+    "writes paused in a real migration",
+    "the whole migration",
+    "bytes of app source changed"
+  ],
   "timeline": {
     "bar": "Cloudflare → AWS",
     "tag": "Measured",
@@ -47,11 +53,27 @@
     "kicker": "The main path",
     "title": "Three commands, three results you can check",
     "lead": "Start on Cloudflare. Move to AWS when you need PostgreSQL or your organization's controls. Move back if that stops being true. Each step ends in something you can test yourself.",
-    "cols": ["Step", "What you see", "It passes when"],
+    "cols": [
+      "Step",
+      "What you see",
+      "It passes when"
+    ],
     "rows": [
-      ["First deploy", "An address only allowed mailboxes can sign in to", "You can add, check off, refresh and read back. Anonymous requests are refused"],
-      ["To AWS", "The same list, now on PostgreSQL", "A sees only A's rows, B only B's. The old end takes no more writes"],
-      ["Back to Cloudflare", "The original entry on a new D1 database", "Everything added, changed and deleted on AWS is kept. The old end still refuses writes"]
+      [
+        "First deploy",
+        "An address only allowed mailboxes can sign in to",
+        "You can add, check off, refresh and read back. Anonymous requests are refused"
+      ],
+      [
+        "To AWS",
+        "The same list, now on PostgreSQL",
+        "A sees only A's rows, B only B's. The old end takes no more writes"
+      ],
+      [
+        "Back to Cloudflare",
+        "The original entry on a new D1 database",
+        "Everything added, changed and deleted on AWS is kept. The old end still refuses writes"
+      ]
     ]
   },
   "project": {
@@ -59,10 +81,22 @@
     "title": "You maintain a handful of files",
     "lead": "The cloud is chosen by the command, not by the code. Account ids, regions and resource names stay out of the repository.",
     "files": [
-      ["App.tsx", "The NSH app: screens and logic, calling the generated auth and db"],
-      ["cloud.ts", "The only cloud declaration you write: sign-in, collections, fields, who owns a row"],
-      ["nsh.json", "App metadata, and a network allowlist that names only your entry"],
-      ["cloud.members.json", "Who may sign in. An access list in Git, reviewed like code"]
+      [
+        "App.tsx",
+        "The NSH app: screens and logic, calling the generated auth and db"
+      ],
+      [
+        "cloud.ts",
+        "The only cloud declaration you write: sign-in, collections, fields, who owns a row"
+      ],
+      [
+        "nsh.json",
+        "App metadata, and a network allowlist that names only your entry"
+      ],
+      [
+        "cloud.members.json",
+        "Who may sign in. An access list in Git, reviewed like code"
+      ]
     ],
     "points": [
       "nshc parses cloud.ts. It never runs your project's code in the process that holds deploy credentials.",
@@ -84,12 +118,37 @@
       "aws": "AWS",
       "awsSub": "Entry function · PostgreSQL with RLS"
     },
-    "cols": ["What the app does", "On Cloudflare", "On AWS", "Checked the same way"],
+    "cols": [
+      "What the app does",
+      "On Cloudflare",
+      "On AWS",
+      "Checked the same way"
+    ],
     "rows": [
-      ["Sign in by email code", "The Worker issues the code and sends it with Cloudflare Email Service", "The entry function issues the code and sends it with Amazon SES", "One set of rules, one set of tests"],
-      ["Keep data", "The Worker bound to D1", "The entry function and PostgreSQL", "Same ids, defaults, validation and paging order"],
-      ["Keep users apart", "The Worker scopes every query to the owner", "Row-level security decides; the entry adds no filter", "A, B and anonymous, through the API"],
-      ["Retry safely", "A request id per create, unique per user", "The same, with the hash computed by a trigger", "The same id returns the same row"]
+      [
+        "Sign in by email code",
+        "The Worker issues the code and sends it with Cloudflare Email Service",
+        "The entry function issues the code and sends it with Amazon SES",
+        "One set of rules, one set of tests"
+      ],
+      [
+        "Keep data",
+        "The Worker bound to D1",
+        "The entry function and PostgreSQL",
+        "Same ids, defaults, validation and paging order"
+      ],
+      [
+        "Keep users apart",
+        "The Worker scopes every query to the owner",
+        "Row-level security decides; the entry adds no filter",
+        "A, B and anonymous, through the API"
+      ],
+      [
+        "Retry safely",
+        "A request id per create, unique per user",
+        "The same, with the hash computed by a trigger",
+        "The same id returns the same row"
+      ]
     ],
     "note": "A project that needs the database itself to enforce isolation is refused on Cloudflare before anything is created: D1 has no row-level security, and the check says so."
   },
@@ -106,22 +165,80 @@
     "title": "Seven steps, and each one can fail safely",
     "lead": "One writer at any moment. The source keeps serving until the target is ready and its entry answers; only then do writes stop. Across two clouds there is no atomic switch, so the old end closes first and the new one opens after.",
     "steps": [
-      {"title": "Plan", "body": "Check the model, members, capacity and the way back.", "fail": "Nothing is written or created."},
-      {"title": "Prepare", "body": "Create an empty target, closed to writes. Deploy its entry and see it answer.", "fail": "The source was never frozen."},
-      {"title": "Freeze", "body": "Stop writes in the source database itself, wait for writes in flight, prove a write is refused.", "fail": "No proof, no copy."},
-      {"title": "Copy", "body": "Read by stable id, normalize, import into the empty target.", "fail": "A batch can run again."},
-      {"title": "Verify", "body": "Compare every field and every user's set. Two probe users write on the real target, then are removed.", "fail": "Target isolated, source reopened."},
-      {"title": "Switch", "body": "One confirmation. The old end stays closed, the new one opens, the address is repointed.", "fail": "No automatic way back once the target took a write."},
-      {"title": "Retain", "body": "Keep the old end read-only. Its writes answer 409 moved with the new address.", "fail": "Deleting it asks again."}
+      {
+        "title": "Plan",
+        "body": "Check the model, members, capacity and the way back.",
+        "fail": "Nothing is written or created."
+      },
+      {
+        "title": "Prepare",
+        "body": "Create an empty target, closed to writes. Deploy its entry and see it answer.",
+        "fail": "The source was never frozen."
+      },
+      {
+        "title": "Freeze",
+        "body": "Stop writes in the source database itself, wait for writes in flight, prove a write is refused.",
+        "fail": "No proof, no copy."
+      },
+      {
+        "title": "Copy",
+        "body": "Read by stable id, normalize, import into the empty target.",
+        "fail": "A batch can run again."
+      },
+      {
+        "title": "Verify",
+        "body": "Compare every field and every user's set. Two probe users write on the real target, then are removed.",
+        "fail": "Target isolated, source reopened."
+      },
+      {
+        "title": "Switch",
+        "body": "One confirmation. The old end stays closed, the new one opens, the address is repointed.",
+        "fail": "No automatic way back once the target took a write."
+      },
+      {
+        "title": "Retain",
+        "body": "Keep the old end read-only. Its writes answer 409 moved with the new address.",
+        "fail": "Deleting it asks again."
+      }
     ],
     "tableTitle": "Three rows before, three rows after, and still wrong",
     "tableLead": "Both migrations of the demo begin and end with three rows. Counting rows would miss a deleted todo coming back, a new one lost, a wrong state and a wrong owner. So the comparison is by stable id, over every field, per user.",
-    "cols": ["Todo", "Owner", "Leaving Cloudflare", "After use on AWS", "Back on Cloudflare"],
+    "cols": [
+      "Todo",
+      "Owner",
+      "Leaving Cloudflare",
+      "After use on AWS",
+      "Back on Cloudflare"
+    ],
     "rows": [
-      ["T1  Ship the first NSH app", "A", "open", "done", "done"],
-      ["T2  A temporary task", "A", "open", "deleted", "absent"],
-      ["T3  B's shopping list", "B", "open", "open", "only B sees it"],
-      ["T4  Check the data after moving back", "A", "absent", "open", "open"]
+      [
+        "T1  Ship the first NSH app",
+        "A",
+        "open",
+        "done",
+        "done"
+      ],
+      [
+        "T2  A temporary task",
+        "A",
+        "open",
+        "deleted",
+        "absent"
+      ],
+      [
+        "T3  B's shopping list",
+        "B",
+        "open",
+        "open",
+        "only B sees it"
+      ],
+      [
+        "T4  Check the data after moving back",
+        "A",
+        "absent",
+        "open",
+        "open"
+      ]
     ]
   },
   "security": {
@@ -129,10 +246,22 @@
     "title": "Rules you can test from outside",
     "lead": "The acceptance tests call the API as anonymous, as A and as B, around the app. An admin query is never used as proof of a permission.",
     "cards": [
-      {"title": "Sign-in", "body": "A 6-digit code, 10 minutes, 5 attempts, one sign-in per code. One code a minute and 5 an hour for a mailbox. Only hashes of codes and tokens are stored."},
-      {"title": "No way to list members", "body": "Asking for a code answers the same for members and strangers, and every answer is held for 1.5 seconds. Before that fix a member took about 800 ms and a stranger 4 ms."},
-      {"title": "Rows stay with their owner", "body": "On AWS, connecting as the request role and running SQL directly still reads, changes and deletes zero rows of another user. Removing a member ends their access on the next request."},
-      {"title": "One writer", "body": "The write state lives in the database: open, frozen, import, probe, moved. After a crash nshc reads both ends before doing anything, and never reopens a source whose target took writes."}
+      {
+        "title": "Sign-in",
+        "body": "A 6-digit code, 10 minutes, 5 attempts, one sign-in per code. One code a minute and 5 an hour for a mailbox. Only hashes of codes and tokens are stored."
+      },
+      {
+        "title": "No way to list members",
+        "body": "Asking for a code answers the same for members and strangers, and every answer is held for 1.5 seconds. Before that fix a member took about 800 ms and a stranger 4 ms."
+      },
+      {
+        "title": "Rows stay with their owner",
+        "body": "On AWS, connecting as the request role and running SQL directly still reads, changes and deletes zero rows of another user. Removing a member ends their access on the next request."
+      },
+      {
+        "title": "One writer",
+        "body": "The write state lives in the database: open, frozen, import, probe, moved. After a crash nshc reads both ends before doing anything, and never reopens a source whose target took writes."
+      }
     ]
   },
   "status": {
@@ -145,7 +274,8 @@
       "One app build, one hostname, before and after a migration",
       "Sign-in mail delivered through the SES sandbox",
       "Deploying the new entry before writes stop: about 28 seconds without writes",
-      "The same app test on the headless engine, macOS, terminal, web and the iOS simulator"
+      "The same app test on the headless engine, macOS, terminal, web and the iOS simulator",
+      "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later"
     ],
     "openTitle": "Not yet",
     "open": [
@@ -161,14 +291,29 @@
     "title": "Next: a hosted NSH Cloud",
     "lead": "Today you bring your own Cloudflare and AWS accounts. The hosted form removes the accounts, the mail domain and the certificates, and keeps the exit: migrate to your own account with the same command. This is a design, not a service.",
     "phases": [
-      {"title": "Seams (done)", "body": "Clouds are adapters behind one interface, state behind another. nshc conformance checks any entry over HTTP; both entries pass all 32 checks."},
-      {"title": "Entry router", "body": "The hostname always points at one router. A switch flips a pointer: no DNS change and no gap."},
-      {"title": "Hosted mail", "body": "Both ends send codes through one sending service. No mail domain to set up."},
-      {"title": "Hosted targets", "body": "nshc deploy --target nsh with no cloud account, and migrations in and out."}
+      {
+        "title": "Seams (done)",
+        "body": "Clouds are adapters behind one interface, state behind another. nshc conformance checks any entry over HTTP; both entries pass all 32 checks."
+      },
+      {
+        "title": "Entry router",
+        "body": "The hostname always points at one router. A switch flips a pointer: no DNS change and no gap."
+      },
+      {
+        "title": "Hosted mail",
+        "body": "Both ends send codes through one sending service. No mail domain to set up."
+      },
+      {
+        "title": "Hosted targets",
+        "body": "nshc deploy --target nsh with no cloud account, and migrations in and out."
+      }
     ]
   },
   "closing": {
-    "title": ["Start on one cloud.", "Leave when you need to."],
+    "title": [
+      "Start on one cloud.",
+      "Leave when you need to."
+    ],
     "body": "Build nshc and run the whole round trip on your machine in about two minutes. It needs Go, Docker and jq, and no cloud account.",
     "copy": "Copy",
     "copied": "Copied",
@@ -177,5 +322,87 @@
   "footer": {
     "line": "NSH Cloud is a proof of concept for Native Shell apps.",
     "docs": "The design, the protocol and the test record are in the repository's docs folder."
+  },
+  "archNote": "The bead is your data. It lives in one cloud at a time; the address under both never changes.",
+  "demo": {
+    "kicker": "Live demo",
+    "title": "This page has a backend. Write to it.",
+    "lead": "The site you are reading is an NSH Cloud app: one cloud.ts, deployed with nshc deploy. Its pages are static files; the notes below are rows in its database, behind the same address.",
+    "points": [
+      [
+        "Sign in",
+        "A 6-digit code by email. No password, no cookie."
+      ],
+      [
+        "Write",
+        "Each note is one row. A retried request never makes two."
+      ],
+      [
+        "Yours alone",
+        "The database, not the page, decides whose rows you see."
+      ]
+    ],
+    "file": "The whole backend of this site",
+    "bar": "this site · /api",
+    "tagOut": "signed out",
+    "tagIn": "signed in",
+    "email": "Email",
+    "emailPh": "you@example.com",
+    "send": "Send code",
+    "code": "Code from the email",
+    "verify": "Sign in",
+    "back": "Use another address",
+    "sent": "If this address is on the member list, a code is on its way. It lasts 10 minutes.",
+    "members": "Sign-in is by invitation: codes go only to this app’s member list, so a stranger cannot make it send mail. Not on the list? The three commands at the end of this page start your own.",
+    "signOut": "Sign out",
+    "notePh": "Write a note",
+    "add": "Save",
+    "remove": "Delete",
+    "empty": "No notes yet. The first one you save is stored in the database.",
+    "count": "rows of yours in the database",
+    "reload": "Reload from the database",
+    "idle": "Requests to the backend show here.",
+    "noscript": "The demo needs JavaScript. The rest of the page does not.",
+    "errors": {
+      "offline": "The backend did not answer. This copy of the page may not be served by an NSH Cloud entry.",
+      "invalid": "That does not look right. Check it and try again.",
+      "invalid_code": "Wrong or expired code.",
+      "mail_not_configured": "This deployment has no mail sender, so it cannot send codes.",
+      "frozen": "A migration is copying this data right now. Writes come back in under a minute.",
+      "moved": "This data has moved to another cloud. Reload the page.",
+      "unauthenticated": "The session ended. Sign in again.",
+      "other": "The backend refused that."
+    }
+  },
+  "move": {
+    "label": "The migration of 2026-12-22, replayed from its log",
+    "address": "one address, the one the app was built with",
+    "play": "Replay the real migration",
+    "again": "Replay",
+    "rest": "One write a second was sent to the address while it moved. Press replay, or point at a second.",
+    "live": "Right now this page’s data is on {cloud}, write state {state}.",
+    "dash": "not the write end"
+  },
+  "probe": {
+    "title": "Try to get in without signing in",
+    "lead": "These requests go from your browser to this site’s backend, with no token or a made-up one. Each should be refused, and you can see that it is.",
+    "run": "Send the 5 requests",
+    "again": "Send again",
+    "expect": "expected",
+    "pass": "as expected",
+    "fail": "not as expected",
+    "offline": "no answer",
+    "says": [
+      "Anyone may ask whether the entry is up",
+      "Read a collection with no token",
+      "Write a row with no token",
+      "Read with a token nobody was issued",
+      "Delete someone’s row by guessing an id"
+    ],
+    "note": "The same checks, and 27 more with a sign-in, are in nshc conformance."
+  },
+  "conform": {
+    "title": "Any entry can be checked from outside",
+    "lead": "nshc conformance speaks only HTTP, so it works on an entry you did not deploy. This is its output against this site on 2026-12-23, without a sign-in."
   }
 }
