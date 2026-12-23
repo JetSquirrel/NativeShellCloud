@@ -52,7 +52,7 @@ jobs:
       # on a laptop and wrong here: it would leave most of the suite not run.
       - name: Nothing was skipped for a missing database or Node
         run: |
-          if grep -E 'no PostgreSQL|node not installed|NSHC_SKIP_PG' test.log; then
+          if grep -E 'no PostgreSQL|node not installed|NSHC_SKIP_PG|docker is not running|carries no entry function' test.log; then
             echo "tests were skipped that CI is meant to run"; exit 1
           fi
           echo "skipped (expected: the tests that need the nsh CLI):"

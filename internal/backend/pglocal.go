@@ -397,6 +397,40 @@ func (p *PGLocal) Import(ctx context.Context, s *Snapshot) error {
 	return tx.Commit(ctx)
 }
 
+func (p *PGLocal) Sessions(ctx context.Context, now int64) ([]Session, error) {
+	rows, err := p.pool.Query(ctx, `SELECT token_hash, email, expires_at, created_at FROM app_private.sessions WHERE expires_at > $1 ORDER BY token_hash`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.TokenHash, &s.Email, &s.ExpiresAt, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (p *PGLocal) AddSessions(ctx context.Context, ss []Session) error {
+	if len(ss) == 0 {
+		return nil
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, s := range ss {
+		if _, err := tx.Exec(ctx, `INSERT INTO app_private.sessions (token_hash, email, expires_at, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (token_hash) DO NOTHING`, s.TokenHash, s.Email, s.ExpiresAt, s.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 func (p *PGLocal) PlanMembers(ctx context.Context, emails []string) (MemberDiff, error) {
 	s, err := p.Export(ctx)
 	if err != nil {

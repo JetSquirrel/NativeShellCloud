@@ -1,6 +1,6 @@
 # Native Shell Cloud website
 
-One page, in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
+Two pages, the home page and the deploy guide (`guide/`), each in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
 
 ```sh
 node build.mjs      # writes dist/
@@ -9,7 +9,7 @@ make -C .. site     # builds, then serves http://localhost:4322
 
 | File | What |
 |---|---|
-| `build.mjs` | The page template, the measured data and the code samples; writes `dist/` |
+| `build.mjs` | The page templates, the measured data and the code samples; writes `dist/` |
 | `copy/en.json`, `copy/zh-CN.json` | Every word on the page. Same keys in both, or the build fails |
 | `assets/site.css` | Tokens and styles |
 | `assets/site.js` | Theme switch, copy button, the timeline's readout. The page reads without it |
@@ -71,7 +71,7 @@ emailed code and then lists, adds and deletes notes through `/api`, the same pro
 The site's subject is deploying one backend to more than one cloud. Migration is one section, not the headline.
 
 The picture is drawn by `targets()` in `build.mjs`: `cloud.ts` and `nshc deploy` at the root, one bar for the one
-protocol, and a branch up to each cloud. A solid branch is a cloud nshc deploys to today. The dashed branch (Azure) is planned
+protocol, and a branch up to each cloud. A solid branch is a target nshc deploys to today; Docker stands for any machine that runs containers. The dashed branch (Azure) is planned
 and not built; when it works, make it solid and change the first number under the lead. The page asks its own
 `/api/health` which cloud answered and marks that branch.
 

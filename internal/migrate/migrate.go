@@ -44,6 +44,10 @@ type Options struct {
 	SwitchCmd string
 	// CheckTimeout bounds the wait for EntryCheck; zero means 5 minutes.
 	CheckTimeout time.Duration
+	// KeepSessions copies the source's unexpired sessions to the target just
+	// before the switch, so whoever is signed in stays signed in. Off unless
+	// asked for: RFC §05 says sessions are not copied.
+	KeepSessions bool
 }
 
 // hook runs a deploy command of the operator's with the target in its
@@ -352,6 +356,16 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	if err := save("switching"); err != nil {
 		return e.fail(ctx, sb, tb, err)
 	}
+	// Sessions go last, so that a sign-in or sign-out during the copy is not
+	// missed. They are not part of the comparison: losing them costs a sign-in,
+	// not data, so a failure here does not stop the switch.
+	if !o.KeepSessions {
+		e.row("Sessions", "not copied · members sign in again (--keep-sessions copies them)")
+	} else if n, err := copySessions(ctx, sb, tb); err != nil {
+		e.printf("! sessions were not copied (%v): members sign in again on %s\n", err, t.Name)
+	} else {
+		e.row("Sessions", "%d copied · whoever is signed in stays signed in", n)
+	}
 	if err := sb.SetState(ctx, backend.StateMoved, tgt.URL()); err != nil {
 		return e.fail(ctx, sb, tb, err)
 	}
@@ -518,6 +532,15 @@ func planIdentities(s *backend.Snapshot, to string) map[string]string {
 		}
 	}
 	return links
+}
+
+// copySessions copies the unexpired sessions of the source to the target.
+func copySessions(ctx context.Context, sb, tb backend.Backend) (int, error) {
+	ss, err := sb.Sessions(ctx, backend.NowMS())
+	if err != nil {
+		return 0, err
+	}
+	return len(ss), tb.AddSessions(ctx, ss)
 }
 
 func cloneSnap(s *backend.Snapshot) *backend.Snapshot {
