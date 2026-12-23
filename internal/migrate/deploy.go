@@ -201,6 +201,17 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 
 	if prov.Real(e.Creds) {
 		e.printf("%s\n", prov.RealNote(e.Creds))
+		// Before the first thing is made in an account, see that the rest
+		// can be made too: a database that took minutes is a poor place to
+		// learn that the function after it is not allowed.
+		if pr, ok := prov.(provider.Preparer); ok && active == nil {
+			if miss := pr.Ready(ctx, e.Creds).Missing(); len(miss) > 0 {
+				for _, m := range miss {
+					e.printf("✗ %s: %s\n", m.Name, m.Detail)
+				}
+				return fmt.Errorf("the account is not ready for a %s target; `nshc setup %s` says what to ask for. Nothing was created", kind, kind)
+			}
+		}
 	} else {
 		e.printf("LOCAL SIMULATION — no cloud account is used\n")
 	}

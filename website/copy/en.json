@@ -1811,6 +1811,47 @@
             ]
           },
           {
+            "id": "setup",
+            "title": "Is this machine ready?",
+            "blocks": [
+              [
+                "code",
+                "cli.setup"
+              ],
+              [
+                "p",
+                "Says whether this machine and the account behind its credentials are ready for a real target, before anything is made. It only reads: it creates, changes and sends nothing, and needs no project."
+              ],
+              [
+                "code",
+                "cli.setupOut"
+              ],
+              [
+                "p",
+                "Each line is one requirement: `✓` seen to be there, `✗` seen to be missing, `?` not knowable without changing something, `·` worth knowing. With a kind named it exits 1 when something is missing. The first `nshc deploy` to a real account runs the same checks and stops before creating anything if one fails."
+              ],
+              [
+                "ref",
+                "cli.setup",
+                [
+                  "Argument",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "The kind to check. Without one, all three are surveyed and the exit status is 0. `aws`: the caller, the region's default VPC, every IAM action a deploy and a destroy make (asked of IAM's policy simulator), and whether SES may send as `NSHC_MAIL_FROM`; an identity that may not simulate its own policies gets `?`. `cf`: that the token is active and can read D1 and Workers; Cloudflare has no dry run, so Edit stays `?` until the first deploy. `docker`: the Docker daemon, the server of `NSHC_PG_URL` and its role's right to create databases and roles, and whether the mail server accepts a connection."
+                  ],
+                  [
+                    "Print only what to hand whoever grants access: for `aws` an IAM policy with every action, with roles, functions and log groups narrowed to names that start with `nshc-`; for `cf` the token permissions."
+                  ],
+                  [
+                    "Print the findings as JSON."
+                  ]
+                ]
+              ]
+            ]
+          },
+          {
             "id": "status",
             "title": "status",
             "blocks": [

@@ -312,6 +312,18 @@ $ nshc deploy
 ...
 Invite       b@example.com
 ✓ Members synced from cloud.members.json`],
+  'cli.setup': ['Synopsis', 'sh', `nshc setup [cf|aws|docker] [--policy] [--json]`],
+  'cli.setupOut': ['Output', 'plain', `$ nshc setup aws
+aws  arn:aws:iam::000000000000:user/deployer · ap-east-1
+  ✓ Credentials                account 000000000000, region ap-east-1
+  ✓ Default VPC                vpc-0a1b2c3d
+  ✓ RDS database               3 of 3 actions allowed
+  ✓ EC2 security group         5 of 5 actions allowed
+  ✓ Lambda function            9 of 9 actions allowed
+  ✗ IAM role of the function   not allowed: iam:CreateRole, iam:PassRole
+  ✓ CloudWatch log group       1 of 1 actions allowed
+  · Sign-in mail               NSHC_MAIL_FROM is not set: the entry cannot mail sign-in codes
+error: 1 thing(s) missing; nothing was created or changed`],
   'cli.status': ['Synopsis', 'sh', `nshc status`],
   'cli.statusOut': ['Output', 'plain', `Write end   aws-02
 Endpoint    https://todo.example.com
@@ -494,6 +506,7 @@ export const REF = {
     ['--to cf|aws|docker'], ['--dry-run'], ['--keep-sessions'], ['--entry-cmd <cmd>'], ['--entry-check <origin>'], ['--switch-cmd <cmd>'],
     ['--entry <origin>'], ['--abort'], ['--yes'], ['--members-file <path>'], ['--simulate-drop'], ['--link'],
   ],
+  'cli.setup': [['cf', 'aws', 'docker'], ['--policy'], ['--json']],
   'cli.destroy': [['<target>'], ['--write-end'], ['--yes']],
   'cli.api': [['--as <email>'], ['--target <name>'], ['--json'], ['--request-id <id>'], ['key=value']],
   'cli.entryRole': [['--target <name>']],

@@ -68,6 +68,10 @@ Also:
                                         deploy the new entry and see it answer before writes stop;
                                         repoint the public address right after the switch
   nshc migrate --abort                  end an unfinished migration, reopen the source
+  nshc setup [cf|aws|docker] [--policy] [--json]
+                                        is this machine and the account ready for a real target? Only
+                                        reads: credentials, each permission a deploy uses, the sender
+                                        of sign-in mail. --policy prints what to ask an administrator for
   nshc status                           write end, targets, live write state, migrations
   nshc destroy <target> [--write-end]   delete a target: its database and entry. The write end only with
                                         --write-end, which takes the app down with its data
@@ -128,6 +132,8 @@ func main() {
 		err = cmdMigrate(ctx, dir, args[1:])
 	case "members":
 		err = cmdMembers(ctx, dir, args[1:])
+	case "setup":
+		err = cmdSetup(ctx, args[1:])
 	case "status":
 		err = cmdStatus(ctx, dir, args[1:])
 	case "destroy":
@@ -900,4 +906,81 @@ func cmdAPI(ctx context.Context, dir string, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown op %q", op)
+}
+
+// cmdSetup says whether this machine and the accounts behind its credentials
+// are ready for real targets. It needs no project and changes nothing.
+func cmdSetup(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
+	policy := fs.Bool("policy", false, "print only what to ask an administrator for")
+	asJSON := fs.Bool("json", false, "print the findings as JSON")
+	var kinds []string
+	for len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		kinds, args = append(kinds, args[0]), args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New("usage: nshc setup [cf|aws|docker] [--policy] [--json]")
+	}
+	// With no kind named this is a survey of all of them, and a kind nobody
+	// has credentials for is not a failure.
+	named := len(kinds) > 0
+	if !named {
+		kinds = provider.Kinds()
+	}
+	creds := provider.EnvCredentials{}
+	found := map[string]provider.Readiness{}
+	missing := 0
+	for i, k := range kinds {
+		p, err := provider.Get(k)
+		if err != nil {
+			return err
+		}
+		pr, ok := p.(provider.Preparer)
+		if !ok {
+			continue
+		}
+		r := pr.Ready(ctx, creds)
+		found[k] = r
+		missing += len(r.Missing())
+		if *asJSON {
+			continue
+		}
+		if *policy {
+			if r.Fix != "" {
+				fmt.Println(r.Fix)
+			}
+			continue
+		}
+		if i > 0 {
+			fmt.Println()
+		}
+		head := k
+		if r.Account != "" {
+			head += "  " + r.Account
+		}
+		fmt.Println(head)
+		open := false
+		for _, c := range r.Checks {
+			mark := map[string]string{provider.CheckOK: "✓", provider.CheckMissing: "✗", provider.CheckUnknown: "?", provider.CheckNote: "·"}[c.State]
+			open = open || c.State == provider.CheckMissing || c.State == provider.CheckUnknown
+			fmt.Printf("  %s %-26s %s\n", mark, c.Name, c.Detail)
+		}
+		if open && r.Fix != "" {
+			fmt.Printf("\n  What a %s target needs, to hand to whoever grants access (`nshc setup %s --policy` prints only this):\n\n", k, k)
+			for _, line := range strings.Split(r.Fix, "\n") {
+				fmt.Println("  " + line)
+			}
+		}
+	}
+	if *asJSON {
+		b, _ := json.MarshalIndent(found, "", "  ")
+		fmt.Println(string(b))
+	}
+	if missing > 0 && named && !*policy {
+		return fmt.Errorf("%d thing(s) missing; nothing was created or changed", missing)
+	}
+	return nil
 }
