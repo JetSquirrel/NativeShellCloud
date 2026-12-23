@@ -1,6 +1,6 @@
 # The entry protocol
 
-Every NSH Cloud app talks to one HTTP origin, its **entry**. On Cloudflare the entry is the generated Worker
+Every Native Shell Cloud app talks to one HTTP origin, its **entry**. On Cloudflare the entry is the generated Worker
 (`internal/gen/worker.go` writes it); on AWS it is the entry function (`internal/entry`, deployed by
 `cmd/nshc-entry`). Both speak the protocol below: the same routes, status codes and error codes. That is what lets
 one client build keep working after a migration.

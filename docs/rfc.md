@@ -1,4 +1,4 @@
-# NSH Cloud　从一张个人清单到跨云迁移
+# Native Shell Cloud　从一张个人清单到跨云迁移
 
 **RFC 0.5　/　2026-12-22　/　设计提案 + POC（本地替身，另有一次真实云上的往返）**  
 **首发** Cloudflare　　**迁移目标** AWS Amplify Gen 3　　**返回** Cloudflare 新 D1 库

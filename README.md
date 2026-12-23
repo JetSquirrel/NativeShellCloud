@@ -1,4 +1,4 @@
-# NSH Cloud
+# Native Shell Cloud
 
 A backend for [Native Shell](https://nsh.dev) apps that you can move between clouds. Declare the data and who may
 sign in, in one `cloud.ts`; `nshc` deploys it to Cloudflare (Worker + D1) or AWS (entry function + PostgreSQL with
@@ -57,7 +57,7 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 | [docs/protocol.md](docs/protocol.md) | The HTTP protocol both entries speak |
 | [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts |
 | [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
-| [docs/paas.md](docs/paas.md) | Design ahead for a hosted NSH Cloud (Chinese, design only) |
+| [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
 | [website/](website/) | The website, in English and Chinese: `make site` builds and serves it. It is an nshc project and is deployed with `nshc deploy` |
 
 ## Layout

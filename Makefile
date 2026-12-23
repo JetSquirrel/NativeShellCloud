@@ -1,4 +1,4 @@
-# NSH Cloud. `make` builds the CLI; see README.md.
+# Native Shell Cloud. `make` builds the CLI; see README.md.
 .PHONY: build test test-fast vet demo site
 
 # nshc carries the AWS entry function, built for Lambda, inside it.

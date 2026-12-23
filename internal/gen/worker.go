@@ -261,7 +261,7 @@ async function issueCode(env: Env, email: string, now: number, echo: boolean): P
     'WHERE ?4 - sent_at >= ?5 AND (?4 - window_start >= 3600000 OR window_count < ?6)').bind(email, await sha256hex(email + ':' + code), now + CODE_TTL, now, RESEND_GAP, HOURLY).run()
   if (res.meta.changes === 0) return { ok: true } // rate limited: the earlier code stays valid
   if (echo) return { ok: true, dev_code: code }
-  const app = env.APP_NAME ?? 'NSH Cloud'
+  const app = env.APP_NAME ?? 'Native Shell Cloud'
   try {
     await env.EMAIL!.send({
       to: email, from: { email: env.MAIL_FROM!, name: app }, subject: app + ' 登录验证码 ' + code,

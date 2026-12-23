@@ -118,7 +118,7 @@ func sesMailer(ctx context.Context, from, region, appName string) (entry.Mailer,
 		return nil, err
 	}
 	if appName == "" {
-		appName = "NSH Cloud"
+		appName = "Native Shell Cloud"
 	}
 	c := sesv2.NewFromConfig(cfg)
 	return func(ctx context.Context, to, code string) error {

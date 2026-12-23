@@ -1,4 +1,4 @@
-// Command nshc is the NSH Cloud CLI (POC). Targets are local stand-ins by
+// Command nshc is the Native Shell Cloud CLI (POC). Targets are local stand-ins by
 // default: SQLite for Cloudflare D1, PostgreSQL 16 in Docker for the AWS
 // database. NSHC_CF_REMOTE=1 and NSHC_PG_URL switch them to a real D1 and a
 // real PostgreSQL (docs/real-cloud.md).
@@ -26,7 +26,7 @@ import (
 	"nshc/internal/provider"
 )
 
-const usage = `nshc — NSH Cloud CLI (local stand-ins unless NSHC_CF_REMOTE=1, NSHC_AWS_REMOTE=1 or NSHC_PG_URL is set)
+const usage = `nshc — Native Shell Cloud CLI (local stand-ins unless NSHC_CF_REMOTE=1, NSHC_AWS_REMOTE=1 or NSHC_PG_URL is set)
 
 Main path:
   nshc init <dir> --owner <email> [--endpoint <origin>]
