@@ -35,6 +35,12 @@ Keep tokens, database URLs and DSN files outside the repository, mode 600. `.git
 Cloudflare token permissions that were needed: Workers Scripts edit, D1 edit, and DNS edit on the zone of the fixed
 hostname. AWS permissions: RDS, EC2 security groups, Lambda, IAM role creation, CloudWatch Logs deletion, SES send; CloudFront and ACM for a fixed hostname.
 
+`nshc setup aws`, `nshc setup cf` and `nshc setup docker` check all of this before anything is made, and only by
+reading. For AWS every action a deploy and a destroy make is asked of IAM's policy simulator, and `--policy` prints
+the policy to hand an administrator; for Cloudflare, which has no dry run, the token is verified and D1 and Workers
+are read, and whether it may edit them stays open until the first deploy. The first `nshc deploy` to a real account
+runs the same checks and stops before creating anything when one fails.
+
 ## Any machine that runs containers
 
 `--target docker` is the target for everything that is not a cloud nshc knows by name: a server of your own, or a
