@@ -305,25 +305,18 @@ function frame(c, lang, path, title, description, main) {
 <header class="site-nav">
   <div class="site-nav__inner">
     <a class="brand" href="${home}" aria-label="Native Shell Cloud">${LOGO}<span>Native Shell Cloud</span></a>
-    <nav class="site-nav__links" aria-label="Native Shell Cloud">
-      <a href="${at}#demo">${esc(c.nav.demo)}</a>
+    ${section ? `<a class="brand__sub" href="${at}docs/">${esc(c.docs.nav)}</a>` : ''}
+    ${section ? '' : `<nav class="site-nav__links" aria-label="Native Shell Cloud">
       <a href="${at}#how">${esc(c.nav.how)}</a>
-      <a href="${at}guide/"${current('guide')}>${esc(c.nav.guide)}</a>
-      <a href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
+      <a href="${at}#demo">${esc(c.nav.demo)}</a>
       <a href="${at}#migration">${esc(c.nav.migration)}</a>
       <a href="${at}#security">${esc(c.nav.security)}</a>
-      <a href="${at}#status">${esc(c.nav.status)}</a>
-    </nav>
+    </nav>`}
     <div class="site-nav__end">
-      <a class="docs-link" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
-      <a class="nsh-link" href="https://nsh.dev">${esc(c.nav.nsh)}</a>
       <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
-      <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
-      <div class="segmented" role="group" aria-label="${esc(c.nav.theme)}">
-        <button type="button" data-theme="system" aria-pressed="true">${esc(c.nav.system)}</button>
-        <button type="button" data-theme="light" aria-pressed="false">${esc(c.nav.light)}</button>
-        <button type="button" data-theme="dark" aria-pressed="false">${esc(c.nav.dark)}</button>
-      </div>
+      <a class="lang-link" href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
+      <a class="nav-btn" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
+      <a class="nav-btn nav-btn--primary" href="${at}docs/start/">${esc(c.start)}</a>
     </div>
   </div>
 </header>
@@ -331,10 +324,40 @@ function frame(c, lang, path, title, description, main) {
 <main id="main">${main}</main>
 
 <footer class="footer">
+  <div class="footer__cols">
+    <div class="footer__about">
+      <a class="brand" href="${home}">${LOGO}<span>Native Shell Cloud</span></a>
+      <p>${esc(c.footer.line)}</p>
+      <p>${esc(c.footer.docs)}</p>
+    </div>
+    <nav aria-label="${esc(c.footer.cols[0])}">
+      <h2>${esc(c.footer.cols[0])}</h2>
+      <a href="${at}#how">${esc(c.nav.how)}</a>
+      <a href="${at}#demo">${esc(c.nav.demo)}</a>
+      <a href="${at}#migration">${esc(c.nav.migration)}</a>
+      <a href="${at}#security">${esc(c.nav.security)}</a>
+      <a href="${at}#status">${esc(c.nav.status)}</a>
+    </nav>
+    <nav aria-label="${esc(c.footer.cols[1])}">
+      <h2>${esc(c.footer.cols[1])}</h2>
+      <a href="${at}docs/">${esc(c.docs.overview)}</a>${DOC_PAGES.map((p) => `
+      <a href="${at}docs/${p}/">${esc(c.docs.pages[p].nav)}</a>`).join('')}
+      <a href="${at}guide/">${esc(c.nav.guide)}</a>
+    </nav>
+    <nav aria-label="${esc(c.footer.cols[2])}">
+      <h2>${esc(c.footer.cols[2])}</h2>
+      <a href="${GITHUB}">GitHub</a>
+      <a href="https://nsh.dev">${esc(c.nav.nsh)}</a>
+      <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
+    </nav>
+  </div>
   <div class="footer__inner">
-    <span>${esc(c.footer.line)}</span>
-    <span>${esc(c.footer.docs)}</span>
-    <span class="footer__end"><a href="${at}docs/">${esc(c.docs.nav)}</a> · <a href="${GITHUB}">GitHub</a> · <a href="https://nsh.dev">nsh.dev</a></span>
+    <span>${esc(c.badge)}</span>
+    <div class="segmented footer__end" role="group" aria-label="${esc(c.nav.theme)}">
+      <button type="button" data-theme="system" aria-pressed="true">${esc(c.nav.system)}</button>
+      <button type="button" data-theme="light" aria-pressed="false">${esc(c.nav.light)}</button>
+      <button type="button" data-theme="dark" aria-pressed="false">${esc(c.nav.dark)}</button>
+    </div>
   </div>
 </footer>
 <script type="module" src="${up}assets/site.js"></script>
@@ -567,12 +590,10 @@ function page(c, lang) {
         <span class="badge rise"><i></i>${esc(c.badge)}</span>
         <h1 class="rise" style="--i:1">Native Shell <span>Cloud</span></h1>
         <p class="hero__slogan rise" style="--i:1">${esc(c.slogan)}</p>
-        <ul class="hero__clouds rise" style="--i:2"><li>Cloudflare</li><li>AWS</li><li>Docker</li><li>${esc(c.yourAccount)}</li></ul>
         <p class="hero__lead rise" style="--i:2">${esc(c.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
-          <a class="button button--accent" href="#start">${esc(c.start)}</a>
+          <a class="button button--accent" href="docs/start/">${esc(c.start)}</a>
           <a class="button button--secondary" href="#demo">${esc(c.nav.demo)}</a>
-          <a class="button button--secondary" href="#how">${esc(c.how)}</a>
         </div>
         <dl class="hero__stats rise" style="--i:4">${STATS.map((n, i) => `
           <div><dt>${esc(c.stats[i])}</dt><dd>${n}</dd></div>`).join('')}
@@ -581,103 +602,101 @@ function page(c, lang) {
     </div>
   </section>
   <script type="module" src="${zh ? '../' : ''}assets/hero.js"></script>
-${demo(c)}
 
-  <section class="band" id="how">
+  <section class="band pillar" id="how">
     <div class="band__inner">
-      <p class="kicker">${esc(c.cmd.kicker)}</p>
       <h2>${esc(c.cmd.title)}</h2>
-      <p class="lead">${esc(c.cmd.lead)}</p>
-      <div class="split">${codePanel('Terminal', CMD, 'sh', c)}
-        <ul class="rows rows--targets">${c.cmd.rows.map((r) => `
-          <li><b>${esc(r[0])}</b><span>${esc(r[1])}<small>${esc(r[2])}</small></span></li>`).join('')}
-        </ul>
+      <div class="pillar__grid">
+        <div class="pillar__show">${codePanel('Terminal', CMD, 'sh', c)}
+          <p class="note">${esc(c.cmd.note)}</p>
+        </div>
+        <aside>
+          <p class="pillar__say">${esc(c.cmd.lead)}</p>
+          <p class="pillar__label">${esc(c.pillar.targets)}</p>
+          <ul class="pillar__list">${c.cmd.rows.map((r) => `
+            <li><b>${esc(r[0])}</b><span>${esc(r[1])}</span><small>${esc(r[2])}</small></li>`).join('')}
+          </ul>
+          <p class="pillar__more"><a href="guide/">${esc(c.cmd.more)} →</a><a href="docs/cli/">${esc(c.docs.pages.cli.nav)} →</a></p>
+        </aside>
       </div>
-      <p class="note">${esc(c.cmd.note)}</p>
-      <p style="margin-top:1.25rem"><a class="button button--secondary" href="guide/">${esc(c.cmd.more)} →</a></p>
-      <p style="margin-top:0.75rem"><a class="button button--secondary" href="docs/">${esc(c.docs.home)} →</a></p>
+      <div class="pillar__below">
+        <h3>${esc(c.clouds.title)}</h3>
+        <p class="lead">${esc(c.clouds.lead)}</p>
+        <div class="path">
+          <div class="path__node"><b>${esc(c.clouds.path.app)}</b><span>${esc(c.clouds.path.appSub)}</span></div>
+          <span class="path__arrow" aria-hidden="true">→</span>
+          <div class="path__node is-accent"><b>${esc(c.clouds.path.entry)}</b><span>${esc(c.clouds.path.entrySub)}</span></div>
+          <span class="path__arrow" aria-hidden="true">→</span>
+          <div class="path__ends">
+            <div class="path__node"><b>${esc(c.clouds.path.cf)}</b><span>${esc(c.clouds.path.cfSub)}</span></div>
+            <div class="path__node"><b>${esc(c.clouds.path.aws)}</b><span>${esc(c.clouds.path.awsSub)}</span></div>
+            <div class="path__node"><b>${esc(c.clouds.path.docker)}</b><span>${esc(c.clouds.path.dockerSub)}</span></div>
+          </div>
+        </div>${table(c.clouds.cols, c.clouds.rows)}
+        <p class="note">${esc(c.clouds.note)}</p>
+      </div>
     </div>
   </section>
 
-  <section class="band band--tinted">
+  <section class="band band--tinted pillar pillar--flip">
     <div class="band__inner">
-      <p class="kicker">${esc(c.project.kicker)}</p>
       <h2>${esc(c.project.title)}</h2>
-      <p class="lead">${esc(c.project.lead)}</p>
-      <div class="split">
-        <div>
-          <ul class="rows rows--files">${c.project.files.map(([f, d]) => `
+      <div class="pillar__grid">
+        <div class="pillar__show">${codePanel('cloud.ts', CLOUD_TS, 'ts', c)}
+          <ul class="chips">${HOSTS.map(([h, ran]) => `
+            <li${ran ? '' : ' class="todo"'}><i></i>${esc(h)} <small>${esc(ran ? c.clients.ran : c.clients.notRun)}</small></li>`).join('')}
+          </ul>
+          <p class="note">${esc(c.clients.note)}</p>
+        </div>
+        <aside>
+          <p class="pillar__say">${esc(c.project.lead)}</p>
+          <p class="pillar__label">${esc(c.pillar.files)}</p>
+          <ul class="pillar__list">${c.project.files.map(([f, d]) => `
             <li><b><code>${esc(f)}</code></b><span>${esc(d)}</span></li>`).join('')}
           </ul>
-          <ul class="points">${c.project.points.map((p) => `
-            <li>${esc(p)}</li>`).join('')}
-          </ul>
-        </div>${codePanel('cloud.ts', CLOUD_TS, 'ts', c)}
+          <p class="pillar__more"><a href="docs/cloud-ts/">${esc(c.docs.pages['cloud-ts'].nav)} →</a><a href="docs/client/">${esc(c.docs.pages.client.nav)} →</a></p>
+        </aside>
       </div>
     </div>
   </section>
+${demo(c).replace('band band--tinted', 'band')}
 
-  <section class="band">
+  <section class="band band--tinted pillar" id="migration">
     <div class="band__inner">
-      <p class="kicker">${esc(c.clouds.kicker)}</p>
-      <h2>${esc(c.clouds.title)}</h2>
-      <p class="lead">${esc(c.clouds.lead)}</p>
-      <div class="path">
-        <div class="path__node"><b>${esc(c.clouds.path.app)}</b><span>${esc(c.clouds.path.appSub)}</span></div>
-        <span class="path__arrow" aria-hidden="true">→</span>
-        <div class="path__node is-accent"><b>${esc(c.clouds.path.entry)}</b><span>${esc(c.clouds.path.entrySub)}</span></div>
-        <span class="path__arrow" aria-hidden="true">→</span>
-        <div class="path__ends">
-          <div class="path__node"><b>${esc(c.clouds.path.cf)}</b><span>${esc(c.clouds.path.cfSub)}</span></div>
-          <div class="path__node"><b>${esc(c.clouds.path.aws)}</b><span>${esc(c.clouds.path.awsSub)}</span></div>
-          <div class="path__node"><b>${esc(c.clouds.path.docker)}</b><span>${esc(c.clouds.path.dockerSub)}</span></div>
-        </div>
-      </div>${table(c.clouds.cols, c.clouds.rows)}
-      <p class="note">${esc(c.clouds.note)}</p>
-      <div class="split" style="margin-top:3.5rem">
-        <div>
-          <h3>${esc(c.conform.title)}</h3>
-          <p class="lead">${esc(c.conform.lead)}</p>
-        </div>${codePanel('Terminal', CONFORMANCE, 'log', c)}
-      </div>
-    </div>
-  </section>
-
-  <section class="band band--dots">
-    <div class="band__inner">
-      <p class="kicker">${esc(c.clients.kicker)}</p>
-      <h2>${esc(c.clients.title)}</h2>
-      <p class="lead">${esc(c.clients.lead)}</p>
-      <ul class="chips">${HOSTS.map(([h, ran]) => `
-        <li${ran ? '' : ' class="todo"'}><i></i>${esc(h)} <small>${esc(ran ? c.clients.ran : c.clients.notRun)}</small></li>`).join('')}
-      </ul>
-      <p class="note">${esc(c.clients.note)}</p>
-    </div>
-  </section>
-
-  <section class="band band--tinted" id="migration">
-    <div class="band__inner">
-      <p class="kicker">${esc(c.migrate.kicker)}</p>
       <h2>${esc(c.migrate.title)}</h2>
-      <p class="lead">${esc(c.migrate.lead)}</p>
-      <div class="measured">${timeline(c)}
+      <div class="pillar__grid">
+        <div class="pillar__show">
+          <div class="measured">${timeline(c)}
+          </div>
+        </div>
+        <aside>
+          <p class="pillar__say">${esc(c.migrate.lead)}</p>
+          <p class="pillar__label">${esc(c.pillar.stages)}</p>
+          <ol class="pillar__list pillar__list--steps">${c.migrate.steps.map((s) => `
+            <li><b>${esc(s.title)}</b><span>${esc(s.body)}</span></li>`).join('')}
+          </ol>
+          <p class="pillar__more"><a href="docs/migration/">${esc(c.docs.pages.migration.nav)} →</a></p>
+        </aside>
       </div>
-      <ol class="cards" style="--cols:4">${c.migrate.steps.map((s, i) => `
-        <li class="card"><span class="step">0${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p><p class="fail">${esc(s.fail)}</p></li>`).join('')}
-      </ol>
-      <h3 style="margin-top:3.5rem;font-size:1.25rem;font-weight:620">${esc(c.migrate.tableTitle)}</h3>
-      <p class="lead">${esc(c.migrate.tableLead)}</p>${table(c.migrate.cols, c.migrate.rows, true)}
     </div>
   </section>
 
-  <section class="band" id="security">
+  <section class="band pillar pillar--flip" id="security">
     <div class="band__inner">
-      <p class="kicker">${esc(c.security.kicker)}</p>
       <h2>${esc(c.security.title)}</h2>
-      <p class="lead">${esc(c.security.lead)}</p>
-      <ul class="cards" style="--cols:4">${c.security.cards.map((s) => `
-        <li class="card"><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></li>`).join('')}
-      </ul>${probe(c)}
+      <div class="pillar__grid">
+        <div class="pillar__show">${codePanel('Terminal', CONFORMANCE, 'log', c)}
+          <p class="note">${esc(c.conform.lead)}</p>
+        </div>
+        <aside>
+          <p class="pillar__say">${esc(c.security.lead)}</p>
+          <p class="pillar__label">${esc(c.pillar.rules)}</p>
+          <ul class="pillar__list">${c.security.cards.map((s) => `
+            <li><b>${esc(s.title)}</b><span>${esc(s.body)}</span></li>`).join('')}
+          </ul>
+          <p class="pillar__more"><a href="docs/protocol/">${esc(c.docs.pages.protocol.nav)} →</a></p>
+        </aside>
+      </div>${probe(c)}
     </div>
   </section>
 
@@ -700,17 +719,6 @@ ${demo(c)}
           </ul>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="band" id="roadmap">
-    <div class="band__inner">
-      <p class="kicker">${esc(c.roadmap.kicker)}</p>
-      <h2>${esc(c.roadmap.title)}</h2>
-      <p class="lead">${esc(c.roadmap.lead)}</p>
-      <ol class="cards" style="--cols:4">${c.roadmap.phases.map((s, i) => `
-        <li class="card"><span class="step">P${i}</span><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></li>`).join('')}
-      </ol>
     </div>
   </section>
 

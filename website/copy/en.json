@@ -335,7 +335,12 @@
   },
   "footer": {
     "line": "Native Shell Cloud is a proof of concept for Native Shell apps.",
-    "docs": "The design, the protocol and the test record are in the repository's docs folder."
+    "docs": "The design, the protocol and the test record are in the repository's docs folder.",
+    "cols": [
+      "Product",
+      "Docs",
+      "More"
+    ]
   },
   "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and Docker work today. Azure is planned.",
   "demo": {
@@ -2908,5 +2913,11 @@
         ]
       }
     }
+  },
+  "pillar": {
+    "targets": "Targets",
+    "files": "Files in a project",
+    "stages": "Stages",
+    "rules": "Rules"
   }
 }

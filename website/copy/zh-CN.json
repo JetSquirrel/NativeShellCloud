@@ -335,7 +335,12 @@
   },
   "footer": {
     "line": "Native Shell Cloud 是面向 Native Shell 应用的概念验证。",
-    "docs": "设计、协议和验证记录在仓库的 docs 目录里。"
+    "docs": "设计、协议和验证记录在仓库的 docs 目录里。",
+    "cols": [
+      "产品",
+      "文档",
+      "更多"
+    ]
   },
   "archNote": "nshc 读取一份 cloud.ts，在每个目标上构建同一个后端。Cloudflare、AWS、Docker 已可用，Azure 计划中。",
   "demo": {
@@ -2908,5 +2913,11 @@
         ]
       }
     }
+  },
+  "pillar": {
+    "targets": "部署目标",
+    "files": "项目里的文件",
+    "stages": "迁移阶段",
+    "rules": "规则"
   }
 }
