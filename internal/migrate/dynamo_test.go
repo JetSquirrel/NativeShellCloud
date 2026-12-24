@@ -152,6 +152,40 @@ func TestRoundTripDynamo(t *testing.T) {
 	}
 }
 
+// TestMoveBeforeAnyoneSignedIn moves an app nobody has used yet: no
+// identities and no records, which one end reads as null and the other as [].
+func TestMoveBeforeAnyoneSignedIn(t *testing.T) {
+	if os.Getenv("NSHC_SKIP_DDB") != "" {
+		t.Skip("NSHC_SKIP_DDB set")
+	}
+	ctx := context.Background()
+	if _, err := backend.EnsureDynamoLocal(ctx, os.Getenv("NSHC_DDB_ENDPOINT"), func(s string) { t.Log(s) }); err != nil {
+		t.Skipf("no DynamoDB stand-in: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "unused")
+	if err := project.Init(dir, "a@x.io", "todo.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		e := newEnv(t, dir)
+		for i := range e.S.Targets {
+			if tg := &e.S.Targets[i]; tg.Kind == backend.DynamoKind {
+				if b, err := e.Open(context.Background(), tg); err == nil {
+					_ = b.(*backend.Dynamo).Drop(context.Background())
+				}
+			}
+		}
+	})
+	if err := newEnv(t, dir).Deploy(ctx, "cf"); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{backend.DynamoKind, "cf"} {
+		if err := newEnv(t, dir).Migrate(ctx, Options{To: to}); err != nil {
+			t.Fatalf("to %s: %v", to, err)
+		}
+	}
+}
+
 // TestPostgresToDynamo moves an app from PostgreSQL to DynamoDB: the way off
 // a server that bills by the hour. Both ends are behind the same entry
 // function, so members keep the identities they have.

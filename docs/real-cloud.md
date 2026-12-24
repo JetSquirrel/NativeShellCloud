@@ -93,8 +93,9 @@ An app with `storage()` gets one more thing per target, private and named like t
   removes them yet. `nshc destroy` deletes the bucket or the directory with everything in it.
 
 On a real AWS account this ran once, on DynamoDB (2026-12-25, ap-east-1): deploy, deploy again, the protocol's checks,
-an 8 MB upload and read by the generated client, destroy. A migration of files between real accounts, and R2, have
-not run.
+an 8 MB upload and read by the generated client, destroy. The same day files moved from the local Cloudflare stand-in
+to AWS and back, with an nsh app on macOS and in the iOS simulator, and a page in Chrome, sending to S3 in between.
+R2 has not run.
 
 ## Any machine that runs containers
 

@@ -81,9 +81,11 @@ A storage holds files that only their owner reads:
 photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner()
 
 // the app
+import { Picker } from 'nsh'
 import { files } from './generated/cloud'
-const photo = await files.photos.upload(file)       // { id, name, type, size, ... }
-const address = await files.photos.url(photo.id)    // for an Image, 15 minutes
+const [picked] = await Picker.pickImages()          // "picker": true in nsh.json's capabilities
+const photo = await files.photos.upload(picked.file) // { id, name, type, size, ... }
+const address = await files.photos.url(photo.id)     // for an Image, 15 minutes
 ```
 
 A migration takes the files along and compares each with the SHA-256 in its record. On AWS the app sends them to S3

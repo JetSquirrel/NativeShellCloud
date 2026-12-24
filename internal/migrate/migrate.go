@@ -627,10 +627,10 @@ func Compare(want, got *backend.Snapshot) []string {
 	if want.ModelDigest != got.ModelDigest {
 		d = append(d, "model digest differs")
 	}
-	if !reflect.DeepEqual(norm(want.Users), norm(got.Users)) {
+	if !sameRows(want.Users, got.Users) {
 		d = append(d, "app users differ")
 	}
-	if !reflect.DeepEqual(norm(want.Identities), norm(got.Identities)) {
+	if !sameRows(want.Identities, got.Identities) {
 		d = append(d, "identity mappings differ")
 	}
 	for coll, ws := range want.Data {
@@ -662,7 +662,13 @@ func Compare(want, got *backend.Snapshot) []string {
 	return d
 }
 
-// norm round-trips through JSON so int/float and nil/empty differences vanish.
+// sameRows compares two lists. No rows are the same whether a backend reads
+// them as nil or as an empty list.
+func sameRows[T any](a, b []T) bool {
+	return len(a) == 0 && len(b) == 0 || reflect.DeepEqual(norm(a), norm(b))
+}
+
+// norm round-trips through JSON so int/float differences vanish.
 func norm(v any) any {
 	var out any
 	_ = json.Unmarshal([]byte(mustJSON(v)), &out)
