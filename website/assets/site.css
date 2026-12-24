@@ -648,3 +648,42 @@ html[lang^="zh"] .site-nav__links .drop__inner a { font-weight: 400; }
 .facts dt { max-width: 17rem; margin-top: 0.6rem; color: var(--muted-foreground); font-size: 0.9rem; line-height: 1.5; }
 @media (max-width: 640px) { .facts { grid-template-columns: minmax(0, 1fr); } }
 .product__kicker b, .product__top b { font-family: var(--font-display); }
+
+/* ---- a product page's head: words beside a board of what runs today ---- */
+.hero__split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.82fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.hero--product .facts { max-width: none; }
+.board { margin: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: 0 24px 48px -28px rgb(0 0 0 / 28%); overflow: hidden; }
+.board figcaption { display: flex; align-items: center; gap: 0.4rem; padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--line); }
+.board figcaption i { width: 9px; height: 9px; border-radius: 50%; background: var(--border); }
+.board figcaption code { margin-inline-start: 0.5rem; overflow: hidden; color: var(--muted-foreground); font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.board ul { margin: 0; padding: 0.35rem 0; list-style: none; }
+.board li { display: grid; grid-template-columns: 0.9rem minmax(5.5rem, auto) minmax(0, 1fr) auto; align-items: center; gap: 0.85rem; padding: 0.7rem 1.1rem; }
+.board li + li { border-top: 1px solid var(--line); }
+.board li > i { width: 9px; height: 9px; border-radius: 50%; background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 18%, transparent); }
+.board b { font-weight: 580; }
+.board span { overflow: hidden; color: var(--muted-foreground); font-size: 0.9rem; text-overflow: ellipsis; white-space: nowrap; }
+.board em { font-family: var(--font-mono); font-size: 0.82rem; font-style: normal; }
+.board li.todo > i { background: none; border: 1.5px dashed var(--faint); box-shadow: none; }
+.board li.todo b, .board li.todo em { color: var(--muted-foreground); }
+@media (max-width: 940px) { .hero__split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .board li { grid-template-columns: 0.9rem minmax(0, 1fr) auto; } .board span { display: none; } }
+
+.bars { display: grid; gap: 1.1rem; margin: 0; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.35rem 1rem; align-items: center; }
+.bars b { font-weight: 580; }
+.bars__track { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+.bars__track i { display: block; height: 100%; border-radius: inherit; background: var(--citrus); }
+.bars li > span:last-child { grid-column: 2; color: var(--muted-foreground); font-size: 0.92rem; }
+@media (max-width: 520px) { .bars li { grid-template-columns: minmax(0, 1fr); } .bars li > span:last-child { grid-column: 1; } }
+.hero--page h1 { text-wrap: balance; }
+html[lang^="zh"] .hero--page h1 { word-break: normal; overflow-wrap: normal; }
+.hero__split { align-items: start; }
+/* The three product pages share one skeleton, so moving between them moves nothing:
+   room for a headline of two lines and for the tallest board. */
+@media (min-width: 941px) {
+  .hero--product h1 { max-width: 12.5em; min-height: 2.16em; }
+  html[lang^="zh"] .hero--product h1 { max-width: 8em; }
+  .hero--product .hero__lead { min-height: 3.2em; }
+  .hero__split { min-height: 23rem; }
+}
+@media (min-width: 941px) { .hero--product .facts dt { min-height: 3em; } }

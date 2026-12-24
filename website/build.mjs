@@ -533,7 +533,7 @@ NSHC_AWS_REMOTE=1 nshc farm --on linux,windows,android`, 'sh'],
 const PRODUCT_LINKS = {
   deploy: [['docs/start/', (c) => c.start], ['guide/', (c) => c.nav.guide]],
   farm: [['docs/cli/#farm', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
-  watch: [['docs/cli/#status', (c) => c.products.docs]],
+  watch: [['docs/cli/#status', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
 };
 
 function product(c, lang, key) {
@@ -541,6 +541,7 @@ function product(c, lang, key) {
   const planned = key === 'watch';
   const band = (s, i) => {
     const code = PRODUCT_CODE[key][i];
+    const bars = PRODUCT_BARS[key]?.[i];
     return `
   <section class="band${i % 2 === 0 ? ' band--tinted' : ''}">
     <div class="band__inner beside">
@@ -548,20 +549,30 @@ function product(c, lang, key) {
         <h2>${esc(s.title)}</h2>
         <p class="lead">${say(s.lead)}</p>
       </div>
-      <div class="stack">${code ? codePanel(code[0], code[1], code[2], c, code[2] === 'sh') : ''}${rowList(s.rows)}
+      <div class="stack">${code ? codePanel(code[0], code[1], code[2], c, code[2] === 'sh') : ''}${bars ? barList(s.rows, bars) : rowList(s.rows)}
       </div>
     </div>
   </section>`;
   };
   const others = PRODUCTS.filter((k) => k !== key);
   const main = `
-  <section class="hero hero--page">
+  <section class="hero hero--page hero--product">
     <div class="band__inner">
+      <div class="hero__split">
+      <div>
       <p class="product__kicker"><b>${esc(p.name)}</b><span class="tag${planned ? ' tag--planned' : ''}">${esc(p.status)}</span></p>
       <h1>${esc(p.h1)}</h1>
       <p class="hero__lead">${say(p.lead)}</p>
       <div class="hero__actions">${PRODUCT_LINKS[key].map(([href, label], i) => `
         <a class="button ${i === 0 ? 'button--accent' : 'button--secondary'}" href="../${href}">${esc(label(c))}</a>`).join('')}
+      </div>
+      </div>
+      <figure class="board" aria-label="${esc(p.board.title)}">
+        <figcaption><i></i><i></i><i></i><code>${esc(p.board.title)}</code></figcaption>
+        <ul>${p.board.rows.map(([state, name, detail, value]) => `
+          <li${state === 'todo' ? ' class="todo"' : ''}><i></i><b>${esc(name)}</b><span>${esc(detail)}</span><em>${esc(value)}</em></li>`).join('')}
+        </ul>
+      </figure>
       </div>${p.facts.length ? `
       <dl class="facts">${p.facts.map(([n, unit, what]) => `
         <div><dt>${esc(what)}</dt><dd>${esc(n)}<small>${esc(unit)}</small></dd></div>`).join('')}
@@ -600,6 +611,16 @@ ${p.sections.map(band).join('\n')}
   </section>
 `;
   return frame(c, lang, `${key}/`, p.title, p.description, main);
+}
+
+// Rows of a section drawn with a bar each: how long a run took, in seconds.
+const PRODUCT_BARS = { farm: { 3: [146, 159, 140, 13] } };
+function barList(rows, values) {
+  const most = Math.max(...values);
+  return `
+        <ul class="bars">${rows.map(([name, text], i) => `
+          <li><b>${esc(name)}</b><span class="bars__track"><i style="width:${Math.max(2, Math.round((values[i] / most) * 100))}%"></i></span><span>${esc(text)}</span></li>`).join('')}
+        </ul>`;
 }
 
 function productCard(c, key, at) {
