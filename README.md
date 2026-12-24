@@ -82,6 +82,57 @@ for an hour, in a private bucket (`nshc-farm-<account>-<region>`) whose files ar
 on the machine next to the device, so no entry is deployed and the sign-in code never leaves that machine; a phone
 reaches it through `adb reverse`. `--here` keeps every device on this machine.
 
+## Is the app up
+
+`nshc watch` looks at the app from outside: the backend answers and takes writes, it refuses a caller without a
+session, and the home page opens. The checks are anonymous GET requests; they store nothing and hold no credential.
+
+```sh
+nshc watch                                  # once, from this machine
+nshc watch --every 30s                      # while testing: prints when it goes down and when it recovers
+NSHC_AWS_REMOTE=1 nshc watch enable         # from AWS CloudWatch, day and night, with a mail when it fails
+nshc watch status
+nshc watch disable                          # deletes all of it
+```
+
+`enable` makes a CloudWatch Synthetics canary, its role, log group and bucket, an alarm and an SNS mail topic. It is
+billed for as long as it is on, so it first prints the region and where that came from, what is kept there, and the
+monthly cost from AWS's price list; without a yes (`--yes` when nobody is at the terminal) nothing is made.
+
+- **Region.** The one you work in (`--region`, `NSHC_AWS_REGION`, or the `aws` configuration). nshc prints the price
+  elsewhere but never moves: where data is kept is for you to decide.
+- **Cost.** It follows `--every` (default `5m`) alone, not the app's traffic. On 2026-12-24, every 5 minutes was up to
+  about $27 a month in `ap-east-1` and $18 in `us-west-2`; every 15 minutes, $11 in `ap-east-1`. `--max-monthly`
+  refuses above an amount, `--days` ends the checks by themselves.
+- **Mail.** To the first owner of the members file (`--members-file`, as for deploy) or `--email`. AWS first sends that
+  address a mail to confirm; no alert is delivered before that.
+- **What keeps it down.** No browser, no retries, a 15-second limit on a run, logs and results deleted after 7 days.
+  An app that is watched cannot be destroyed until the watch is.
+
+### On this machine, with GrepDash
+
+[GrepDash](https://github.com/JetSquirrel/GrepDash) is the standard way to see Watch locally. It reads a GreptimeDB
+on your machine, and can install and start one (**Settings → GreptimeDB on this computer**). No cloud account is used.
+
+```sh
+nshc dev --watch                            # serve the app; record its requests, and a check every 30s
+nshc watch --every 30s                      # or only the checks, of an app that runs anywhere
+nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New, Code, paste over it, Save
+```
+
+| Recorded | Table | In GrepDash |
+|---|---|---|
+| each check: passed or not, its time, what was wrong | `nshc_watch` | the Watch dashboard |
+| each request: method, route, status, time | `opentelemetry_traces` | the Watch dashboard, Traces |
+| one line per request | `opentelemetry_logs` | Logs |
+
+- **Not recorded.** Record ids, parameters, headers, bodies, addresses and who asked: `/api/todos/42?x=1` is
+  `/api/todos/{id}`. The checks' own requests are left out of the traffic.
+- **Where.** `http://localhost:4000`, database `public`; `--greptime http://localhost:4000?db=name` for another.
+  `nshc watch` records whenever a GreptimeDB answers there, and `--greptime off` turns that off. `nshc dev` records only
+  with `--watch`.
+- **What it is not.** Nothing is checked while the machine sleeps, and no mail is sent. `nshc watch enable` is for that.
+
 ## Documents
 
 | | |
@@ -111,6 +162,7 @@ reaches it through `adb reverse`. `--here` keeps every device on this machine.
 | `internal/entry` | The AWS entry: the Worker's protocol in front of PostgreSQL; rows are scoped by RLS, not by the entry. Also serves an app's static site |
 | `internal/migrate` | Deploy, member sync, and Plan -> Prepare -> Freeze -> Copy -> Verify -> Switch -> Retain; names no cloud |
 | `internal/conformance` | `nshc conformance`: checks a running entry against the protocol over HTTP alone |
+| `internal/watch` | `nshc watch`: the checks (`index.js`, the same file here and in the cloud), the cost estimate, and what is made in CloudWatch |
 | `scripts` | `demo.sh`; the two real-cloud entry deploy scripts; `hooks/` with example migration hooks |
 
 ## What is simulated

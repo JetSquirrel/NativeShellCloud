@@ -71,6 +71,12 @@ func (e *Env) confirm(q string) bool {
 	return strings.EqualFold(strings.TrimSpace(line), "y")
 }
 
+// Confirm asks the operator; Yes answers for them, and nobody there is a no.
+func (e *Env) Confirm(q string) bool { return e.confirm(q) }
+
+// Slug is the project's name as the names of cloud resources carry it.
+func (e *Env) Slug() string { return e.site().Slug }
+
 // save writes S to the store.
 func (e *Env) save() error { return e.Store.Save(e.S) }
 

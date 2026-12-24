@@ -441,6 +441,25 @@ type State struct {
 	Endpoint   string      `json:"endpoint,omitempty"`
 	Targets    []Target    `json:"targets"`
 	Migrations []Migration `json:"migrations"`
+	// Watch is what `nshc watch enable` made in an AWS account, nil when
+	// nothing of it is left. It costs money for as long as it is there.
+	Watch *Watch `json:"watch,omitempty"`
+}
+
+// Watch is the app's uptime check in the cloud (internal/watch).
+type Watch struct {
+	Name    string  `json:"name"` // of the canary; the rest is named after it
+	URL     string  `json:"url"`
+	Email   string  `json:"email"`
+	Account string  `json:"account"`
+	Region  string  `json:"region"`
+	Minutes int     `json:"minutes"`         // between two runs
+	Monthly float64 `json:"monthly"`         // the estimate it was made with, in USD
+	Created int64   `json:"created"`         // Unix seconds
+	Until   int64   `json:"until,omitempty"` // when it stops by itself, 0 for never
+	// Status is "creating" from before the first thing is made, then "on",
+	// and "removing" from before the first thing is deleted.
+	Status string `json:"status"`
 }
 
 // StateStore keeps a project's State and the lock that lets one command at

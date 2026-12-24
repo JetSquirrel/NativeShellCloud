@@ -20,6 +20,7 @@ import (
 	"nshc/internal/entry"
 	"nshc/internal/migrate"
 	"nshc/internal/project"
+	"nshc/internal/watch"
 )
 
 //go:embed cf_serve.mjs
@@ -30,7 +31,7 @@ var cfServeScript string
 // the site is answered here and never reaches the Worker, as on Cloudflare;
 // every other request goes to the Worker, which asks for the site's 404 page
 // when it has nothing to say.
-func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target, addr, devCode string) error {
+func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target, addr, devCode string, rec *watch.Local) error {
 	if strings.HasPrefix(t.Locator, "d1:") {
 		return fmt.Errorf("%s is a real D1 database; it is served by its deployed Worker at %s", t.Name, t.URL())
 	}
@@ -114,7 +115,7 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		worker.ServeHTTP(w, r)
 	})
 	fmt.Printf("nshc serve: Worker of %s (%s) on http://%s/api/\n", t.Name, t.Kind, addr)
-	srv := &http.Server{Addr: addr, Handler: h}
+	srv := &http.Server{Addr: addr, Handler: rec.Handler(h)}
 	go func() {
 		select {
 		case <-ctx.Done():
