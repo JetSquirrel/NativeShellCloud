@@ -2,15 +2,15 @@
 
 One backend for a [Native Shell](https://nsh.dev) app, deployed to the cloud you choose. Declare the data and who
 may sign in, in one `cloud.ts`; `nshc` builds it in your own account on Cloudflare (Worker + D1), on AWS (Lambda +
-RDS PostgreSQL with row-level security) or on any machine that runs Docker (a container + your PostgreSQL). All
-three speak the same HTTP protocol, so the app's source and its installed builds are the same wherever it runs,
+RDS PostgreSQL with row-level security, or Lambda + DynamoDB, which costs nothing idle) or on any machine that
+runs Docker (a container + your PostgreSQL). All of them speak the same HTTP protocol, so the app's source and its installed builds are the same wherever it runs,
 and `nshc migrate` moves the users and the data from one target to another later.
 
 ```sh
 nshc init todo --owner you@example.com --endpoint https://todo.example.com
 cd todo
 nshc dev                       # run it on this machine: a stand-in of its own, sign-in code 123456
-nshc                           # deploy it; the same as nshc deploy. --target cf|aws|docker to choose
+nshc                           # deploy it; the same as nshc deploy. --target cf|aws|dynamo|docker to choose
 nshc deploy --preview          # a preview of this branch: its own empty database, never the write end
 nshc migrate --to aws          # later: move users and data, switch after every row compares equal
 ```
@@ -33,7 +33,7 @@ Needs Go 1.26+, Docker and `jq`. About 2 minutes.
 ```sh
 make build        # bin/nshc
 make demo         # three acts: Cloudflare -> AWS -> Cloudflare, prints the T1-T4 table and PASS/FAIL
-make test         # every test; starts postgres:16 in Docker (container nshc-pg)
+make test         # every test; starts postgres:16 and DynamoDB Local in Docker (containers nshc-pg, nshc-ddb)
 make test-fast    # the tests that need no PostgreSQL
 ```
 
@@ -48,7 +48,7 @@ By hand:
 
 ```sh
 bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && cd todo
-../bin/nshc deploy             # no --target: the first of cf, aws, docker that can run what cloud.ts declares
+../bin/nshc deploy             # no --target: the first of cf, dynamo, aws, docker that can run what cloud.ts declares
 ../bin/nshc api --as a@example.com signin
 ../bin/nshc api --as a@example.com todos add title="Ship the first NSH app"
 ../bin/nshc migrate --to aws
@@ -56,6 +56,18 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 ```
 
 `nshc help` lists every command.
+
+## On AWS, two ways
+
+| | `--target aws` | `--target dynamo` |
+|---|---|---|
+| Data | RDS PostgreSQL, one instance per project | one DynamoDB table per target |
+| Bills | by the hour, used or not | by the request; nothing while nobody uses it |
+| Who keeps a member to their own records | the database: row-level security | the entry function, as the Worker does on Cloudflare |
+| `.owner({ enforce: 'database' })` in `cloud.ts` | runs | refused before anything is made |
+
+Both are behind the same entry function and hold the same identities, so `nshc migrate --to dynamo` moves an app
+off its PostgreSQL server without anybody signing in again by another name, and `--to aws` moves it back.
 
 ## The app's tests, on devices
 
@@ -157,7 +169,7 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 | `internal/gen` | Generators: D1 schema and write-gate triggers, the Worker, the PostgreSQL migration with RLS, the client `cloud.ts` (pure TypeScript over `fetch` and `Storage`) |
 | `internal/project` | Project directory, members file, the state store and its lock; `template/` is the Todo app |
 | `internal/backend` | The two targets: the privileged side for deploy and migrate, the API side for users |
-| `internal/provider` | The adapters, one per kind of target (`cf`, `aws`, `docker`), behind one interface and a registry; where credentials come from |
+| `internal/provider` | The adapters, one per kind of target (`cf`, `aws`, `dynamo`, `docker`), behind one interface and a registry; where credentials come from |
 | `internal/d1http` | A `database/sql` driver over the D1 REST API |
 | `internal/entry` | The AWS entry: the Worker's protocol in front of PostgreSQL; rows are scoped by RLS, not by the entry. Also serves an app's static site |
 | `internal/migrate` | Deploy, member sync, and Plan -> Prepare -> Freeze -> Copy -> Verify -> Switch -> Retain; names no cloud |

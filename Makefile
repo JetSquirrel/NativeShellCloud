@@ -14,11 +14,12 @@ build:
 	done
 	go build -o bin/nshc ./cmd/nshc
 
-# All tests. The PostgreSQL ones start `postgres:16` in Docker (container nshc-pg).
+# All tests. The PostgreSQL ones start `postgres:16` in Docker (container nshc-pg), the DynamoDB ones
+# `amazon/dynamodb-local` (container nshc-ddb).
 test:
 	go test -count=1 ./...
 
-# Skips everything that needs PostgreSQL.
+# Skips everything that needs PostgreSQL or DynamoDB.
 test-fast:
 	NSHC_SKIP_PG=1 go test -count=1 ./...
 

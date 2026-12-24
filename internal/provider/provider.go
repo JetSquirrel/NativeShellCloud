@@ -169,7 +169,7 @@ func Check(app *model.App, kinds []string) ([]model.Blocker, error) {
 
 // preferred is the order a first deploy without --target tries the kinds in:
 // the cheapest to run first. Kinds registered beyond these follow, sorted.
-var preferred = []string{"cf", "aws", "docker"}
+var preferred = []string{"cf", "dynamo", "aws", "docker"}
 
 // Default picks the kind for a first deploy that names none: the first, in
 // order of preference, that can run everything app declares. So cloud.ts

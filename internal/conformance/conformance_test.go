@@ -193,3 +193,47 @@ func TestBrokenEntryIsReported(t *testing.T) {
 		t.Errorf("Failed() = %d, want %d", conformance.Failed(rs), len(failed))
 	}
 }
+
+// The same checks against the entry function in front of a DynamoDB table,
+// where the entry, not the database, keeps members to their own records.
+func TestEntryFunctionConformsOnDynamo(t *testing.T) {
+	if os.Getenv("NSHC_SKIP_PG") != "" || os.Getenv("NSHC_SKIP_DDB") != "" {
+		t.Skip("NSHC_SKIP_PG or NSHC_SKIP_DDB set")
+	}
+	ctx := context.Background()
+	endpoint, err := backend.EnsureDynamoLocal(ctx, os.Getenv("NSHC_DDB_ENDPOINT"), func(s string) { t.Log(s) })
+	if err != nil {
+		t.Skipf("no DynamoDB stand-in: %v", err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := todo(t)
+	d, err := backend.OpenDynamo(ctx, app, backend.DynamoConfig{Table: fmt.Sprintf("nshc-conf-%d", time.Now().UnixNano()), Endpoint: endpoint})
+	must(err)
+	t.Cleanup(func() { _ = d.Drop(context.Background()) })
+	must(d.Apply(ctx, backend.StateOpen))
+	must(d.ApplyMembers(ctx, backend.MemberDiff{Invite: []string{"a@x.io"}}))
+	floor := 150 * time.Millisecond
+	h, err := entry.New(d, entry.Options{DevCode: "424242", StartFloor: floor})
+	must(err)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	report(t, conformance.Run(ctx, options(app, srv.URL, floor)))
+
+	must(d.SetState(ctx, backend.StateFrozen, ""))
+	rs := conformance.Run(ctx, options(app, srv.URL, floor))
+	if n := conformance.Failed(rs); n != 0 {
+		t.Errorf("%d checks failed on a frozen end: %+v", n, rs)
+	}
+	found := false
+	for _, r := range rs {
+		found = found || (r.OK && r.Name == "a write while frozen is 409 frozen")
+	}
+	if !found {
+		t.Errorf("no frozen-write check passed: %+v", rs)
+	}
+}

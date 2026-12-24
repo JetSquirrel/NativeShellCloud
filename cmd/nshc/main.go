@@ -41,7 +41,7 @@ Main path:
                                         --owner to the email git commits with
   nshc init [<dir>] --site [--owner <email>] [--endpoint <origin>]
                                         start a static site instead: cloud.ts with site.static('site')
-  nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws]
+  nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws|dynamo]
                                         the local loop: keep a stand-in of the project on this machine, up
                                         to date with cloud.ts, and serve its entry. It has its own data and
                                         touches neither the write end nor a cloud account.
@@ -69,16 +69,16 @@ Main path:
                                         are printed first, and nothing is made without a yes (--yes).
                                         --max-monthly <usd> refuses above that. Needs NSHC_AWS_REMOTE=1
   nshc watch status | disable           what it says and has cost; delete all of it
-  nshc deploy [--target cf|aws|docker]  create or update the write end: the database, a grown model
+  nshc deploy [--target cf|aws|dynamo|docker]  create or update the write end: the database, a grown model
                                         (new collections, new fields with a default), the site's files.
-                                        A first deploy without --target takes the first of cf, aws,
-                                        docker that can run what cloud.ts declares
-  nshc deploy --preview [<label>] [--target cf|aws|docker]
+                                        A first deploy without --target takes the first of cf, dynamo,
+                                        aws, docker that can run what cloud.ts declares
+  nshc deploy --preview [<label>] [--target cf|aws|dynamo|docker]
                                         a preview: a target of its own, empty, that is never the write end
                                         and never gets the app's public address. One label is one preview:
                                         letters, digits and . _ / -. Without one, the git branch, or
                                         "preview" when there is none. nshc destroy <target> removes it
-  nshc migrate --to aws|cf|docker
+  nshc migrate --to aws|cf|dynamo|docker
                                         move users and data; source stays writable until verified
 
 Also:
@@ -430,7 +430,7 @@ func cmdGen(dir string, args []string) error {
 
 func cmdDeploy(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
-	target := fs.String("target", "", "cf, aws or docker")
+	target := fs.String("target", "", "cf, aws, dynamo or docker")
 	yes := fs.Bool("yes", false, "skip confirmations")
 	entry := fs.String("entry", "", "origin of the deployed entry of the target this command creates")
 	preview := fs.String("preview", "", "deploy a preview with this label, not the write end (default label: the git branch)")
@@ -584,7 +584,7 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 
 func cmdMigrate(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
-	to := fs.String("to", "", "cf, aws or docker")
+	to := fs.String("to", "", "cf, aws, dynamo or docker")
 	var links multi
 	fs.Var(&links, "link", "no longer needed: every active member moves with the mailbox they sign in with")
 	dry := fs.Bool("dry-run", false, "plan only")
@@ -618,7 +618,7 @@ func cmdMigrate(ctx context.Context, dir string, args []string) error {
 		fmt.Fprintln(os.Stderr, "note: --link is no longer needed and is ignored")
 	}
 	if *to == "" {
-		return errors.New("usage: nshc migrate --to aws|cf|docker")
+		return errors.New("usage: nshc migrate --to aws|cf|dynamo|docker")
 	}
 	return e.Migrate(ctx, migrate.Options{To: *to, DryRun: *dry, SimulateDrop: *drop, EntryCmd: *entryCmd, EntryCheck: *entryCheck, SwitchCmd: *switchCmd, KeepSessions: *keep})
 }

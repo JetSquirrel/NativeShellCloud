@@ -3,6 +3,8 @@
 //
 //	NSHC_MODEL         the app model (generated/model.json), as JSON
 //	NSHC_DATABASE_URL  PostgreSQL DSN of the target, with the nshc_entry role
+//	NSHC_DYNAMO_TABLE  instead of a DSN: the DynamoDB table of a dynamo target, in
+//	                   the function's own region and reached with its role
 //	NSHC_MAIL_FROM     sender of sign-in codes: through SES (NSHC_MAIL_REGION), or
 //	                   through the mail server of NSHC_SMTP_URL when that is set
 //	NSHC_SITE_DIR      directory of the app's site, if it has one
@@ -42,7 +44,13 @@ func main() {
 	if err := json.Unmarshal([]byte(os.Getenv("NSHC_MODEL")), &app); err != nil || app.Auth == "" {
 		log.Fatalf("NSHC_MODEL: not a model (%v)", err)
 	}
-	b, err := backend.OpenPG(ctx, &app, os.Getenv("NSHC_DATABASE_URL"))
+	var b backend.Backend
+	var err error
+	if table := os.Getenv("NSHC_DYNAMO_TABLE"); table != "" {
+		b, err = backend.OpenDynamo(ctx, &app, backend.DynamoConfig{Table: table, Endpoint: os.Getenv("NSHC_DDB_ENDPOINT")})
+	} else {
+		b, err = backend.OpenPG(ctx, &app, os.Getenv("NSHC_DATABASE_URL"))
+	}
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
