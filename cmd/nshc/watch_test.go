@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"nshc/internal/migrate"
 	"nshc/internal/project"
+	"nshc/internal/watch"
 )
 
 // Watching from the cloud is never a side effect: it needs the switch, and an
@@ -78,6 +82,51 @@ func TestWatchMailIsReal(t *testing.T) {
 	}
 	if got, err := watchMail(e, "b@x.io"); err != nil || got != "b@x.io" {
 		t.Errorf("--email: %q %v", got, err)
+	}
+}
+
+// A role of that name belongs to a watch in another region. Making a second
+// one fails, and cleaning up after that must not delete the first one's role.
+func TestWatchLeavesATakenRoleAlone(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "todo")
+	if err := project.Init(dir, "a@x.io", "todo.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		code    string
+		deletes bool
+	}{{"EntityAlreadyExists", false}, {"AccessDenied", true}} {
+		e, err := migrate.NewEnv(dir, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var changed []string
+		c := watch.Cloud{Log: func(string) {}, Run: func(_ context.Context, out any, args ...string) error {
+			switch call := args[0] + " " + args[1]; call {
+			case "synthetics describe-runtime-versions":
+				return json.Unmarshal([]byte(`{"RuntimeVersions":[{"VersionName":"syn-nodejs-5.5"}]}`), out)
+			case "iam create-role":
+				return errors.New("An error occurred (" + tc.code + ")")
+			case "synthetics get-canary":
+				return errors.New("An error occurred (ResourceNotFoundException)")
+			case "sts get-caller-identity":
+				return json.Unmarshal([]byte(`{"Account":"000000000000"}`), out)
+			case "logs describe-log-groups":
+			default:
+				changed = append(changed, call)
+			}
+			return nil
+		}}
+		w := &project.Watch{Name: "nshc-todo", URL: "https://todo.example.org", Email: "a@x.io", Account: "000000000000", Region: "ap-east-1", Minutes: 5}
+		if err := watchMake(context.Background(), e, c, w, false); err == nil || !strings.Contains(err.Error(), tc.code) && tc.deletes {
+			t.Fatalf("%s: %v", tc.code, err)
+		}
+		if slices.Contains(changed, "iam delete-role") != tc.deletes || !tc.deletes && len(changed) > 0 {
+			t.Errorf("%s: then it ran %v", tc.code, changed)
+		}
+		if s, err := e.Store.Load(); err != nil || s.Watch != nil {
+			t.Errorf("%s: a record is left: %+v %v", tc.code, s.Watch, err)
+		}
 	}
 }
 

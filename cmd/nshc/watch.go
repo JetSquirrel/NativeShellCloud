@@ -307,28 +307,36 @@ func watchEnable(ctx context.Context, dir string, args []string) error {
 	if *days > 0 {
 		w.Until = now + int64(*days)*86400
 	}
+	if err := watchMake(ctx, e, c, w, site); err != nil {
+		return err
+	}
+	fmt.Printf("✓ watched every %s from AWS %s\n", short(*every), region)
+	fmt.Printf("Next: open the mail AWS just sent to %s and confirm it. Until then no alert is delivered\n", *mail)
+	return nil
+}
+
+// watchMake makes w and keeps its record, or leaves neither behind.
+func watchMake(ctx context.Context, e *migrate.Env, c watch.Cloud, w *project.Watch, site bool) error {
 	// The record comes first, so that nothing is ever made without one.
 	e.S.Watch = w
 	if err := e.Store.Save(e.S); err != nil {
 		return err
 	}
-	if err := c.Enable(ctx, w, site); err != nil {
+	err := c.Enable(ctx, w, site)
+	if err == nil {
+		w.Status = "on"
+		return e.Store.Save(e.S)
+	}
+	if !errors.Is(err, watch.ErrTaken) {
 		fmt.Fprintf(os.Stderr, "it did not work out; deleting what was made\n")
 		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Minute)
 		defer cancel()
 		if derr := c.Disable(bg, w); derr != nil {
 			return fmt.Errorf("%w\nand cleaning up failed: %v\nsomething may still be there and be billed: run `nshc watch disable`", err, derr)
 		}
-		e.S.Watch = nil
-		return errors.Join(err, e.Store.Save(e.S))
 	}
-	w.Status = "on"
-	if err := e.Store.Save(e.S); err != nil {
-		return err
-	}
-	fmt.Printf("✓ watched every %s from AWS %s\n", short(*every), region)
-	fmt.Printf("Next: open the mail AWS just sent to %s and confirm it. Until then no alert is delivered\n", *mail)
-	return nil
+	e.S.Watch = nil
+	return errors.Join(err, e.Store.Save(e.S))
 }
 
 // short writes 5m0s as 5m.

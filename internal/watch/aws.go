@@ -130,8 +130,13 @@ func (c Cloud) runtime(ctx context.Context) (string, error) {
 	return name, nil
 }
 
+// ErrTaken is Enable's answer when the role's name is in use. Nothing was
+// made, and Disable must not follow: it would delete what someone else uses.
+var ErrTaken = errors.New("nothing was made")
+
 // Enable makes the watch w. Before the first thing is made the caller has
-// saved w, so that Disable can clean up whatever became of this call.
+// saved w, so that Disable can clean up whatever became of this call, unless
+// it is ErrTaken.
 func (c Cloud) Enable(ctx context.Context, w *project.Watch, site bool) error {
 	rate, err := Rate(time.Duration(w.Minutes) * time.Minute)
 	if err != nil {
@@ -147,6 +152,19 @@ func (c Cloud) Enable(ctx context.Context, w *project.Watch, site bool) error {
 		partition = "aws-cn"
 	}
 
+	// The role first: its name is the one thing here that another region can
+	// have taken, and AWS refuses a second one.
+	const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	var role struct{ Role struct{ Arn string } }
+	if err := c.Run(ctx, &role, "iam", "create-role", "--role-name", res, "--assume-role-policy-document", trust); has(err, "EntityAlreadyExists") {
+		return fmt.Errorf("%w: account %s already has an IAM role %s. Roles are shared by all regions, so this app may be watched from another one: `nshc watch disable --region <that region>` ends it there", ErrTaken, w.Account, res)
+	} else if err != nil {
+		return err
+	}
+	if err := c.Run(ctx, nil, "iam", "put-role-policy", "--role-name", res, "--policy-name", "canary", "--policy-document", rolePolicy(partition, w)); err != nil {
+		return err
+	}
+
 	args := []string{"s3api", "create-bucket", "--bucket", bkt}
 	if w.Region != "us-east-1" {
 		args = append(args, "--create-bucket-configuration", "LocationConstraint="+w.Region)
@@ -160,15 +178,6 @@ func (c Cloud) Enable(ctx context.Context, w *project.Watch, site bool) error {
 	}
 	life := fmt.Sprintf(`{"Rules":[{"ID":"nshc","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":%d},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}`, KeepDays)
 	if err := c.Run(ctx, nil, "s3api", "put-bucket-lifecycle-configuration", "--bucket", bkt, "--lifecycle-configuration", life); err != nil {
-		return err
-	}
-
-	const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
-	var role struct{ Role struct{ Arn string } }
-	if err := c.Run(ctx, &role, "iam", "create-role", "--role-name", res, "--assume-role-policy-document", trust); err != nil {
-		return err
-	}
-	if err := c.Run(ctx, nil, "iam", "put-role-policy", "--role-name", res, "--policy-name", "canary", "--policy-document", rolePolicy(partition, w)); err != nil {
 		return err
 	}
 
