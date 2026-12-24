@@ -58,7 +58,8 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 		return err
 	}
 	defer b.Close()
-	o := entry.Options{DevCode: *dev, StartFloor: entry.DefaultStartFloor}
+	// A web build under `nsh dev` is a page of another port of this machine.
+	o := entry.Options{DevCode: *dev, StartFloor: entry.DefaultStartFloor, Origins: e.P.App.Origins, DevOrigins: true}
 	if *dev == "" {
 		// No mail service locally: the code is printed where the operator sees it.
 		o.Mail = func(_ context.Context, to, code string) error {

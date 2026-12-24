@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	neturl "net/url"
 	"os"
@@ -213,11 +214,14 @@ func TestEntrySignIn(t *testing.T) {
 	now += 3_600_001
 	mailed := 0
 	h2, err := New(ep, Options{
-		Now:        func() int64 { return now },
-		StartFloor: 150 * time.Millisecond,
+		Now: func() int64 { return now },
+		// The mail takes 200 ms of a 300 ms floor. An answer that added the two
+		// would differ by 200 ms; a loaded machine moves one by tens of ms, so
+		// the 120 ms allowed below tells the two apart.
+		StartFloor: 300 * time.Millisecond,
 		Mail: func(context.Context, string, string) error {
 			mailed++
-			time.Sleep(60 * time.Millisecond)
+			time.Sleep(200 * time.Millisecond)
 			return errors.New("mail down")
 		},
 	})
@@ -237,5 +241,43 @@ func TestEntrySignIn(t *testing.T) {
 	}
 	want("member was mailed", mailed == 1, mailed)
 	want("same answer for stranger and member with a failed mail", sc == 200 && mc == 200 && sb == mb, []any{sc, sb, mc, mb})
-	want("both wait for the floor", sd >= 145*time.Millisecond && md >= 145*time.Millisecond && diff < 40*time.Millisecond, []any{sd, md})
+	// Pages of other origins: the ones cloud.ts lists, and nobody else.
+	h3, err := New(ep, Options{Now: func() int64 { return now }, Origins: []string{"https://app.example.com"}})
+	must(err)
+	cross := func(h http.Handler, method, path, origin string, preflight bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if preflight {
+			r.Header.Set("Access-Control-Request-Method", "POST")
+			r.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const allow = "Access-Control-Allow-Origin"
+	cw := cross(h3, "OPTIONS", "/api/todos", "https://app.example.com", true)
+	want("preflight from a listed origin", cw.Code == 204 && cw.Header().Get(allow) == "https://app.example.com" &&
+		strings.Contains(cw.Header().Get("Access-Control-Allow-Headers"), "authorization") && strings.Contains(cw.Header().Get("Access-Control-Allow-Methods"), "PATCH") &&
+		cw.Header().Get("Access-Control-Allow-Credentials") == "" && cw.Header().Get("Vary") == "Origin", []any{cw.Code, cw.Header()})
+	cw = cross(h3, "GET", "/api/todos", "https://app.example.com", false)
+	want("a listed origin may read the answer, and still needs a token", cw.Code == 401 && cw.Header().Get(allow) == "https://app.example.com", []any{cw.Code, cw.Header()})
+	for _, o := range []string{"https://evil.example", "https://app.example.com.evil.example", "http://app.example.com", "http://localhost:5173", "null"} {
+		cw = cross(h3, "OPTIONS", "/api/todos", o, true)
+		g := cross(h3, "GET", "/api/health", o, false)
+		want("no header for "+o, cw.Code != 204 && cw.Header().Get(allow) == "" && g.Code == 200 && g.Header().Get(allow) == "" && g.Header().Get("Vary") == "Origin", []any{cw.Code, cw.Header(), g.Header()})
+	}
+	cw = cross(h3, "GET", "/api/health", "", false)
+	want("a request without an origin is answered as before", cw.Code == 200 && cw.Header().Get(allow) == "", cw.Header())
+	cw = cross(h2, "OPTIONS", "/api/todos", "https://app.example.com", true)
+	want("an app that lists no origins sends no such header", cw.Code != 204 && cw.Header().Get(allow) == "" && cw.Header().Get("Vary") == "", []any{cw.Code, cw.Header()})
+	h4, err := New(ep, Options{Now: func() int64 { return now }, DevOrigins: true})
+	must(err)
+	cw = cross(h4, "OPTIONS", "/api/todos", "http://localhost:5173", true)
+	want("a local run takes pages of this machine", cw.Code == 204 && cw.Header().Get(allow) == "http://localhost:5173", []any{cw.Code, cw.Header()})
+	cw = cross(h4, "OPTIONS", "/api/todos", "http://localhost.evil.example", true)
+	want("and only of this machine", cw.Code != 204 && cw.Header().Get(allow) == "", []any{cw.Code, cw.Header()})
+	want("both wait for the floor", sd >= 295*time.Millisecond && md >= 295*time.Millisecond && diff < 120*time.Millisecond, []any{sd, md})
 }

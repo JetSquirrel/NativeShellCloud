@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -188,5 +189,22 @@ func TestDockerTarget(t *testing.T) {
 	must(err)
 	if len(recs) != 1 || recs[0].Fields["title"] != "moved in a box" {
 		t.Errorf("records after the move: %+v", recs)
+	}
+
+	// Deployed without a sender, the entry cannot sign anyone in. The
+	// transcript says so, and how to sign in on this machine meanwhile.
+	var with, without bytes.Buffer
+	e = env()
+	e.Yes, e.Out = true, &with
+	must(e.Deploy(ctx, "docker"))
+	e = env()
+	e.Yes, e.Out = true, &without
+	e.Creds = testCreds{provider.KeyPGURL: os.Getenv("NSHC_PG_URL")}
+	must(e.Deploy(ctx, "docker"))
+	if strings.Contains(with.String(), "mail_not_configured") {
+		t.Errorf("a deploy with a sender warns about mail:\n%s", with.String())
+	}
+	if out := without.String(); !strings.Contains(out, "mail_not_configured") || !strings.Contains(out, "nshc serve --target "+tg.Name+" --dev-code") {
+		t.Errorf("a deploy without a sender does not say so:\n%s", out)
 	}
 }

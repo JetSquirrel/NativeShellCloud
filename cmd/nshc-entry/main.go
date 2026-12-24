@@ -46,7 +46,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
-	o := entry.Options{StartFloor: entry.DefaultStartFloor}
+	o := entry.Options{StartFloor: entry.DefaultStartFloor, Origins: app.Origins}
 	if from := os.Getenv("NSHC_MAIL_FROM"); from != "" {
 		if smtpURL := os.Getenv("NSHC_SMTP_URL"); smtpURL != "" {
 			o.Mail, err = entry.SMTPMailer(smtpURL, from, os.Getenv("NSHC_APP_NAME"))

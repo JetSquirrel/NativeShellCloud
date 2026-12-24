@@ -167,7 +167,7 @@ flowchart TD
 
 沿用 Amplify 的同仓、声明式体验。nshc 只解析允许的 TS 声明，不在持有部署权限的进程中执行项目脚本。生成类型、客户端及目标原生 IaC。SQL、索引、权限与不可变迁移文件可审计，日常开发默认隐藏。历史按目标冻结，不能拿 D1 的 SQL 文件直接交给 PostgreSQL。首次引入另一目标时按同一模型版本生成该平台的基线，记录在发布产物中。
 
-**客户端通道**　`generated/cloud.ts` 在应用内运行，只用所有目标都有的三样东西：全局 `fetch`、`crypto` 和 nsh 的 `Storage`。不使用 `host.call`：nsh 规定没有外层应用承载时该调用失败，独立安装的原生应用因此用不了宿主方案。每个请求带 `Authorization: Bearer <令牌>`，不使用 Cookie，所以没有跨站请求伪造的入口，Worker 也不发 CORS 头（Web 产物与 API 同源）。禁止通用 URL 代理、原始 SQL 与导出令牌。
+**客户端通道**　`generated/cloud.ts` 在应用内运行，只用所有目标都有的三样东西：全局 `fetch`、`crypto` 和 nsh 的 `Storage`。不使用 `host.call`：nsh 规定没有外层应用承载时该调用失败，独立安装的原生应用因此用不了宿主方案。每个请求带 `Authorization: Bearer <令牌>`，不使用 Cookie，所以没有跨站请求伪造的入口。Web 产物默认与 API 同源，入口不发 CORS 头；托管在别处的 Web 产物要在 `cloud.ts` 的 `origins` 里逐个列出来源，入口只对名单内的来源应答跨域请求，不支持通配符（`docs/protocol.md` 的 “Other origins”）。自托管的应用用 `configure({ endpoint })` 在运行时指定入口，每个入口的会话分开保存，令牌只发给签发它的入口。禁止通用 URL 代理、原始 SQL 与导出令牌。
 
 `nsh.json` 的 `capabilities.network.hosts` 只列入口域名。nsh 按这份白名单放行请求，名单外的地址发不出去（已实测）。
 

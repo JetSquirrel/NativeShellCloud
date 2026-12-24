@@ -24,6 +24,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,12 @@ type Options struct {
 	StartFloor time.Duration
 	// Site holds the files served outside /api; nil means there is no site.
 	Site fs.FS
+	// Origins are the other web origins whose pages may call /api from a
+	// browser (the app's origins in cloud.ts).
+	Origins []string
+	// DevOrigins also lets any page served from this machine over http
+	// call it. Local runs only.
+	DevOrigins bool
 }
 
 // DefaultStartFloor is longer than a code row and a mail usually take.
@@ -172,9 +179,39 @@ func (h *Handler) issue(ctx context.Context, email string, now int64) int {
 	return 200
 }
 
+var loopbackOriginRe = regexp.MustCompile(`^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$`)
+
+// crossOrigin lets a browser hand the answer to a page of a listed origin,
+// and answers that page's preflight; it reports whether the request is
+// answered. Nothing here is a credential: the page still needs a session
+// token, which only its own origin's storage holds, and no cookie is read.
+// An origin that is not listed gets no header, and its browser refuses.
+func (h *Handler) crossOrigin(w http.ResponseWriter, r *http.Request) bool {
+	if len(h.o.Origins) == 0 && !h.o.DevOrigins {
+		return false
+	}
+	w.Header().Add("vary", "Origin")
+	origin := r.Header.Get("Origin")
+	if origin == "" || !(slices.Contains(h.o.Origins, origin) || h.o.DevOrigins && loopbackOriginRe.MatchString(origin)) {
+		return false
+	}
+	w.Header().Set("access-control-allow-origin", origin)
+	if r.Method != http.MethodOptions || r.Header.Get("Access-Control-Request-Method") == "" {
+		return false
+	}
+	w.Header().Set("access-control-allow-methods", "GET, POST, PATCH, DELETE")
+	w.Header().Set("access-control-allow-headers", "authorization, content-type")
+	w.Header().Set("access-control-max-age", "600")
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(r.URL.Path, "/api/") {
 		h.page(w, r)
+		return
+	}
+	if h.crossOrigin(w, r) {
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // api, <auth|session|collection>, [id]

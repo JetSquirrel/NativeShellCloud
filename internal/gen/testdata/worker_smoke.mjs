@@ -127,10 +127,11 @@ r = await http(mail, 'POST', '/api/auth/signout', undefined, tok); expect('signo
 r = await http(mail, 'GET', '/api/todos', undefined, tok); expect('token dead after signout', r.status === 401, r)
 // a code request takes the same time for members and strangers, and a mail that fails looks the same
 raw.exec("DELETE FROM _nshc_otp")
-const slow = { ...mail, START_FLOOR_MS: '150', EMAIL: { async send() { await new Promise(r => setTimeout(r, 60)); sent.push(1) } } }
+// The mail takes 200 ms of a 300 ms floor: adding the two would differ by 200 ms, far more than a busy machine moves one.
+const slow = { ...mail, START_FLOOR_MS: '300', EMAIL: { async send() { await new Promise(r => setTimeout(r, 200)); sent.push(1) } } }
 const timed = async (e, email) => { const t = Date.now(); const r = await http(e, 'POST', '/api/auth/start', { email }); return { r, ms: Date.now() - t } }
 const ts = await timed(slow, 'nobody@x.io'), tm = await timed(slow, 'd@x.io')
-expect('stranger and member both wait for the floor', ts.ms >= 145 && tm.ms >= 145 && Math.abs(ts.ms - tm.ms) < 40 && ts.r.status === 200 && tm.r.status === 200, { stranger: ts.ms, member: tm.ms })
+expect('stranger and member both wait for the floor', ts.ms >= 295 && tm.ms >= 295 && Math.abs(ts.ms - tm.ms) < 120 && ts.r.status === 200 && tm.r.status === 200, { stranger: ts.ms, member: tm.ms })
 raw.exec("DELETE FROM _nshc_otp")
 r = await http({ ...mail, EMAIL: { async send() { throw new Error('mail down') } } }, 'POST', '/api/auth/start', { email: 'd@x.io' })
 expect('a failed mail answers like any other request', r.status === 200 && r.body.ok === true && Object.keys(r.body).length === 1, r)
@@ -142,4 +143,33 @@ raw.exec("UPDATE _nshc_meta SET value = 'import' WHERE key = 'write_state'")
 r = await http(mail, 'GET', '/api/health'); expect('health follows the database', r.body.write_state === 'import' && Object.keys(r.body).length === 2, r)
 raw.exec("UPDATE _nshc_meta SET value = 'open' WHERE key = 'write_state'")
 raw.exec("UPDATE _nshc_sessions SET expires_at = 1")
+// pages of other origins: the ones cloud.ts lists, and nobody else
+const cross = async (e, method, path, origin, preflight) => {
+  const headers = {}
+  if (origin) headers.origin = origin
+  if (preflight) { headers['access-control-request-method'] = 'POST'; headers['access-control-request-headers'] = 'authorization,content-type' }
+  const res = await worker.fetch(new Request('https://w.example' + path, { method, headers }), e)
+  return { status: res.status, allow: res.headers.get('access-control-allow-origin'), vary: res.headers.get('vary'), headers: Object.fromEntries(res.headers), body: res.status === 204 ? null : await res.json() }
+}
+r = await cross(mail, 'OPTIONS', '/api/todos', 'https://app.example.com', true)
+expect('preflight from a listed origin', r.status === 204 && r.allow === 'https://app.example.com' && r.headers['access-control-allow-headers'].includes('authorization') && r.headers['access-control-allow-methods'].includes('PATCH') && !('access-control-allow-credentials' in r.headers) && r.vary === 'Origin', r)
+r = await cross(mail, 'GET', '/api/todos', 'https://app.example.com')
+expect('a listed origin may read the answer, and still needs a token', r.status === 401 && r.allow === 'https://app.example.com' && r.body.error === 'unauthenticated' && r.headers['cache-control'] === 'no-store', r)
+for (const o of ['https://evil.example', 'https://app.example.com.evil.example', 'http://app.example.com', 'http://localhost:5173', 'null']) {
+  r = await cross(mail, 'OPTIONS', '/api/todos', o, true)
+  const g = await cross(mail, 'GET', '/api/health', o)
+  expect('no header for ' + o, r.status !== 204 && r.allow === null && g.status === 200 && g.allow === null && g.vary === 'Origin', { r, g })
+}
+r = await cross(mail, 'GET', '/api/health')
+expect('a request without an origin is answered as before', r.status === 200 && r.allow === null, r)
+r = await cross({ ...mail, DEV_ORIGINS: 'loopback' }, 'OPTIONS', '/api/todos', 'http://localhost:5173', true)
+expect('a local run takes pages of this machine', r.status === 204 && r.allow === 'http://localhost:5173', r)
+r = await cross({ ...mail, DEV_ORIGINS: 'loopback' }, 'OPTIONS', '/api/todos', 'http://localhost.evil.example', true)
+expect('and only of this machine', r.status !== 204 && r.allow === null, r)
+if (process.argv[4]) {
+  // the same Worker generated from a model without origins
+  const { default: bare } = await import(pathToFileURL(process.argv[4]).href)
+  const res = await bare.fetch(new Request('https://w.example/api/todos', { method: 'OPTIONS', headers: { origin: 'https://app.example.com', 'access-control-request-method': 'POST' } }), mail)
+  expect('an app that lists no origins sends no such header', res.status !== 204 && res.headers.get('access-control-allow-origin') === null && res.headers.get('vary') === null, { status: res.status, headers: Object.fromEntries(res.headers) })
+}
 console.log('ok', n, 'checks')

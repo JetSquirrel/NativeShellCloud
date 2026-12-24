@@ -17,7 +17,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const PROBE = [[-3,'ok'],[-1,'ok'],[0,'ok'],[1,'ok'],[3,'ok'],[4,'ok'],[5,'ok'],[7,'ok'],[8,'ok'],[10,'ok'],[11,'ok'],[13,'ok'],[14,'ok'],[15,'ok'],[17,'ok'],[18,'ok'],[19,'ok'],[21,'ok'],[22,'ok'],[24,'ok'],[25,'ok'],[26,'ok'],[28,'ok'],[29,'frozen'],[31,'frozen'],[32,'frozen'],[33,'frozen'],[35,'frozen'],[36,'frozen'],[37,'frozen'],[39,'frozen'],[40,'frozen'],[42,'frozen'],[43,'frozen'],[44,'frozen'],[46,'moved'],[47,'moved'],[48,'moved'],[50,'gap'],[51,'gap'],[53,'relogin'],[54,'relogin'],[55,'gap'],[57,'relogin'],[58,'relogin'],[59,'relogin'],[61,'relogin'],[62,'relogin'],[63,'relogin'],[65,'relogin'],[66,'relogin'],[67,'relogin'],[69,'relogin'],[70,'relogin']];
 const T0 = -3, T1 = 70;
 const LEGEND = [['ok', '0–28 s', '200'], ['frozen', '29–44 s', '409 frozen'], ['moved', '46–48 s', '409 moved'], ['gap', '50–55 s', '522'], ['relogin', '53 s →', '401']];
-const SWATCH = { ok: 'var(--up)', frozen: 'var(--warn)', moved: 'var(--info)', gap: 'var(--danger)', relogin: 'var(--citrus)' };
+const SWATCH = { ok: 'var(--t-ok)', frozen: 'var(--t-frozen)', moved: 'var(--t-moved)', gap: 'var(--t-gap)', relogin: 'var(--t-relogin)' };
 const STATS = ['3', '1', '0'];
 
 // The hosts the app test ran on (true) and the ones it has not (false).
@@ -595,13 +595,22 @@ function page(c, lang) {
           <a class="button button--accent" href="docs/start/">${esc(c.start)}</a>
           <a class="button button--secondary" href="#demo">${esc(c.nav.demo)}</a>
         </div>
-        <dl class="hero__stats rise" style="--i:4">${STATS.map((n, i) => `
-          <div><dt>${esc(c.stats[i])}</dt><dd>${n}</dd></div>`).join('')}
-        </dl>
       </div>${targets(c)}
     </div>
   </section>
   <script type="module" src="${zh ? '../' : ''}assets/hero.js"></script>
+
+  <section class="band numbers">
+    <div class="band__inner">
+      <div class="head">
+        <h2>${esc(c.numbers.title)}</h2>
+        <p>${esc(c.numbers.lead)} <a href="docs/migration/#measured">${esc(c.numbers.more)}</a></p>
+      </div>
+      <dl class="numbers__row">${c.numbers.items.map(([n, unit, what]) => `
+        <div><dt>${esc(what)}</dt><dd>${esc(n)}<small>${esc(unit)}</small></dd></div>`).join('')}
+      </dl>
+    </div>
+  </section>
 
   <section class="band pillar" id="how">
     <div class="band__inner">
@@ -722,11 +731,21 @@ ${demo(c).replace('band band--tinted', 'band')}
     </div>
   </section>
 
-  <section class="band band--dots closing" id="start">
+  <section class="band closing" id="start">
     <div class="band__inner">
-      <h2>${esc(c.closing.title[0])}<br>${esc(c.closing.title[1])}</h2>
-      <p class="lead">${esc(c.closing.body)}</p>${codePanel('Terminal', START, 'sh', c, true)}
+      <h2>${esc(c.closing.title[0])}${esc(c.closing.title[1])}</h2>
+      <p class="lead">${esc(c.closing.body)}</p>
+      <div class="closing__actions">
+        <a class="button button--accent button--big" href="docs/start/">${esc(c.start)}</a>
+        <a class="button button--secondary button--big" href="${GITHUB}" rel="noopener">GitHub</a>
+      </div>
     </div>
+    <svg class="closing__tree" viewBox="0 0 560 150" aria-hidden="true">
+      <defs>
+        <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150"><stop offset="0" stop-color="#5f8a10"/><stop offset="0.45" stop-color="#93c821"/><stop offset="1" stop-color="#c9f060" stop-opacity="0"/></linearGradient>
+      </defs>
+      <path d="M280 0V150M280 52H150a30 30 0 0 0-30 30V150M280 52H410a30 30 0 0 1 30 30V150"/>
+    </svg>
   </section>
 `;
   return frame(c, lang, '', c.title, c.description, main);

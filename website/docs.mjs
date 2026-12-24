@@ -100,6 +100,9 @@ export default app({
   // optional: a directory of built files, served outside /api
   site: site.static('dist'),
 
+  // optional: other web origins whose pages may call the API from a browser
+  origins: ['https://app.example.com'],
+
   // every other key is a collection; the key is its name and its route
   todos: collection({
     title: field.string().trim().min(1).max(200),
@@ -160,6 +163,35 @@ aws-02 keeps its model; nothing was changed`],
   'client.gen': ['Terminal', 'sh', `nshc gen                                         # writes generated/
 nshc gen --endpoint https://todo.example.com     # and sets the address compiled into the client`, true],
 
+  'cloud.origins': ['cloud.ts', 'ts', `export default app({
+  auth: auth.emailOTP(),
+  origins: [
+    'https://app.example.com',     // the web build, hosted somewhere else
+    'https://admin.example.com',
+    'http://localhost:5173'        // plain http: this machine only
+  ],
+  todos: collection({ title: field.string().min(1).max(200) }).owner()
+})`],
+
+  'client.configure': ['App.tsx', 'ts', `import { Storage } from 'nsh'
+import { auth, configure, CloudError } from './generated/cloud'
+
+// the address the owner typed on the sign-in screen
+async function signIn(server: string, email: string) {
+  try {
+    configure({ endpoint: server })        // 'https://cloud.example.com'
+  } catch (e) {
+    if (e instanceof CloudError && e.code === 'invalid') return showError('Not a server address')
+    throw e
+  }
+  await Storage.setItem('server', server)
+  await auth.start(email)                  // goes to that server
+}
+
+// on the next launch: configure first, then the session of that server is found
+configure({ endpoint: await Storage.getItem('server') ?? '' })
+const user = await auth.currentUser()`],
+
   'client.types': ['generated/cloud.ts', 'ts', `export class CloudError extends Error {
   code: string
   status: number
@@ -169,6 +201,8 @@ nshc gen --endpoint https://todo.example.com     # and sets the address compiled
 
 export interface User { email: string }
 export interface ListOptions { after?: string; limit?: number }
+
+export function configure(opts: { endpoint: string }): void
 
 export const auth: {
   start(email: string): Promise<void>
@@ -478,7 +512,7 @@ nshc migrate --abort`],
 export const REF = {
   // cloud.ts
   'cloud.syntax': [
-    ["import { ... } from 'nsh-cloud'"], ['export default app({ ... })'], ['{ key: value, ... }'], ['a.b  a.b()  a(...)'],
+    ["import { ... } from 'nsh-cloud'"], ['export default app({ ... })'], ['{ key: value, ... }'], ['[ value, ... ]'], ['a.b  a.b()  a(...)'],
     ["'text'  \"text\""], ['200'], ['true  false'], ['// ...  /* ... */'],
   ],
   'cloud.string': [['field.string()'], ['.max(n)'], ['.min(n)'], ['.trim()']],
@@ -532,6 +566,7 @@ export const REF = {
     ['POST /api/session', '', '200 {"ok": true}'],
     ['GET /api/health', '', '200 {"ok": true, "write_state"}'],
   ],
+  'protocol.cors': [['Access-Control-Allow-Origin'], ['Vary'], ['Access-Control-Allow-Methods'], ['Access-Control-Allow-Headers'], ['Access-Control-Max-Age']],
   'protocol.site': [['/', 'index.html'], ['/dir/', 'dir/index.html'], ['/dir', '307 → /dir/'], ['/page', 'page.html'], ['/page.html  /index.html', '307 → /page  /'], ['/assets/site.css', '200'], ['*', '404']],
   'protocol.errors': [
     ['400', 'invalid'], ['401', 'unauthenticated'], ['401', 'invalid_code'], ['402', 'quota_exceeded'], ['403', 'not_member'], ['403', 'link_required'],

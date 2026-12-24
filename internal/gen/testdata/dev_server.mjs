@@ -4,9 +4,9 @@
 // Test-only, outside the Worker: with TEST_CODE=<6 digits> the stored hash of each
 // mailed code is replaced by that code's, because an nsh test cannot read mail;
 // GET /__test/code?email= returns the last mailed code; POST /__test/state
-// {write_state, moved_to} sets the write gate; TEST_CORS=1 answers cross-origin
-// requests, for `nsh test --target web`, whose page is served from another port
-// (a deployed web build is same-origin and the Worker sends no CORS headers).
+// {write_state, moved_to} sets the write gate; TEST_CORS=1 is for `nsh test --target web`,
+// whose page is served from another port: the Worker then takes pages of this
+// machine, as under `nshc serve` (DEV_ORIGINS), and so do the /__test/ routes.
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -45,6 +45,7 @@ const env = { DB, MAIL_FROM: 'login@app.example', APP_NAME: 'Todo', START_FLOOR_
   const fixed = process.env.TEST_CODE
   if (fixed) raw.prepare('UPDATE _nshc_otp SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
 } } }
+if (process.env.TEST_CORS) env.DEV_ORIGINS = 'loopback'
 const { default: worker } = await import(pathToFileURL(join(dir, 'worker.ts')).href)
 
 createServer(async (req, res) => {
@@ -53,8 +54,9 @@ createServer(async (req, res) => {
     const chunks = []
     for await (const c of req) chunks.push(c)
     const body = Buffer.concat(chunks)
-    const cors = process.env.TEST_CORS ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, DELETE' } : {}
-    if (req.method === 'OPTIONS' && process.env.TEST_CORS) { res.writeHead(204, cors); res.end(); return }
+    const test = url.pathname.startsWith('/__test/')
+    const cors = process.env.TEST_CORS && test ? { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, DELETE' } : {}
+    if (req.method === 'OPTIONS' && process.env.TEST_CORS && test) { res.writeHead(204, cors); res.end(); return }
     let out
     if (url.pathname === '/__test/code') {
       out = Response.json({ code: codes.get(url.searchParams.get('email')) ?? null })

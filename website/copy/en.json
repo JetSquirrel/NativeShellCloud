@@ -325,10 +325,10 @@
   },
   "closing": {
     "title": [
-      "Try it now.",
-      "No cloud account needed."
+      "One backend, ",
+      "the cloud you choose"
     ],
-    "body": "Build nshc and run the full Cloudflare → AWS → Cloudflare round trip on your machine in about two minutes. Needs Go, Docker and jq.",
+    "body": "Build nshc and have a backend running on your machine in two minutes. No cloud account needed.",
     "copy": "Copy",
     "copied": "Copied",
     "failed": "Select and copy"
@@ -865,6 +865,9 @@
                     "Object literals. Keys are identifiers or quoted strings; a duplicate key is an error. A trailing comma is fine."
                   ],
                   [
+                    "Lists. A trailing comma is fine. Only `origins` takes one."
+                  ],
+                  [
                     "Member access and calls, on imported names only."
                   ],
                   [
@@ -901,7 +904,7 @@
             "blocks": [
               [
                 "p",
-                "`export default app({ ... })` takes one object. Two keys have a fixed meaning, and every other key declares a collection."
+                "`export default app({ ... })` takes one object. Three keys have a fixed meaning, and every other key declares a collection."
               ],
               [
                 "table",
@@ -919,6 +922,11 @@
                   [
                     "`site`",
                     "`site.static('<dir>')`. See [site.static()](#site).",
+                    "No"
+                  ],
+                  [
+                    "`origins`",
+                    "A list of web origins. See [origins](#origins).",
                     "No"
                   ],
                   [
@@ -1073,6 +1081,35 @@
               [
                 "p",
                 "How paths map to files is in [the protocol](doc:protocol#site)."
+              ]
+            ]
+          },
+          {
+            "id": "origins",
+            "title": "origins",
+            "blocks": [
+              [
+                "p",
+                "`origins` names the web origins, other than the entry's own, whose pages may call the API from a browser. Without it a browser gives the entry's answers only to pages the entry itself serves."
+              ],
+              [
+                "code",
+                "cloud.origins"
+              ],
+              [
+                "list",
+                [
+                  "An origin is scheme, host and port, written as a browser sends it: lowercase, nothing after the host, no default port. At most 20.",
+                  "`https` only. Plain `http` is accepted for `localhost`, `127.0.0.1` and `[::1]`.",
+                  "No wildcards. Name each origin, so that a page you do not run cannot call the API from its visitors' browsers.",
+                  "Being listed signs nobody in. The page still needs a session token, and no cookie is read.",
+                  "Only browsers apply this rule. Native builds, the terminal and servers call the entry either way.",
+                  "The list is a setting of the entry, not part of the data model. Change it and run `nshc deploy`; no model change is recorded, and a migration carries it along."
+                ]
+              ],
+              [
+                "p",
+                "`nshc serve` and `nshc dev` also accept any page served over `http` from the same machine, so a web build under `nsh dev` works without being listed. A deployed entry never does."
               ]
             ]
           },
@@ -1267,6 +1304,28 @@
               [
                 "p",
                 "The endpoint is one address for the life of the app. A migration moves what is behind it, and the installed builds stay as they are."
+              ],
+              [
+                "h",
+                "Another entry at run time"
+              ],
+              [
+                "p",
+                "`configure({ endpoint })` points the client at another entry of the same app. It is for apps whose owners each run their own backend and type its address at sign-in."
+              ],
+              [
+                "code",
+                "client.configure"
+              ],
+              [
+                "list",
+                [
+                  "Give an origin: `https://host` or `https://host:port`. Anything else throws `CloudError` with code `invalid`. `''` goes back to the compiled address.",
+                  "Each entry has its own session on the device. A token is only ever sent to the entry that issued it, and going back to an entry finds its session.",
+                  "A call still in flight when the entry changes fails with `unauthenticated`. Its answer is not used.",
+                  "Over plain `http` the session token can be read on the network. Use it for a machine you are on.",
+                  "A web build can only call an entry that lists the page's origin in [origins](doc:cloud-ts#origins). On every host, nsh lets the app reach only the hosts `nsh.json` allows, so an app whose users type the address has to allow them there."
+                ]
               ]
             ]
           },
@@ -1317,7 +1376,7 @@
               [
                 "list",
                 [
-                  "The session is kept in nsh `Storage` under the key `nshc.session`, and lasts 30 days. `Storage` is not the system keychain.",
+                  "The session is kept in nsh `Storage` and lasts 30 days. The key is `nshc.session` for the compiled address and `nshc.session@<origin>` for one set with `configure`. `Storage` is not the system keychain.",
                   "A call that needs a session and finds none fails with `unauthenticated` without sending a request.",
                   "When the backend answers 401 to a signed-in call, the client forgets the session before it raises the error. Show the sign-in screen.",
                   "A code is 6 digits, lasts 10 minutes, works once, and dies after 5 wrong attempts. A mailbox gets one code a minute and 5 an hour."
@@ -2247,7 +2306,7 @@
                 "list",
                 [
                   "JSON in, JSON out. A request with a body carries `content-type: application/json`.",
-                  "Authentication is `Authorization: Bearer <token>`. There are no cookies, so no CORS headers and no cross-site request forgery surface.",
+                  "Authentication is `Authorization: Bearer <token>`. There are no cookies, so there is no cross-site request forgery surface. A browser page of another origin can call the API only if `cloud.ts` lists that origin; see [Other origins](#origins).",
                   "An error is a JSON object with an `error` code, and for some codes `detail` or `location`.",
                   "Times are UTC milliseconds. Ids are lowercase UUIDs.",
                   "The path names no tenant, account or cloud. An entry serves one app, and the hostname selects it."
@@ -2417,6 +2476,50 @@
                   "Files and directories whose name starts with a dot are never served.",
                   "Caching headers and `ETag` values differ between the two kinds of entry.",
                   "On Cloudflare a file is served without running the Worker. The old end of a migration therefore keeps serving the site while its `/api` answers `409 moved`."
+                ]
+              ]
+            ]
+          },
+          {
+            "id": "origins",
+            "title": "Other origins",
+            "blocks": [
+              [
+                "p",
+                "An entry whose `cloud.ts` lists [origins](doc:cloud-ts#origins) answers browser pages of those origins. For a request to `/api/` whose `Origin` header is on the list:"
+              ],
+              [
+                "ref",
+                "protocol.cors",
+                [
+                  "Header",
+                  "Value"
+                ],
+                [
+                  [
+                    "The request's origin, never `*`."
+                  ],
+                  [
+                    "`Origin`, on every `/api/` answer of an entry with a list."
+                  ],
+                  [
+                    "`GET, POST, PATCH, DELETE`, on a preflight."
+                  ],
+                  [
+                    "`authorization, content-type`, on a preflight."
+                  ],
+                  [
+                    "`600`, on a preflight."
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "A preflight (`OPTIONS` with `Access-Control-Request-Method`) from a listed origin is answered `204` without a token.",
+                  "An origin that is not listed gets none of these headers, and its browser refuses the answer. The request itself is answered as any other.",
+                  "`Access-Control-Allow-Credentials` is never sent.",
+                  "An entry with no list sends none of these headers, `Vary` included."
                 ]
               ]
             ]
@@ -2960,5 +3063,32 @@
     "files": "Files in a project",
     "stages": "Stages",
     "rules": "Rules"
+  },
+  "numbers": {
+    "title": "Measured, not promised",
+    "lead": "Taken with a small Todo app, on one machine. The migration time is from real Cloudflare and AWS accounts. What has not been run is listed next to what has.",
+    "more": "How each was measured",
+    "items": [
+      [
+        "28",
+        "s",
+        "Writes paused during a real move from Cloudflare to AWS, on a fixed hostname"
+      ],
+      [
+        "1",
+        "command",
+        "From cloud.ts to a running backend: database, sign-in, entry and address"
+      ],
+      [
+        "5",
+        "hosts",
+        "The same app test passed on the headless engine, macOS, the terminal, Web and the iOS simulator"
+      ],
+      [
+        "0",
+        "lines",
+        "Of app code changed when the backend moved to another cloud"
+      ]
+    ]
   }
 }

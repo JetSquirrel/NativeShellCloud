@@ -11,8 +11,8 @@ entry, a test, or a proxy in front of one.
 ## Rules that hold for every route
 
 - JSON in, JSON out. Requests carry `content-type: application/json`.
-- Authentication is `Authorization: Bearer <token>`. No cookies, so no CORS headers and no cross-site request forgery
-  surface.
+- Authentication is `Authorization: Bearer <token>`. No cookies, so no cross-site request forgery surface. A browser
+  page of another origin can call the API only if `cloud.ts` lists that origin ("Other origins" below).
 - An error is `{"error": "<code>", "detail"?: "...", "location"?: "..."}` with the status listed below.
 - Times are UTC milliseconds. Ids are lowercase UUIDs.
 - The path names no tenant, account or cloud. An entry serves one app; the hostname selects it.
@@ -58,6 +58,34 @@ The rules, the same on both entries and checked by the same tests:
   app that does not know a newer field keeps creating records.
 - Whether a retried create carries "the same content" is decided by a hash of its fields as first sent. A field
   at its default is not part of the hash, so a field added to the model later changes no earlier request.
+
+## Other origins
+
+`origins: ['https://app.example.com']` in `cloud.ts` names the web origins, other than the entry's own, whose pages
+may call `/api/` from a browser. An origin is written as a browser sends it: scheme, host and a port that is not the
+scheme's default, in lowercase, with nothing after. `https` only, except `http` for `localhost`, `127.0.0.1` and
+`[::1]`. No wildcards; at most 20. The list is a setting of the entry: it is not part of the model digest, and
+`nshc deploy` applies a change to it.
+
+For a request to `/api/` whose `Origin` header is on the list, the entry adds:
+
+| Header | Value |
+|---|---|
+| `Access-Control-Allow-Origin` | the request's origin, never `*` |
+| `Vary` | `Origin`, on every `/api/` answer of an entry with a list |
+
+A preflight from a listed origin (`OPTIONS` with `Access-Control-Request-Method`) is answered `204` without a token,
+with `Access-Control-Allow-Methods: GET, POST, PATCH, DELETE`, `Access-Control-Allow-Headers: authorization,
+content-type` and `Access-Control-Max-Age: 600`.
+
+- An origin that is not listed gets none of these headers, and its browser refuses the answer. The request itself is
+  answered as any other.
+- `Access-Control-Allow-Credentials` is never sent. Being listed signs nobody in: the page still needs a session token.
+- An entry with no list sends none of these headers, `Vary` included.
+- `nshc serve` and `nshc dev` also accept any `http` origin of the same machine (the Worker under them runs with
+  `DEV_ORIGINS=loopback`, the entry function with `Options.DevOrigins`). A deployed entry never does.
+
+Both implementations: `crossOrigin` in `internal/entry/entry.go`, and `fetch` in `internal/gen/worker.go`.
 
 ## Site
 
