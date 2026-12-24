@@ -1,5 +1,5 @@
 {
-  "title": "Native Shell Cloud — 一份后端，部署到任意云",
+  "title": "Native Shell Cloud — 一次编写，多云可部署",
   "description": "用一份 cloud.ts 声明登录和数据，nshc 把它部署到 Cloudflare、AWS 或任何 Docker 主机。同一套 HTTP 协议，换云不改应用代码。",
   "skip": "跳到正文",
   "nav": {
@@ -20,7 +20,7 @@
     "guide": "部署指南"
   },
   "badge": "概念验证",
-  "slogan": "一份后端，部署到任意云",
+  "slogan": "一次编写，多云可部署",
   "yourAccount": "你自己的账号",
   "start": "快速开始",
   "how": "怎么部署",
@@ -318,8 +318,8 @@
   },
   "closing": {
     "title": [
-      "一份后端，",
-      "部署到任意云"
+      "一次编写，",
+      "多云可部署"
     ],
     "body": "构建 nshc，两分钟内在本机跑起一个后端。不需要任何云账号。",
     "copy": "复制",
@@ -3178,7 +3178,7 @@
       "line": "把后端部署到 Cloudflare、AWS 或任意 Docker 主机，换云不用改应用。",
       "title": "Deploy · Native Shell Cloud",
       "description": "用一个文件把 Native Shell 应用的后端部署到 Cloudflare、AWS 或任意 Docker 主机，换云不用改应用。",
-      "h1": "把后端部署到任意云",
+      "h1": "把后端部署到 Cloudflare、AWS 或 Docker",
       "lead": "登录和数据只需描述一次。Deploy 把它部署到你自己账号下的 Cloudflare、AWS 或任意 Docker 主机，需求变化时还能在它们之间迁移。",
       "sections": [
         {
@@ -3585,9 +3585,9 @@
   },
   "hero": {
     "title": [
-      "一份后端，",
-      "部署到任意云"
+      "一次编写，",
+      "多云可部署"
     ],
-    "lead": "Native Shell Cloud 用一个文件为你的 Native Shell 应用提供登录和私有数据，并部署到你自己账号下的 Cloudflare、AWS 或任意 Docker 主机。"
+    "lead": "用一份 cloud.ts 为你的 Native Shell 应用加上登录和私有数据，部署到你自己账号下的 Cloudflare、AWS 或 Docker 主机。先选一个，以后换云不用改应用代码。"
   }
 }

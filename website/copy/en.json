@@ -1,5 +1,5 @@
 {
-  "title": "Native Shell Cloud — One backend. Any cloud.",
+  "title": "Native Shell Cloud — Write once, deploy to clouds",
   "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or any Docker host. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
   "skip": "Skip to content",
   "nav": {
@@ -20,7 +20,7 @@
     "guide": "Guide"
   },
   "badge": "Proof of concept",
-  "slogan": "One backend. Any cloud.",
+  "slogan": "Write once, deploy to clouds",
   "yourAccount": "your own account",
   "start": "Get started",
   "how": "How to deploy",
@@ -318,8 +318,8 @@
   },
   "closing": {
     "title": [
-      "One backend. ",
-      "Any cloud."
+      "Write once, ",
+      "deploy to clouds"
     ],
     "body": "Build nshc and have a backend running on your machine in two minutes. No cloud account needed.",
     "copy": "Copy",
@@ -3178,7 +3178,7 @@
       "line": "Deploy your backend to Cloudflare, AWS or any Docker host, and switch clouds without changing your app.",
       "title": "Deploy · Native Shell Cloud",
       "description": "Deploy the backend of a Native Shell app to Cloudflare, AWS or any Docker host from one file, and switch clouds without changing the app.",
-      "h1": "Deploy your backend to any cloud",
+      "h1": "Deploy your backend to Cloudflare, AWS or Docker",
       "lead": "Describe sign-in and data once. Deploy ships it to Cloudflare, AWS or any Docker host in your own account, and moves it between them when your needs change.",
       "sections": [
         {
@@ -3585,9 +3585,9 @@
   },
   "hero": {
     "title": [
-      "One backend.",
-      "Any cloud."
+      "Write once,",
+      "deploy to clouds"
     ],
-    "lead": "Native Shell Cloud gives your Native Shell app sign-in and private data from a single file, and deploys it to Cloudflare, AWS or any Docker host in your own account."
+    "lead": "Sign-in and private data for your Native Shell app, from one cloud.ts. Deploy to Cloudflare, AWS or a Docker host in your own account, and move later without changing the app's code."
   }
 }
