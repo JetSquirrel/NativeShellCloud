@@ -3279,7 +3279,36 @@
           "lines",
           "Of app code changed when you switch clouds"
         ]
-      ]
+      ],
+      "board": {
+        "title": "nshc deploy --target cf|aws|docker",
+        "rows": [
+          [
+            "done",
+            "Cloudflare",
+            "Worker · D1",
+            "Available"
+          ],
+          [
+            "done",
+            "AWS",
+            "Lambda · RDS PostgreSQL",
+            "Available"
+          ],
+          [
+            "done",
+            "Docker",
+            "Container · any PostgreSQL",
+            "Available"
+          ],
+          [
+            "todo",
+            "Azure",
+            "Functions · PostgreSQL",
+            "Planned"
+          ]
+        ]
+      }
     },
     "farm": {
       "name": "Farm",
@@ -3392,7 +3421,42 @@
           "min",
           "Per cloud device, machine start-up included"
         ]
-      ]
+      ],
+      "board": {
+        "title": "nshc farm --on headless,linux,windows,android",
+        "rows": [
+          [
+            "done",
+            "headless",
+            "This machine",
+            "6s"
+          ],
+          [
+            "done",
+            "linux",
+            "AWS EC2 · Ubuntu 24.04",
+            "2m26s"
+          ],
+          [
+            "done",
+            "windows",
+            "AWS EC2 · Windows Server 2022",
+            "2m39s"
+          ],
+          [
+            "done",
+            "android",
+            "AWS Device Farm · Google Pixel",
+            "2m20s"
+          ],
+          [
+            "todo",
+            "ios",
+            "Real phones",
+            "Planned"
+          ]
+        ]
+      }
     },
     "watch": {
       "name": "Watch",
@@ -3448,7 +3512,64 @@
         "title": "Start with Deploy",
         "body": "Watch builds on a deployed backend. Get one running on your machine today."
       },
-      "facts": []
+      "facts": [
+        [
+          "2",
+          "commands",
+          "Available today: nshc status and nshc conformance"
+        ],
+        [
+          "4",
+          "features",
+          "Planned: logs, metrics, app reports and a dashboard"
+        ],
+        [
+          "1",
+          "account",
+          "Yours. What Watch collects will stay in it"
+        ]
+      ],
+      "board": {
+        "title": "Watch",
+        "rows": [
+          [
+            "todo",
+            "Logs",
+            "Worker, Lambda or container",
+            "Planned"
+          ],
+          [
+            "todo",
+            "Metrics",
+            "Requests, errors, sign-ins",
+            "Planned"
+          ],
+          [
+            "todo",
+            "App reports",
+            "Errors and timings from your app",
+            "Planned"
+          ],
+          [
+            "todo",
+            "Dashboard",
+            "A Native Shell app",
+            "Planned"
+          ],
+          [
+            "done",
+            "nshc status",
+            "Targets and migrations",
+            "Available"
+          ],
+          [
+            "done",
+            "nshc conformance",
+            "Protocol check over HTTP",
+            "Available"
+          ]
+        ]
+      }
     }
   },
   "menu": {

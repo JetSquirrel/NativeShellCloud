@@ -3279,7 +3279,36 @@
           "行",
           "换云时应用代码改动的行数"
         ]
-      ]
+      ],
+      "board": {
+        "title": "nshc deploy --target cf|aws|docker",
+        "rows": [
+          [
+            "done",
+            "Cloudflare",
+            "Worker · D1",
+            "可用"
+          ],
+          [
+            "done",
+            "AWS",
+            "Lambda · RDS PostgreSQL",
+            "可用"
+          ],
+          [
+            "done",
+            "Docker",
+            "容器 · 任意 PostgreSQL",
+            "可用"
+          ],
+          [
+            "todo",
+            "Azure",
+            "Functions · PostgreSQL",
+            "规划中"
+          ]
+        ]
+      }
     },
     "farm": {
       "name": "Farm",
@@ -3392,7 +3421,42 @@
           "分钟",
           "每台云上设备的耗时，含机器启动"
         ]
-      ]
+      ],
+      "board": {
+        "title": "nshc farm --on headless,linux,windows,android",
+        "rows": [
+          [
+            "done",
+            "headless",
+            "本机",
+            "6s"
+          ],
+          [
+            "done",
+            "linux",
+            "AWS EC2 · Ubuntu 24.04",
+            "2m26s"
+          ],
+          [
+            "done",
+            "windows",
+            "AWS EC2 · Windows Server 2022",
+            "2m39s"
+          ],
+          [
+            "done",
+            "android",
+            "AWS Device Farm · Google Pixel",
+            "2m20s"
+          ],
+          [
+            "todo",
+            "ios",
+            "真机",
+            "规划中"
+          ]
+        ]
+      }
     },
     "watch": {
       "name": "Watch",
@@ -3448,7 +3512,64 @@
         "title": "从 Deploy 开始",
         "body": "Watch 建立在已部署的后端之上。今天就在本机运行一个。"
       },
-      "facts": []
+      "facts": [
+        [
+          "2",
+          "条命令",
+          "现在可用：nshc status 和 nshc conformance"
+        ],
+        [
+          "4",
+          "项功能",
+          "规划中：日志、指标、应用上报和看板"
+        ],
+        [
+          "1",
+          "个账号",
+          "你自己的。Watch 收集的数据都留在里面"
+        ]
+      ],
+      "board": {
+        "title": "Watch",
+        "rows": [
+          [
+            "todo",
+            "日志",
+            "Worker、Lambda 或容器",
+            "规划中"
+          ],
+          [
+            "todo",
+            "指标",
+            "请求、错误、登录",
+            "规划中"
+          ],
+          [
+            "todo",
+            "应用上报",
+            "来自应用的错误和耗时",
+            "规划中"
+          ],
+          [
+            "todo",
+            "看板",
+            "一个 Native Shell 应用",
+            "规划中"
+          ],
+          [
+            "done",
+            "nshc status",
+            "目标与迁移历史",
+            "可用"
+          ],
+          [
+            "done",
+            "nshc conformance",
+            "经 HTTP 检查协议",
+            "可用"
+          ]
+        ]
+      }
     }
   },
   "menu": {
