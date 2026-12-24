@@ -242,6 +242,9 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	if e.P.App.Site != nil {
 		e.row("Site", "%s · %d files · sha256:%s · public", e.P.App.Site.Dir, siteFiles, siteDigest[:12])
 	}
+	if o := e.P.App.Origins; len(o) > 0 {
+		e.row("Origins", "%s · their pages may call the API from a browser", strings.Join(o, ", "))
+	}
 	for _, c := range changes {
 		e.row("Model", "%s", c)
 	}
@@ -328,6 +331,15 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		return err
 	}
 	e.printf("✓ Entry answers for %s\n", t2.Name)
+	// An entry without a sender cannot sign anyone in, and says so only to
+	// whoever asks it for a code.
+	if e.Creds.Lookup(t2.Name, provider.KeyMailFrom) == "" {
+		how := "Set NSHC_MAIL_FROM (docs/real-cloud.md) and deploy again"
+		if kind == "docker" || !prov.Real(e.Creds) {
+			how += fmt.Sprintf("; until then `nshc serve --target %s --dev-code 123456` signs members in on this machine, on the same database", t2.Name)
+		}
+		e.row("Sign-in", "no mail is set up: this entry answers 503 mail_not_configured to a request for a code. %s", how)
+	}
 	if preview != "" {
 		// The app's public address stays with the write end.
 		e.ready(t2)

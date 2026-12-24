@@ -77,8 +77,11 @@ func Client(app *model.App, endpoint string) string {
 
 const clientRuntime = `import { Storage } from 'nsh'
 
-const ENDPOINT: string = __ENDPOINT__
-const SESSION_KEY = 'nshc.session'
+// The entry this file was generated for; '' is the page's own origin.
+const BUILT_IN: string = __ENDPOINT__
+let endpoint = BUILT_IN
+// One session per entry: a token is only ever sent to the entry that issued it.
+const sessionKey = (): string => endpoint === BUILT_IN ? 'nshc.session' : 'nshc.session@' + endpoint
 
 /** A failed call. code: 'network', 'unauthenticated', 'invalid_code', 'link_required',
  *  'not_member', 'invalid', 'frozen', 'moved' (location names the new entry),
@@ -103,16 +106,41 @@ export interface ListOptions { after?: string; limit?: number }
 interface Session { token: string; email: string; expires_at: number }
 
 let session: Session | null | undefined // undefined: not read from storage yet
-let epoch = 0 // bumped on sign-out, so a late response cannot restore a session
+let epoch = 0 // bumped on sign-out and on configure, so a late response cannot restore a session
+
+/** Points this client at another entry of the same app: the server an owner
+ *  types at sign-in, when every owner runs their own. Give its origin,
+ *  https://host or https://host:port; '' goes back to the entry this file
+ *  was generated for. Each entry keeps its own sign-in on this device, so
+ *  coming back to one finds its session. Over plain http the session token
+ *  can be read on the network: use it for a machine you are on. A web build
+ *  can only call an entry that lists the page's origin (origins in cloud.ts). */
+export function configure(opts: { endpoint: string }): void {
+  let next = BUILT_IN
+  if (opts.endpoint !== '') {
+    let u: URL | null = null
+    try { u = new URL(opts.endpoint) } catch { u = null }
+    if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) {
+      throw new CloudError('invalid', 0, { detail: 'endpoint must be an origin, such as https://cloud.example.com' })
+    }
+    next = u.protocol + '//' + u.host
+  }
+  if (next === endpoint) return
+  epoch++
+  endpoint = next
+  session = undefined
+}
 
 async function load(): Promise<Session | null> {
   if (session === undefined) {
+    const at = epoch
     let s: Session | null = null
     try {
-      const raw = await Storage.getItem(SESSION_KEY)
+      const raw = await Storage.getItem(sessionKey())
       const v = raw ? JSON.parse(raw) : null
       if (v && typeof v.token === 'string' && typeof v.email === 'string' && typeof v.expires_at === 'number') s = v
     } catch { s = null }
+    if (at !== epoch) return load() // the entry changed while reading: that session is another entry's
     if (session === undefined) session = s
   }
   if (session && session.expires_at <= Date.now()) await forget()
@@ -122,21 +150,23 @@ async function load(): Promise<Session | null> {
 async function forget(): Promise<void> {
   epoch++
   session = null
-  await Storage.removeItem(SESSION_KEY)
+  await Storage.removeItem(sessionKey())
 }
 
 async function call<T>(method: string, path: string, body?: unknown, authed = true): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['content-type'] = 'application/json'
-  const at = epoch
+  const base = endpoint
   if (authed) {
     const s = await load()
     if (!s) throw new CloudError('unauthenticated', 401)
+    if (base !== endpoint) throw new CloudError('unauthenticated', 401) // configured while reading the session
     headers['authorization'] = 'Bearer ' + s.token
   }
+  const at = epoch
   let res: Response
   try {
-    res = await fetch(ENDPOINT + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
     throw new CloudError('network', 0, { detail: e instanceof Error ? e.message : String(e) })
   }
@@ -174,10 +204,12 @@ export const auth = {
   start: (email: string): Promise<void> => call<unknown>('POST', '/api/auth/start', { email }, false).then(() => undefined),
   /** Signs in with the code from the email and keeps the session on this device. */
   async verify(email: string, code: string): Promise<User> {
+    const to = endpoint
     const s = await call<Session>('POST', '/api/auth/verify', { email, code }, false)
+    if (to !== endpoint) throw new CloudError('unauthenticated', 401) // configured meanwhile: this session is another entry's
     epoch++
     session = s
-    await Storage.setItem(SESSION_KEY, JSON.stringify(s))
+    await Storage.setItem(sessionKey(), JSON.stringify(s))
     return { email: s.email }
   },
   /** The signed-in user kept on this device, or null. It makes no request. */
@@ -188,8 +220,9 @@ export const auth = {
   /** Ends the session here and on the server. The local session ends even when offline. */
   async signOut(): Promise<void> {
     const s = await load()
+    const base = endpoint
     await forget()
-    if (s) await fetch(ENDPOINT + '/api/auth/signout', { method: 'POST', headers: { authorization: 'Bearer ' + s.token } }).catch(() => undefined)
+    if (s) await fetch(base + '/api/auth/signout', { method: 'POST', headers: { authorization: 'Bearer ' + s.token } }).catch(() => undefined)
   },
 }
 
@@ -231,6 +264,7 @@ declare module 'nsh-cloud' {
   /** A directory of built files, relative to the project, served outside /api. Everything in it is public. */
   export const site: { static(dir: string): Site }
   export function collection(fields: Record<string, StringField | BooleanField>): Collection
-  export function app(def: { auth: AuthMethod } & { site?: Site } & Record<string, Collection | AuthMethod | Site>): unknown
+  /** origins: the other web origins whose pages may call the API from a browser, such as ['https://app.example.com']. */
+  export function app(def: { auth: AuthMethod } & { site?: Site; origins?: string[] } & Record<string, Collection | AuthMethod | Site | string[]>): unknown
 }
 `

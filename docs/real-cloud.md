@@ -62,6 +62,11 @@ a stand-in on this machine.
 | `NSHC_DOCKER_ORIGIN=<origin>` | Where that port is reached from the machine nshc runs on. Default: `http://127.0.0.1:<port>` |
 | `NSHC_MAIL_FROM` with `NSHC_SMTP_URL=smtp://user:password@host:587` | Sign-in codes go through that mail server (`smtps://` for TLS from the first byte) |
 
+Without `NSHC_MAIL_FROM` the container has no way to send a code and answers `503 mail_not_configured` to a
+request for one; `nshc deploy` says so in a `Sign-in` line. `nshc serve --target <name> --dev-code 123456` runs the
+same entry on the same database on this machine, with that code for every member, and a session made there is
+good at the container too.
+
 nshc stops at an HTTP port. The hostname, the certificate and the proxy in front are yours, and so is the switch
 of the hostname in a migration (`--switch-cmd`).
 

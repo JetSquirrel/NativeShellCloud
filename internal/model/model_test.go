@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -157,5 +158,53 @@ export default app({ auth: auth.emailOTP(), site: site.static('dist') })
 	}
 	if _, err := Parse("cloud.ts", "import { app, auth } from 'nsh-cloud'\nexport default app({ auth: auth.emailOTP() })\n"); err == nil {
 		t.Error("an app with neither collections nor a site was accepted")
+	}
+}
+
+func TestOrigins(t *testing.T) {
+	with := func(list string) string {
+		return strings.Replace(todoTS, "auth: auth.emailOTP(),", "auth: auth.emailOTP(),\n  origins: "+list+",", 1)
+	}
+	plain, err := Parse("cloud.ts", todoTS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := Parse("cloud.ts", with("['https://app.example.com', 'http://localhost:5173', 'https://b.example.com:8443',]"))
+	if err != nil || len(a.Origins) != 3 || a.Origins[1] != "http://localhost:5173" {
+		t.Fatalf("app with origins: %+v %v", a, err)
+	}
+	// Who may call the entry is a setting of the entry, not of the data.
+	if a.Digest() != plain.Digest() {
+		t.Error("origins changed the model digest")
+	}
+	if e, err := Parse("cloud.ts", with("[]")); err != nil || len(e.Origins) != 0 {
+		t.Errorf("empty list: %+v %v", e, err)
+	}
+	for _, list := range []string{
+		"'https://app.example.com'",          // not a list
+		"['*']", "['https://*.example.com']", // wildcards
+		"['https://app.example.com/']",               // a path
+		"['https://app.example.com/app']",            //
+		"['https://app.example.com?x=1']",            //
+		"['app.example.com']",                        // no scheme
+		"['ftp://app.example.com']",                  //
+		"['https://App.example.com']",                // not as a browser sends it
+		"['https://app.example.com:443']",            // default port
+		"['http://localhost:80']",                    //
+		"['http://app.example.com']",                 // plain http off this machine
+		"['https://u:p@app.example.com']",            //
+		"['https://a.example', 'https://a.example']", // twice
+		"[1]", "[field.string()]",
+	} {
+		if _, err := Parse("cloud.ts", with(list)); err == nil {
+			t.Errorf("origins: %s accepted", list)
+		}
+	}
+	many := make([]string, MaxOrigins+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("'https://a%d.example'", i)
+	}
+	if _, err := Parse("cloud.ts", with("["+strings.Join(many, ", ")+"]")); err == nil {
+		t.Errorf("%d origins accepted", len(many))
 	}
 }

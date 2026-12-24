@@ -131,7 +131,7 @@ func lex(file, src string) ([]token, error) {
 				b.WriteRune(c)
 			}
 			toks = append(toks, token{tString, b.String(), p})
-		case strings.ContainsRune("{}().,:;", r):
+		case strings.ContainsRune("{}()[].,:;", r):
 			adv()
 			toks = append(toks, token{tPunct, string(r), p})
 		case r == '`':

@@ -32,7 +32,7 @@ const DB = {
 }
 const fixed = process.env.DEV_CODE
 const env = {
-  DB, MAIL_FROM: 'login@localhost', APP_NAME: process.env.APP_NAME ?? 'app',
+  DB, MAIL_FROM: 'login@localhost', APP_NAME: process.env.APP_NAME ?? 'app', DEV_ORIGINS: 'loopback',
   // No mail service locally: the code goes where the operator sees it.
   EMAIL: { async send(m) {
     if (fixed) raw.prepare('UPDATE _nshc_otp SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
