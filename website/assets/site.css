@@ -591,3 +591,55 @@ html:not(.light) .timeline { --t-ok: #c8f26d; --t-relogin: #8fbf2c; }
   .probe__list :is(small, em) { grid-row: auto; grid-column: 1; justify-self: start; }
   .probe__list em:empty { display: none; }
 }
+
+/* ---- products: the three cards on the home page, and a product page's head ---- */
+.products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: clamp(2rem, 4vw, 3rem); }
+.products--two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
+.product { display: grid; grid-template-rows: auto 1fr auto; gap: 0.9rem; padding: 1.5rem 1.5rem 1.35rem; border: 1px solid var(--border); border-radius: 18px; background: var(--card); color: var(--foreground); text-decoration: none; transition: border-color 0.15s ease, transform 0.15s ease; }
+.product:hover { border-color: color-mix(in srgb, var(--citrus) 55%, var(--border)); transform: translateY(-2px); }
+.product__top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.product__top b { font-size: 1.45rem; font-weight: 620; letter-spacing: -0.01em; }
+.product__line { color: var(--muted-foreground); line-height: 1.6; }
+.product__more { font-size: 0.92rem; font-weight: 560; }
+.tag { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.6rem; border: 1px solid color-mix(in srgb, var(--citrus) 40%, var(--border)); border-radius: 999px; color: var(--foreground); font-size: 0.74rem; font-weight: 560; white-space: nowrap; }
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--up); }
+.tag--planned { border-color: var(--border); color: var(--muted-foreground); }
+.tag--planned::before { background: none; border: 1.5px solid var(--faint); }
+.product__kicker { display: flex; align-items: center; gap: 0.75rem; margin: 0; }
+.product__kicker b { font-size: 1.05rem; font-weight: 620; }
+.hero--page .hero__actions { margin-top: 2rem; }
+@media (max-width: 940px) { .products, .products--two { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .product { transition: none; } .product:hover { transform: none; } }
+
+/* ---- top navigation: entries that open a panel as wide as the page ---- */
+.site-nav__links { align-items: stretch; align-self: stretch; gap: 0.25rem; }
+.site-nav__links > a { align-self: center; }
+.drop { display: flex; }
+.drop summary { display: inline-flex; align-items: center; gap: 0.35rem; height: 100%; padding: 0 0.65rem; color: var(--muted-foreground); font-size: 0.9rem; list-style: none; cursor: pointer; user-select: none; }
+.drop summary::-webkit-details-marker { display: none; }
+.drop summary svg { transition: transform 0.15s ease; }
+.drop summary:hover, .drop[open] summary, .drop summary.is-here { color: var(--foreground); }
+.drop[open] summary svg { transform: rotate(180deg); }
+.drop__panel { position: absolute; top: 100%; left: 0; right: 0; border-block: 1px solid var(--line); background: var(--background); box-shadow: 0 24px 40px -24px rgb(0 0 0 / 22%); }
+.drop__inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; width: min(1280px, calc(100% - 3rem)); margin: 0 auto; padding: 2rem 0 2.75rem; }
+.drop__inner p { margin: 0 0 0.6rem; color: var(--muted-foreground); font-size: 0.88rem; }
+.site-nav__links .drop__inner a { display: flex; align-items: baseline; gap: 0.35rem; width: fit-content; padding: 0.3rem 0; border-radius: 0; background: none; color: var(--foreground); font-family: var(--font-display); font-size: 1.45rem; font-weight: 450; letter-spacing: -0.015em; line-height: 1.25; }
+.site-nav__links .drop__inner a:hover { background: none; color: var(--muted-foreground); }
+.site-nav__links .drop__inner a[aria-current] { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
+html[lang^="zh"] .site-nav__links .drop__inner a { letter-spacing: 0; }
+@media (prefers-reduced-motion: reduce) { .drop summary svg { transition: none; } }
+
+/* ---- the home hero: the headline is the promise ---- */
+.hero:not(.hero--page) .hero__inner { align-items: end; min-height: min(46rem, calc(100vh - var(--nav-height))); padding-block: clamp(3rem, 7vw, 5.5rem); }
+.hero:not(.hero--page) h1 { font-size: clamp(3rem, 7vw, 6.2rem); line-height: 0.98; }
+.hero:not(.hero--page) .hero__lead { max-width: 33rem; color: var(--muted-foreground); }
+.closing--plain { border-bottom: 0; }
+html[lang^="zh"] .site-nav__links .drop__inner a { font-weight: 400; }
+.closing--plain .band__inner { padding-bottom: clamp(4rem, 8vw, 6.5rem); }
+.drop summary:focus-visible { outline-offset: -4px; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); max-width: 60rem; margin: clamp(2.5rem, 5vw, 3.5rem) 0 0; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.facts dd { display: flex; align-items: baseline; margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 3.4vw, 2.8rem); font-weight: 500; line-height: 1; letter-spacing: -0.03em; }
+.facts dd small { margin-inline-start: 0.35rem; color: var(--muted-foreground); font-family: var(--font); font-size: 0.9rem; font-weight: 400; letter-spacing: 0; }
+.facts dt { max-width: 17rem; margin-top: 0.6rem; color: var(--muted-foreground); font-size: 0.9rem; line-height: 1.5; }
+@media (max-width: 640px) { .facts { grid-template-columns: minmax(0, 1fr); } }
