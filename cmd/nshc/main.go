@@ -45,6 +45,14 @@ Main path:
                                         the local loop: keep a stand-in of the project on this machine, up
                                         to date with cloud.ts, and serve its entry. It has its own data and
                                         touches neither the write end nor a cloud account
+  nshc farm [--on headless,linux,windows,android,...] [--here] [-- <nsh test flags>]
+                                        run the app's tests (nsh test) on each device. Every device gets
+                                        the app's sources and a backend of its own next to it: the
+                                        project's members, no records, gone after the run. Devices this
+                                        machine has run here (headless, web, tui, and its own desktop).
+                                        With NSHC_AWS_REMOTE=1, linux and windows run on a virtual machine
+                                        each (EC2) and android on a phone of AWS Device Farm (--device
+                                        <name>), in your account; --here keeps everything on this machine
   nshc deploy [--target cf|aws|docker]  create or update the write end: the database, a grown model
                                         (new collections, new fields with a default), the site's files.
                                         A first deploy without --target takes the first of cf, aws,
@@ -150,6 +158,8 @@ func main() {
 		err = cmdEntryRole(ctx, dir, args[1:])
 	case "serve":
 		err = cmdServe(ctx, dir, args[1:])
+	case "farm":
+		err = cmdFarm(ctx, dir, args[1:])
 	case "conformance":
 		err = cmdConformance(ctx, dir, args[1:])
 	default:

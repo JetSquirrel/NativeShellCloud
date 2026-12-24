@@ -47,4 +47,10 @@ Native Shell Cloud POC 每一项验证的做法、实测数字和没做到的部
   - 没做到：没有部署到真实的 Cloudflare 或 AWS 上验证（Lambda 函数 URL 自身的跨域设置是否会干扰没有测）；`configure()` 只在 Node 里用假的 `fetch` 和存储测过，没有在真实的 nsh 宿主里跑；nsh 的 `nsh.json` 主机白名单对运行时填写的地址怎么放开，没有验证。
   - 没有发信配置的入口（noop 报告 C3）：`nshc deploy` 在入口应答之后多打一行 `Sign-in`，说明这个入口对验证码请求应答 `503 mail_not_configured`，并给出办法：设置 `NSHC_MAIL_FROM` 后重新部署；docker 和本机替身另外提示 `nshc serve --target <名字> --dev-code 123456`。没有给容器加开发验证码：容器的端口可能对外开放，固定验证码等于放开登录。实测：本机 docker 目标不配发信，容器应答 503；按提示用 `nshc serve` 登录拿到令牌，同一个令牌在容器上列出记录成功（两者是同一个数据库）。`TestDockerTarget` 加了断言：配了发信不出现这行，没配则出现。
   - 同时放宽了两处登录计时测试的余量（Go 入口和 Worker 冒烟各一处）：邮件耗时 60 ms、容差 40 ms 时 CI 出现过一次 42 ms 的误报，现在是邮件 200 ms、下限 300 ms、容差 120 ms。Go 那一处连跑 45 次（含 CPU 满载）全过。
-- **未验证**：多地观察的 DNS 生效时间、大数据量下的迁移耗时与 D1 接口限额、`nsh package` 打包后的安装包、Android / Windows / Linux 宿主、真实身份关联、生产切换。真实发布以 RFC §07 的 M0–M3 测试结果为准。
+- **多设备测试 `nshc farm`（2026-12-24）**：新命令，把 nsh 应用连同它自己的测试（`nsh test`）发到各个设备上跑。每台设备拿到同一个源码包，旁边起一个只属于这次运行的后端（`cloud.ts` 的入口程序加一个临时 SQLite 文件，带项目成员、没有记录）；应用目录不被写入。设计和途中遇到的问题在 [platform.md](platform.md) §6。
+  - 本机：Todo 模板的三个测试在 `headless`、`web`、`tui`、`macos` 上各 3/3 通过（6 到 13 秒），跑完应用目录没有多出或改动任何文件。
+  - 真实 AWS 账号（`NSHC_AWS_REMOTE=1`）：`linux` 在 ap-east-1 的一台 EC2（Ubuntu 24.04，t3.large）上 3/3 通过，2 分 25 秒；`windows` 在一台 EC2（Windows Server 2022）上 3/3 通过，2 分 39 秒；`android` 在 AWS Device Farm（us-west-2）的 Google Pixel 真机（Android 17）上 3/3 通过，2 分钟。EC2 机器跑完自己关机并被删除，事后在账号里核对过状态都是 terminated；运行中途打断命令，机器也被删除（试过四次）。
+  - 远端机器不持有账号凭据，只拿到四个一小时有效的地址（读包和运行程序，写日志和结果）。桶 `nshc-farm-<账号>-<区域>` 由命令首次使用时创建，核对过：禁止一切公开访问，文件一天后过期。
+  - 新测试：打包与解包（不带状态、依赖和生成文件，拒绝越出目录的包）、`nsh.json` 白名单改写、一次完整的无界面运行（验证码不对时运行失败）、运行后端的登录存储（发码间隔、每小时上限、尝试次数、过期、会话）、设备去向、三份远端脚本的参数转义。`go vet`、`go test ./...` 全过。
+  - 没做到：iOS 真机（签名怎么交给云上主机未定）；设备只能一个接一个跑；`nshc setup` 不检查这条路要的权限；没有费用估算；测的是入口程序加 SQLite，不是某朵云上的真实目标；只用 Todo 模板跑过，带 Rust crate 的应用没试；Device Farm 上只试过它自己挑的 Pixel，`--device` 指定机型没试；Device Farm 项目 `nshc-farm` 和其中的上传文件不会自动删除。
+- **未验证**：多地观察的 DNS 生效时间、大数据量下的迁移耗时与 D1 接口限额、`nsh package` 打包后的安装包、iOS 真机、真实身份关联、生产切换。真实发布以 RFC §07 的 M0–M3 测试结果为准。
