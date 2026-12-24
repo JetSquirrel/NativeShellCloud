@@ -137,7 +137,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		return fmt.Errorf("migration %s is at phase %q; run `nshc migrate --abort` or inspect with `nshc status`", m.ID, m.Phase)
 	}
 	if o.To == src.Kind {
-		return fmt.Errorf("%s is already on %s; same-provider moves are not in the POC", src.Name, o.To)
+		return fmt.Errorf("%s is already on %s; same-provider moves are not in the POC", src.Name, provider.Spelling(o.To))
 	}
 
 	// ---------- Plan (read-only) ----------
@@ -186,14 +186,14 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	if d, err := sb.PlanMembers(ctx, e.P.Members.Emails()); err != nil {
 		return err
 	} else if !d.Empty() {
-		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", e.P.Members.Emails(), src.Name, src.Kind))
+		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", e.P.Members.Emails(), src.Name, provider.Spelling(src.Kind)))
 	}
 	pre, err := sb.Export(ctx)
 	if err != nil {
 		return err
 	}
 	links := planIdentities(pre, prov.IdentityKind())
-	e.row("Identities", "%d active member(s) · same mailbox signs in on %s", len(links), o.To)
+	e.row("Identities", "%d active member(s) · same mailbox signs in on %s", len(links), provider.Spelling(o.To))
 	size := len(mustJSON(pre))
 	e.row("Data", "%d records · %d users · ~%d KB", pre.Count(), len(pre.Users), size/1024+1)
 	blockers = append(blockers, prov.PlanBlockers(size)...)
@@ -502,7 +502,7 @@ func (e *Env) Abort(ctx context.Context) error {
 		}
 		e.printf("The switch had already happened: %s is moved and %s is open.\n", src.Name, tgt.Name)
 		e.row("Active", "%-9s %s  (local state repaired; nothing was rolled back)", tgt.Name, tgt.URL())
-		e.printf("To go back to %s, run `nshc migrate --to %s`.\n", e.label(src.Kind), src.Kind)
+		e.printf("To go back to %s, run `nshc migrate --to %s`.\n", e.label(src.Kind), provider.Spelling(src.Kind))
 		return nil
 	}
 	return e.fail(ctx, sb, tb, errors.New("aborted by user"))

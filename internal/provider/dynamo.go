@@ -14,16 +14,16 @@ import (
 
 func init() { Register(dynamo{}) }
 
-// KeyDDBEndpoint names a DynamoDB stand-in for dynamo targets that are not
-// in an account. Default: the local nshc-ddb container.
+// KeyDDBEndpoint names a DynamoDB stand-in for aws/dynamodb targets that are
+// not in an account. Default: the local nshc-ddb container.
 const KeyDDBEndpoint = "NSHC_DDB_ENDPOINT"
 
-// dynamoPolicy is the inline policy of a dynamo target's Lambda role.
+// dynamoPolicy is the inline policy of an aws/dynamodb target's Lambda role.
 const dynamoPolicy = "dynamo-table"
 
-// dynamo is the AWS target that costs nothing while nobody uses it: one
-// DynamoDB table billed by the request, behind the same Go entry function as
-// an aws target. There is no server to keep running and no address to rent.
+// dynamo is AWS with the collections in DynamoDB: one table billed by the
+// request, behind the same Go entry function as with PostgreSQL (aws). There
+// is no server to keep running, and it costs nothing while nobody uses it.
 //
 // What it gives up is row-level security. DynamoDB has none, so the entry
 // scopes each caller to their own records, as the Worker does on Cloudflare;
@@ -35,15 +35,16 @@ const dynamoPolicy = "dynamo-table"
 type dynamo struct{}
 
 func (dynamo) Kind() string       { return backend.DynamoKind }
-func (dynamo) NamePrefix() string { return backend.DynamoKind }
+func (dynamo) NamePrefix() string { return "aws" }
 
 // IdentityKind is the one of every target behind the Go entry function.
 func (dynamo) IdentityKind() string { return "aws" }
 
 func (dynamo) Caps() model.CapSet {
 	return model.CapSet{
-		Caps: []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite},
-		Why:  map[string]string{model.CapOwnerRLS: "DynamoDB has no row-level security; the entry scopes rows, the table does not"},
+		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite},
+		Why:    map[string]string{model.CapOwnerRLS: "DynamoDB has no row-level security; the entry scopes rows, the table does not"},
+		Native: map[string]string{"auth": "SES", "collection": "DynamoDB", "site": "Lambda package", "api": "Lambda"},
 	}
 }
 

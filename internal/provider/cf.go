@@ -30,6 +30,7 @@ func (cf) Caps() model.CapSet {
 		Why: map[string]string{
 			model.CapOwnerRLS: "D1 has no row-level security; isolation on CF is enforced by the generated Worker only",
 		},
+		Native: map[string]string{"auth": "Email Service", "collection": "D1", "site": "Workers static assets", "api": "Worker"},
 	}
 }
 

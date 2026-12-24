@@ -45,7 +45,7 @@ case "$1 $2" in
   "sesv2 get-email-identity")
     case " ` + verified + ` " in *" $4 "*) echo '{"VerifiedForSendingStatus":true}' ;; *) echo "An error occurred (NotFoundException)" >&2; exit 254 ;; esac ;;
   "sesv2 get-account") echo '{"ProductionAccessEnabled":false}' ;;
-  "rds describe-db-instances"|"lambda list-functions"|"iam list-roles") echo '{}' ;;
+  "rds describe-db-instances"|"dynamodb list-tables"|"lambda list-functions"|"iam list-roles") echo '{}' ;;
   *) echo "unexpected call: $*" >&2; exit 1 ;;
 esac
 `
@@ -100,6 +100,25 @@ func TestAWSReadyNamesWhatIsMissing(t *testing.T) {
 	}
 	if !strings.Contains(r.Fix, `"arn:aws:iam::000000000000:role/nshc-*"`) {
 		t.Errorf("policy does not narrow roles:\n%s", r.Fix)
+	}
+}
+
+// With DynamoDB nothing is asked about a database instance or its network.
+func TestDynamoReady(t *testing.T) {
+	dir := setupAWS(t, "arn:aws:iam::000000000000:user/dev", "dynamodb:CreateTable", "")
+	r := dynamo{}.Ready(context.Background(), mapCreds{KeyAWSRemote: "1"})
+	if got := find(t, r, "DynamoDB table"); got.State != CheckMissing || !strings.Contains(got.Detail, "dynamodb:CreateTable") {
+		t.Errorf("table: %+v", got)
+	}
+	if len(r.Missing()) != 1 {
+		t.Errorf("missing: %+v", r.Missing())
+	}
+	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	if s := string(calls) + r.Fix; strings.Contains(s, "rds:") || strings.Contains(s, "ec2") {
+		t.Errorf("RDS or EC2 was asked about:\n%s", s)
+	}
+	if !strings.Contains(r.Fix, `"arn:aws:dynamodb:*:000000000000:table/nshc-*/index/*"`) {
+		t.Errorf("policy:\n%s", r.Fix)
 	}
 }
 

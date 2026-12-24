@@ -64,25 +64,37 @@ type Preparer interface {
 
 // ---- AWS ------------------------------------------------------------------
 
-// awsActions is every IAM action deploying, updating and destroying an aws
-// target makes with the aws command line, by the service it belongs to. res
-// is the name of a resource of the kind nshc makes, for the simulation and
-// the policy; "" where the service does not scope by name.
-var awsActions = []struct {
+// awsGroup is the IAM actions deploying, updating and destroying an AWS
+// target makes on one service. res is the name of a resource of the kind
+// nshc makes, for the simulation and the policy; "" where the service does
+// not scope by name.
+type awsGroup struct {
 	name    string
 	res     string
 	actions []string
-}{
+}
+
+// awsActions is what a target with PostgreSQL needs.
+var awsActions = append([]awsGroup{
 	{"RDS database", "", []string{"rds:CreateDBInstance", "rds:DescribeDBInstances", "rds:DeleteDBInstance"}},
 	{"EC2 security group", "", []string{"ec2:DescribeVpcs", "ec2:DescribeSecurityGroups", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:DeleteSecurityGroup"}},
+}, awsEntryActions...)
+
+// dynamoActions is what a target with DynamoDB needs.
+var dynamoActions = append([]awsGroup{
+	{"DynamoDB table", "arn:%s:dynamodb:*:%s:table/nshc-*", []string{"dynamodb:CreateTable", "dynamodb:DescribeTable", "dynamodb:UpdateTimeToLive", "dynamodb:DeleteTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:BatchWriteItem"}},
+}, awsEntryActions...)
+
+// awsEntryActions is what the Lambda in front of either needs.
+var awsEntryActions = []awsGroup{
 	{"Lambda function", "arn:%s:lambda:*:%s:function:nshc-*", []string{"lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:CreateFunction", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:GetFunctionUrlConfig", "lambda:CreateFunctionUrlConfig", "lambda:AddPermission", "lambda:DeleteFunction"}},
 	{"IAM role of the function", "arn:%s:iam::%s:role/nshc-*", []string{"iam:GetRole", "iam:CreateRole", "iam:PassRole", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRolePolicy", "iam:DeleteRole"}},
 	{"CloudWatch log group", "arn:%s:logs:*:%s:log-group:/aws/lambda/nshc-*", []string{"logs:DeleteLogGroup"}},
 }
 
-// awsPolicy is the least an identity needs to deploy and destroy aws
-// targets. Resources are narrowed to nshc's names where the service allows it.
-func awsPolicy(partition, account string) string {
+// awsPolicy is the least an identity needs to deploy and destroy targets
+// that need groups. Resources are narrowed to nshc's names where the service allows it.
+func awsPolicy(groups []awsGroup, partition, account string) string {
 	type stmt struct {
 		Sid      string
 		Effect   string
@@ -90,13 +102,16 @@ func awsPolicy(partition, account string) string {
 		Resource any
 	}
 	var st []stmt
-	for i, g := range awsActions {
+	for i, g := range groups {
 		var res any = "*"
 		if g.res != "" {
 			r := fmt.Sprintf(g.res, partition, account)
 			res = r
 			if strings.Contains(r, ":log-group:") {
 				res = []string{r, r + ":*"}
+			}
+			if strings.Contains(r, ":table/") {
+				res = []string{r, r + "/index/*"}
 			}
 		}
 		st = append(st, stmt{Sid: fmt.Sprintf("Nshc%d", i+1), Effect: "Allow", Action: g.actions, Resource: res})
@@ -115,6 +130,18 @@ func (p aws) Ready(ctx context.Context, c Credentials) Readiness {
 		r.add("Entry function", CheckNote, "not deployed by nshc with %s alone: pass --entry-cmd, or set %s=1", KeyPGURL, KeyAWSRemote)
 		return r
 	}
+	return awsReady(ctx, c, awsActions, true)
+}
+
+func (dynamo) Ready(ctx context.Context, c Credentials) Readiness {
+	return awsReady(ctx, c, dynamoActions, false)
+}
+
+// awsReady looks at the account behind the aws command line: whether it may
+// do what groups lists, and, for a database instance, has a network for it.
+func awsReady(ctx context.Context, c Credentials, groups []awsGroup, vpc bool) Readiness {
+	var r Readiness
+	p := aws{}
 	if !p.remote(c) {
 		r.add(KeyAWSRemote, CheckNote, "not set: aws targets are local stand-ins. The account is checked below all the same")
 	}
@@ -134,16 +161,18 @@ func (p aws) Ready(ctx context.Context, c Credentials) Readiness {
 	if f := strings.SplitN(who.Arn, ":", 3); len(f) == 3 {
 		partition = f[1]
 	}
-	r.Fix = awsPolicy(partition, who.Account)
+	r.Fix = awsPolicy(groups, partition, who.Account)
 
-	var vpcs struct{ Vpcs []struct{ VpcId string } }
-	switch err := a.run(ctx, &vpcs, "ec2", "describe-vpcs", "--filters", "Name=is-default,Values=true"); {
-	case err != nil:
-		r.add("Default VPC", CheckUnknown, "%v", err)
-	case len(vpcs.Vpcs) == 0:
-		r.add("Default VPC", CheckMissing, "region %s has none to put the database in", a.region)
-	default:
-		r.add("Default VPC", CheckOK, "%s", vpcs.Vpcs[0].VpcId)
+	if vpc {
+		var vpcs struct{ Vpcs []struct{ VpcId string } }
+		switch err := a.run(ctx, &vpcs, "ec2", "describe-vpcs", "--filters", "Name=is-default,Values=true"); {
+		case err != nil:
+			r.add("Default VPC", CheckUnknown, "%v", err)
+		case len(vpcs.Vpcs) == 0:
+			r.add("Default VPC", CheckMissing, "region %s has none to put the database in", a.region)
+		default:
+			r.add("Default VPC", CheckOK, "%s", vpcs.Vpcs[0].VpcId)
+		}
 	}
 
 	// The root user is not simulated: it may do everything.
@@ -157,7 +186,7 @@ func (p aws) Ready(ctx context.Context, c Credentials) Readiness {
 			principal = fmt.Sprintf("arn:%s:iam::%s:role/%s", partition, who.Account, name)
 		}
 		blind := false
-		for _, g := range awsActions {
+		for _, g := range groups {
 			args := append([]string{"iam", "simulate-principal-policy", "--policy-source-arn", principal, "--action-names"}, g.actions...)
 			if g.res != "" {
 				args = append(args, "--resource-arns", strings.Replace(strings.Replace(fmt.Sprintf(g.res, partition, who.Account), "nshc-*", "nshc-setup-check", 1), ":*:", ":"+a.region+":", 1))
@@ -184,8 +213,12 @@ func (p aws) Ready(ctx context.Context, c Credentials) Readiness {
 		if blind {
 			// Without iam:SimulatePrincipalPolicy only reading can be tried.
 			r.add("Permissions", CheckUnknown, "this identity may not simulate its own policies (iam:SimulatePrincipalPolicy), so only reading was tried; creating is proved by the first deploy")
+			data := []string{"DynamoDB table", "dynamodb", "list-tables", "--max-items", "1"}
+			if vpc {
+				data = []string{"RDS database", "rds", "describe-db-instances", "--max-items", "1"}
+			}
 			for _, probe := range [][]string{
-				{"RDS database", "rds", "describe-db-instances", "--max-items", "1"},
+				data,
 				{"Lambda function", "lambda", "list-functions", "--max-items", "1"},
 				{"IAM role of the function", "iam", "list-roles", "--max-items", "1"},
 			} {

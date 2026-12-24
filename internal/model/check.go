@@ -21,6 +21,9 @@ const (
 type CapSet struct {
 	Caps []string
 	Why  map[string]string // capability it lacks -> why
+	// Native names, for each of Services, the product that is behind it on
+	// this kind of target.
+	Native map[string]string
 }
 
 // Blocker is one missing capability, with the cloud.ts location needing it.

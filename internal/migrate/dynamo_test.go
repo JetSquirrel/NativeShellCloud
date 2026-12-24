@@ -81,8 +81,8 @@ func TestRoundTripDynamo(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := newEnv(t, dir)
-	if e.S.Active != "dynamo-02" || e.S.Target("dynamo-01").Status != "isolated" {
-		t.Fatalf("active = %s, dynamo-01 is %s", e.S.Active, e.S.Target("dynamo-01").Status)
+	if e.S.Active != "aws-02" || e.S.Target("aws-01").Status != "isolated" {
+		t.Fatalf("active = %s, aws-01 is %s", e.S.Active, e.S.Target("aws-01").Status)
 	}
 	ddb, done := api()
 	Ad, Bd := backend.SimIdentity("aws", "a@x.io"), backend.SimIdentity("aws", "b@x.io")
@@ -132,7 +132,7 @@ func TestRoundTripDynamo(t *testing.T) {
 	if len(lb) != 1 || lb[0].ID != T3.ID {
 		t.Errorf("B after return: %+v", lb)
 	}
-	old, err := e.Open(ctx, e.S.Target("dynamo-02"))
+	old, err := e.Open(ctx, e.S.Target("aws-02"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestRoundTripDynamo(t *testing.T) {
 	}
 
 	// The old end is deleted with its table.
-	if err := newEnv(t, dir).Destroy(ctx, "dynamo-02", false); err != nil {
+	if err := newEnv(t, dir).Destroy(ctx, "aws-02", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := old.State(ctx); err == nil {

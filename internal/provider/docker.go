@@ -36,7 +36,13 @@ func (docker) NamePrefix() string { return "docker" }
 // IdentityKind is the one of every PostgreSQL target: the schema is the same.
 func (docker) IdentityKind() string { return "aws" }
 
-func (docker) Caps() model.CapSet { return aws{}.Caps() }
+// Caps are those of a PostgreSQL target on AWS: the database and the entry
+// are the same. What stands around them differs.
+func (docker) Caps() model.CapSet {
+	set := aws{}.Caps()
+	set.Native = map[string]string{"auth": "your SMTP server", "collection": "your PostgreSQL", "site": "container image", "api": "container"}
+	return set
+}
 
 func (docker) Real(c Credentials) bool { return c.Lookup("", KeyPGURL) != "" }
 

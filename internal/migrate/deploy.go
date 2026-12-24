@@ -150,7 +150,7 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		for _, b := range blockers {
 			e.printf("✗ %s\n", b)
 		}
-		return fmt.Errorf("target %s cannot run this app; nothing was created", kind)
+		return fmt.Errorf("target %s cannot run this app; nothing was created", provider.Spelling(kind))
 	}
 	digest, err := project.SourceDigest(e.Dir)
 	if err != nil {
@@ -164,10 +164,10 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	if preview != "" {
 		active = e.S.Preview(preview)
 		if active != nil && active.Kind != kind {
-			return fmt.Errorf("preview %s is %s (%s); use another label, or `nshc destroy %s` and deploy it again", preview, active.Name, active.Kind, active.Name)
+			return fmt.Errorf("preview %s is %s (%s); use another label, or `nshc destroy %s` and deploy it again", preview, active.Name, provider.Spelling(active.Kind), active.Name)
 		}
 	} else if active != nil && active.Kind != kind {
-		return fmt.Errorf("the write end is %s (%s); move it with `nshc migrate --to %s`", active.Name, active.Kind, kind)
+		return fmt.Errorf("the write end is %s (%s); move it with `nshc migrate --to %s`", active.Name, provider.Spelling(active.Kind), provider.Spelling(kind))
 	}
 	// A record made as a stand-in names a file or a local database, and one
 	// made in an account names resources there. Run where the other is in
@@ -211,7 +211,7 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 				for _, m := range miss {
 					e.printf("✗ %s: %s\n", m.Name, m.Detail)
 				}
-				return fmt.Errorf("the account is not ready for a %s target; `nshc setup %s` says what to ask for. Nothing was created", kind, kind)
+				return fmt.Errorf("the account is not ready for a %s target; `nshc setup %s` says what to ask for. Nothing was created", provider.Spelling(kind), provider.Spelling(kind))
 			}
 		}
 	} else {

@@ -18,8 +18,8 @@ import (
 	"nshc/internal/model"
 )
 
-// DynamoKind is the kind of a DynamoDB target (--target dynamo).
-const DynamoKind = "dynamo"
+// DynamoKind is the kind of an AWS target whose collections are in DynamoDB.
+const DynamoKind = "aws/dynamodb"
 
 // dynamoIdentity is the identity namespace of a DynamoDB target: the one of
 // every target behind the Go entry function, so a member's identity there

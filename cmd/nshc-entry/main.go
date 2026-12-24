@@ -3,7 +3,7 @@
 //
 //	NSHC_MODEL         the app model (generated/model.json), as JSON
 //	NSHC_DATABASE_URL  PostgreSQL DSN of the target, with the nshc_entry role
-//	NSHC_DYNAMO_TABLE  instead of a DSN: the DynamoDB table of a dynamo target, in
+//	NSHC_DYNAMO_TABLE  instead of a DSN: the DynamoDB table of the target, in
 //	                   the function's own region and reached with its role
 //	NSHC_MAIL_FROM     sender of sign-in codes: through SES (NSHC_MAIL_REGION), or
 //	                   through the mail server of NSHC_SMTP_URL when that is set

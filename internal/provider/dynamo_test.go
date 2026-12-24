@@ -12,7 +12,7 @@ import (
 	"nshc/internal/project"
 )
 
-// A dynamo target in an account is a table and a Lambda whose role reaches
+// An aws/dynamodb target in an account is a table and a Lambda whose role reaches
 // that table and nothing else. The record keeps the region it was made in.
 func TestDynamoDeployEntry(t *testing.T) {
 	if _, err := entryBinary("arm64"); err != nil {
@@ -22,11 +22,11 @@ func TestDynamoDeployEntry(t *testing.T) {
 	dir := fakeAWS(t)
 	p := dynamo{}
 	s := &Project{Dir: t.TempDir(), Slug: "ddbtest", App: testApp(t), Log: func(string) {}, Creds: mapCreds{KeyAWSRemote: "1"}}
-	loc, err := p.Allocate(ctx, s, "dynamo-01")
-	if err != nil || loc != "xx-test-1/nshc-ddbtest-dynamo-01" {
+	loc, err := p.Allocate(ctx, s, "aws-01")
+	if err != nil || loc != "xx-test-1/nshc-ddbtest-aws-01" {
 		t.Fatalf("locator = %q (%v)", loc, err)
 	}
-	tg := &project.Target{Name: "dynamo-01", Kind: "dynamo", Locator: loc}
+	tg := &project.Target{Name: "aws-01", Kind: "aws/dynamodb", Locator: loc}
 	// The machine works in another region now; the target stays where it is.
 	s.Creds = mapCreds{KeyAWSRemote: "1", KeyAWSRegion: "yy-other-2"}
 	origin, err := p.DeployEntry(ctx, s, tg)
@@ -34,11 +34,11 @@ func TestDynamoDeployEntry(t *testing.T) {
 		t.Fatalf("origin = %q (%v)", origin, err)
 	}
 	env, _ := os.ReadFile(filepath.Join(dir, "env.json"))
-	if !strings.Contains(string(env), `"NSHC_DYNAMO_TABLE":"nshc-ddbtest-dynamo-01"`) || strings.Contains(string(env), "NSHC_DATABASE_URL") {
+	if !strings.Contains(string(env), `"NSHC_DYNAMO_TABLE":"nshc-ddbtest-aws-01"`) || strings.Contains(string(env), "NSHC_DATABASE_URL") {
 		t.Errorf("the function's environment: %s", env)
 	}
 	policy, _ := os.ReadFile(filepath.Join(dir, "policy-"+dynamoPolicy))
-	if !strings.Contains(string(policy), "arn:aws:dynamodb:xx-test-1:123456789012:table/nshc-ddbtest-dynamo-01") {
+	if !strings.Contains(string(policy), "arn:aws:dynamodb:xx-test-1:123456789012:table/nshc-ddbtest-aws-01") {
 		t.Errorf("the role's policy does not name the table in its region: %s", policy)
 	}
 	for _, never := range []string{"DeleteTable", "Scan", "dynamodb:*", `"Resource":"*"`, "BatchWriteItem"} {
@@ -63,8 +63,8 @@ func TestDynamoRecordAndSwitchMustAgree(t *testing.T) {
 	dir := fakeAWS(t)
 	p := dynamo{}
 	s := &Project{Dir: t.TempDir(), Slug: "x", App: testApp(t), Log: func(string) {}, Creds: mapCreds{}}
-	cloud := &project.Target{Name: "dynamo-01", Kind: "dynamo", Locator: "xx-test-1/nshc-x-dynamo-01"}
-	local := &project.Target{Name: "dynamo-02", Kind: "dynamo", Locator: "nshc-x-dynamo-02"}
+	cloud := &project.Target{Name: "aws-01", Kind: "aws/dynamodb", Locator: "xx-test-1/nshc-x-aws-01"}
+	local := &project.Target{Name: "aws-02", Kind: "aws/dynamodb", Locator: "nshc-x-aws-02"}
 	if _, err := p.Open(ctx, s, cloud); err == nil || !strings.Contains(err.Error(), "NSHC_AWS_REMOTE=1") {
 		t.Errorf("a table in an account, opened without the switch: %v", err)
 	}
@@ -98,7 +98,7 @@ export default app({
 	if err != nil {
 		t.Fatal(err)
 	}
-	bl, err := Check(app, []string{"dynamo"})
+	bl, err := Check(app, []string{"aws/dynamodb"})
 	if err != nil || len(bl) != 1 || bl[0].Cap != model.CapOwnerRLS || !strings.Contains(bl[0].Why, "row-level security") {
 		t.Errorf("blockers = %+v (%v)", bl, err)
 	}

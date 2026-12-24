@@ -11,12 +11,13 @@ before using it for anything you care about. What was measured is in [verificati
 | Variable | Effect |
 |---|---|
 | `NSHC_CF_REMOTE=1` | `cf` targets are real D1 databases, reached through the D1 REST API. Needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` |
-| `NSHC_PG_URL=<admin url>` | `aws` targets are databases on that PostgreSQL server instead of the Docker one |
-| `NSHC_AWS_REMOTE=1` | `aws` targets are made in the AWS account by nshc, through the `aws` command line and its credentials: an RDS PostgreSQL instance for the project (unless `NSHC_PG_URL` names a server) and a Lambda with a function URL per target. Region: `NSHC_AWS_REGION`, or the CLI's own |
+| `NSHC_PG_URL=<admin url>` | `aws` targets are on PostgreSQL, as databases on that server instead of the Docker one |
+| `NSHC_AWS_REMOTE=1` | `aws` targets are made in the AWS account by nshc, through the `aws` command line and its credentials: a DynamoDB table per target, or with `aws/postgres` an RDS PostgreSQL instance for the project (unless `NSHC_PG_URL` names a server), and a Lambda with a function URL per target. Region: `NSHC_AWS_REGION`, or the CLI's own |
 
-With `NSHC_AWS_REMOTE=1`, a `dynamo` target is a DynamoDB table (billed by the request) and a Lambda in the same
-account, and `NSHC_PG_URL` plays no part in it. Without the switch it is a table in a local DynamoDB container
-(`nshc-ddb`, or the endpoint of `NSHC_DDB_ENDPOINT`).
+`--target aws` takes DynamoDB for a new target, and PostgreSQL when `cloud.ts` asks the database to enforce ownership
+or `NSHC_PG_URL` is set. A target that exists stays on the database it has. `--target aws/dynamodb` and
+`--target aws/postgres` choose. Without `NSHC_AWS_REMOTE` the table is in a local DynamoDB container (`nshc-ddb`, or
+the endpoint of `NSHC_DDB_ENDPOINT`).
 
 A shell that merely holds a Cloudflare token creates nothing: `NSHC_CF_REMOTE` must be set as well. `nshc deploy`
 and `nshc migrate` print which kind each target is before asking for confirmation.
@@ -29,17 +30,17 @@ Keep tokens, database URLs and DSN files outside the repository, mode 600. `.git
 `nshc` creates and migrates **databases**. The **entries** in front of them are deployed by two scripts, which
 `nshc migrate` can call at the right moment:
 
-| Step | Cloudflare | AWS |
+| Step | Cloudflare | AWS, with PostgreSQL (`aws/postgres`) |
 |---|---|---|
-| Database | `NSHC_CF_REMOTE=1 nshc deploy --target cf` creates the D1 database | `NSHC_AWS_REMOTE=1 nshc deploy --target aws` creates the RDS instance `nshc-<project>` the first time (5 to 10 minutes) and a database on it. With `NSHC_PG_URL` the database goes on that server |
+| Database | `NSHC_CF_REMOTE=1 nshc deploy --target cf` creates the D1 database | `NSHC_AWS_REMOTE=1 nshc deploy --target aws/postgres` creates the RDS instance `nshc-<project>` the first time (5 to 10 minutes) and a database on it. With `NSHC_PG_URL` the database goes on that server |
 | Entry | `nshc deploy` and `nshc migrate` do it (Worker `nshc-<project>-<target>`, site files included), then attach the project's endpoint as a custom domain. `scripts/cf-worker-deploy.sh <project> <worker name> [mail from]` remains for a Worker name of your choice | With `NSHC_AWS_REMOTE=1`, `nshc deploy` and `nshc migrate` do it: Lambda `nshc-<project>-<target>` (the entry function carried inside nshc, the site's files, the RDS CA bundle), its IAM role, a public function URL, and a database role of that target alone with a new password at every deploy. Without the switch: `nshc entry-role > entry.dsn`, then `scripts/aws-entry-deploy.sh` |
 | Mail | A domain onboarded to Cloudflare Email Service | A verified SES sender. In the SES sandbox the recipient must be verified too |
 | Fixed address | A Worker custom domain, attached by nshc | Not done by nshc. A CNAME to a CloudFront distribution in front of the Function URL, with an ACM certificate in us-east-1 |
 
 Cloudflare token permissions that were needed: Workers Scripts edit, D1 edit, and DNS edit on the zone of the fixed
-hostname. AWS permissions: RDS, EC2 security groups, Lambda, IAM role creation, CloudWatch Logs deletion, SES send; CloudFront and ACM for a fixed hostname.
+hostname. AWS permissions: DynamoDB, or RDS and EC2 security groups; Lambda, IAM role creation, CloudWatch Logs deletion, SES send; CloudFront and ACM for a fixed hostname.
 
-`nshc setup aws`, `nshc setup cf` and `nshc setup docker` check all of this before anything is made, and only by
+`nshc setup aws` (or `aws/postgres`), `nshc setup cf` and `nshc setup docker` check all of this before anything is made, and only by
 reading. For AWS every action a deploy and a destroy make is asked of IAM's policy simulator, and `--policy` prints
 the policy to hand an administrator; for Cloudflare, which has no dry run, the token is verified and D1 and Workers
 are read, and whether it may edit them stays open until the first deploy. The first `nshc deploy` to a real account
@@ -47,7 +48,7 @@ runs the same checks and stops before creating anything when one fails.
 
 ## AWS without a server: DynamoDB
 
-`NSHC_AWS_REMOTE=1 nshc deploy --target dynamo` makes two things, both billed by the request: the table
+`NSHC_AWS_REMOTE=1 nshc deploy --target aws` makes two things, both billed by the request: the table
 `nshc-<project>-<target>` (on-demand capacity) and the Lambda of the same name with its function URL. There is no
 instance, no security group and no public address of a database. The table's region is the one of the first
 deploy and is kept in the target's record, so later commands reach it whichever region the shell works in.
@@ -59,9 +60,6 @@ deploy and is kept in the target's record, so later commands reach it whichever 
   records, and that is the entry's doing, as it is the Worker's on Cloudflare. A write is one transaction that also
   checks the write state and that the caller is still an active member, so a freeze or a removal stops a write
   that is already on its way.
-- **Not checked by `nshc setup`.** The account needs `dynamodb:CreateTable`, `DescribeTable`, `DeleteTable`,
-  `UpdateTimeToLive` and the item actions on `table/nshc-*`, beside what an `aws` target needs for its Lambda. A
-  missing one shows at the first deploy.
 - **Verified so far.** On the local stand-in (DynamoDB Local): the protocol's conformance checks, and migrations
   from Cloudflare and from PostgreSQL and back. On an AWS account (`ap-east-1`, 2026-12-24): a first deploy, a
   deploy in place, reads and writes through the function URL under the Lambda's own role, and a destroy that left
