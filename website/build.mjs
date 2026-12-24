@@ -273,7 +273,6 @@ const table = (cols, rows, strongLast = false) => `
       </div>`;
 
 // Loaded without blocking: where Google's font server is slow or blocked, the page shows in the system font.
-const FONT = 'https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&amp;display=swap';
 const BARS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 7h14M3 13h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 // The frame every page shares. path is '' for the home page, 'guide/' for the
@@ -324,10 +323,7 @@ function frame(c, lang, path, title, description, main) {
 <link rel="alternate" hreflang="${zh ? 'en' : 'zh-CN'}" href="${other}">
 <link rel="icon" href="${up}assets/favicon.svg" type="image/svg+xml">
 <script>(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(!d)document.documentElement.classList.add('light')}catch(e){}})()</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="${FONT}" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="${FONT}"></noscript>
+<link rel="preload" href="${up}assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${up}assets/site.css">
 </head>
 <body>

@@ -1,3 +1,7 @@
+/* Figtree (SIL Open Font License), the Latin subset, served from this site so
+   that a page shows it at first paint, with no change of font while it loads. */
+@font-face { font-family: "Figtree"; font-style: normal; font-weight: 300 700; font-display: swap; src: url("figtree-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 /* Native Shell Cloud website. The design language is Native Shell's (nsh.dev): one ink
    blue-black ground (white in light), one citrus accent, tinted status
    colours, hierarchy from type, hairlines and surface depth. See README.md. */
@@ -643,3 +647,4 @@ html[lang^="zh"] .site-nav__links .drop__inner a { font-weight: 400; }
 .facts dd small { margin-inline-start: 0.35rem; color: var(--muted-foreground); font-family: var(--font); font-size: 0.9rem; font-weight: 400; letter-spacing: 0; }
 .facts dt { max-width: 17rem; margin-top: 0.6rem; color: var(--muted-foreground); font-size: 0.9rem; line-height: 1.5; }
 @media (max-width: 640px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+.product__kicker b, .product__top b { font-family: var(--font-display); }
