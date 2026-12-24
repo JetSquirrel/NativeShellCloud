@@ -10,6 +10,10 @@ import { CODE as DOC_CODE, PAGES as DOC_PAGES, REF as DOC_REF } from './docs.mjs
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// Escaped words in which a flag, with the command before it and the target after it, is set
+// as code: `--target`, `nshc migrate --to aws`. It never breaks at its dashes.
+const say = (s) => esc(s).replace(/(?:nshc [a-z]+ (?:[a-z]+-\d+ )?)?--[a-z][a-z-]*(?: (?:cf|aws|docker)\b)?/g, '<code class="flag">$&</code>');
+
 // ---- measured data -------------------------------------------------------
 // One write a second to the fixed address during the Cloudflare -> AWS run of
 // 2026-12-22 (docs/verification.md). [seconds since `nshc migrate` started, answer].
@@ -87,8 +91,8 @@ function probe(c) {
           <p class="note">${esc(p.note)}</p>
         </div>
         <ol class="probe__list">${PROBES.map(([m, path, token, status, code], i) => `
-          <li data-method="${m}" data-path="${path}" data-token="${token}" data-status="${status}">
-            <code>${m} ${path}${token === 'made-up' ? ' <i>+ Bearer ????</i>' : ''}</code>
+          <li data-method="${m}" data-path="${esc(path)}" data-token="${token}" data-status="${status}">
+            <code>${m} ${esc(path)}${token === 'made-up' ? ' <i>+ Bearer ????</i>' : ''}</code>
             <span>${esc(p.says[i])}</span>
             <small>${esc(p.expect)} <b>${status}${code ? ' ' + code : ''}</b></small>
             <em data-got></em>
@@ -96,10 +100,6 @@ function probe(c) {
         </ol>
       </div>`;
 }
-
-const START = `make build             # bin/nshc, with the entry function inside
-scripts/demo.sh        # Cloudflare -> AWS -> Cloudflare on local stand-ins
-go test ./...`;
 
 // A small highlighter: comments, strings, numbers, and a few words per language.
 function highlight(code, lang) {
@@ -123,9 +123,12 @@ function highlight(code, lang) {
   return out + esc(code.slice(last));
 }
 
+// The three dots mark a terminal; a file or an output has only its name.
+const LIGHTS = '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>';
+
 const codePanel = (file, code, lang, c, copy = false) => `
         <div class="panel">
-          <div class="panel__bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(file)}</b>${copy ? `<button class="copy" type="button" data-copy data-done="${esc(c.closing.copied)}" data-failed="${esc(c.closing.failed)}">${esc(c.closing.copy)}</button>` : ''}</div>
+          <div class="panel__bar">${file === 'Terminal' ? LIGHTS : ''}<b>${esc(file)}</b>${copy ? `<button class="copy" type="button" data-copy data-done="${esc(c.closing.copied)}" data-failed="${esc(c.closing.failed)}">${esc(c.closing.copy)}</button>` : ''}</div>
           <pre><code>${highlight(code, lang)}</code></pre>
         </div>`;
 
@@ -146,10 +149,10 @@ function timeline(c) {
             <li><i style="background:${SWATCH[k]}"></i><span>${range}</span><code>${code}</code><span>${esc(c.timeline.legend[i])}</span></li>`).join('');
   return `
       <figure class="panel timeline" style="margin:0" data-timeline>
-        <div class="panel__bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>probe.log</b><span>${esc(c.timeline.bar)}</span><span class="tag">${esc(c.timeline.tag)}</span></div>
+        <div class="panel__bar"><b>probe.log</b><span>${esc(c.timeline.bar)}</span><span class="tag">${esc(c.timeline.tag)}</span></div>
         <div class="panel__body">
           <figcaption class="timeline__head">${esc(c.timeline.title)}</figcaption>
-          <div class="timeline__cells" role="img" aria-label="${esc(c.timeline.title)}">${cells}</div>
+          <div class="timeline__cells" role="img" aria-label="${esc(c.timeline.title)}" data-cells>${cells}</div>
           <div class="timeline__axis" aria-hidden="true">${[0, 29, 46, 57].map(tick).join('')}</div>
           <p class="timeline__readout" data-readout aria-live="polite">${esc(c.timeline.idle)}</p>
           <ul class="timeline__legend">${legend}
@@ -214,12 +217,11 @@ function demo(c) {
   return `
   <section class="band band--tinted" id="demo">
     <div class="band__inner">
-      <p class="kicker">${esc(d.kicker)}</p>
       <h2>${esc(d.title)}</h2>
       <p class="lead">${esc(d.lead)}</p>
       <div class="split">
         <div class="panel demo" data-demo data-state="boot">
-          <div class="panel__bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(d.bar)}</b><span class="tag is-out" data-demo-tag>${esc(d.tagOut)}</span></div>
+          <div class="panel__bar"><b>${esc(d.bar)}</b><span class="tag is-out" data-demo-tag>${esc(d.tagOut)}</span></div>
           <div class="panel__body">
             <noscript><p class="demo__hint">${esc(d.noscript)}</p></noscript>
             <form class="demo__form" data-step="out">
@@ -264,10 +266,14 @@ const table = (cols, rows, strongLast = false) => `
         <table>
           <thead><tr>${cols.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((r) => `
-            <tr>${r.map((d, i) => `<td>${strongLast && i === r.length - 1 ? `<strong>${esc(d)}</strong>` : esc(d)}</td>`).join('')}</tr>`).join('')}
+            <tr>${r.map((d, i) => `<td class="is-prose" data-th="${esc(cols[i])}">${strongLast && i === r.length - 1 ? `<strong>${esc(d)}</strong>` : esc(d)}</td>`).join('')}</tr>`).join('')}
           </tbody>
         </table>
       </div>`;
+
+// Loaded without blocking: where Google's font server is slow or blocked, the page shows in the system font.
+const FONT = 'https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&amp;display=swap';
+const BARS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 7h14M3 13h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 // The frame every page shares. path is '' for the home page, 'guide/' for the
 // guide and 'docs/' or 'docs/<page>/' for the docs, any number of directories
@@ -297,7 +303,8 @@ function frame(c, lang, path, title, description, main) {
 <script>(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(!d)document.documentElement.classList.add('light')}catch(e){}})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&display=swap">
+<link rel="stylesheet" href="${FONT}" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="${FONT}"></noscript>
 <link rel="stylesheet" href="${up}assets/site.css">
 </head>
 <body>
@@ -315,8 +322,21 @@ function frame(c, lang, path, title, description, main) {
     <div class="site-nav__end">
       <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
       <a class="lang-link" href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
-      <a class="nav-btn" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
+      ${section ? '' : `<a class="nav-btn nav-btn--docs" href="${at}docs/">${esc(c.docs.nav)}</a>`}
       <a class="nav-btn nav-btn--primary" href="${at}docs/start/">${esc(c.start)}</a>
+      <details class="nav-menu" data-menu>
+        <summary aria-label="${esc(c.nav.menu)}">${BARS}</summary>
+        <nav aria-label="${esc(c.nav.menu)}">
+          <a href="${at}#how">${esc(c.nav.how)}</a>
+          <a href="${at}#demo">${esc(c.nav.demo)}</a>
+          <a href="${at}#migration">${esc(c.nav.migration)}</a>
+          <a href="${at}#security">${esc(c.nav.security)}</a>
+          <a class="is-first" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
+          <a href="${at}guide/"${current('guide')}>${esc(c.nav.guide)}</a>
+          <a class="is-first" href="${GITHUB}">GitHub</a>
+          <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
+        </nav>
+      </details>
     </div>
   </div>
 </header>
@@ -381,7 +401,8 @@ const GUIDE_CMD = {
 export CLOUDFLARE_ACCOUNT_ID=...
 
 NSHC_CF_REMOTE=1 NSHC_MAIL_FROM=login@example.com nshc deploy --target cf`,
-  aws: `NSHC_AWS_REMOTE=1 NSHC_AWS_REGION=ap-east-1 NSHC_MAIL_FROM=login@example.com nshc deploy --target aws`,
+  aws: `NSHC_AWS_REMOTE=1 NSHC_AWS_REGION=ap-east-1 \\
+  NSHC_MAIL_FROM=login@example.com nshc deploy --target aws`,
   docker: `export NSHC_PG_URL=postgres://admin:...@db.example.com:5432/postgres
 export NSHC_SMTP_URL=smtp://user:...@mail.example.com:587
 
@@ -397,17 +418,19 @@ nshc destroy cf-01`;
 
 const rowList = (rows) => `
           <ul class="rows rows--guide">${rows.map(([k, v]) => `
-            <li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('')}
+            <li><b>${esc(k)}</b><span>${say(v)}</span></li>`).join('')}
           </ul>`;
 
 function guide(c, lang) {
   const g = c.guide;
-  const band = (id, tinted, kicker, title, lead, rows, code) => `
+  const band = (id, tinted, target, title, lead, rows, code) => `
   <section class="band${tinted ? ' band--tinted' : ''}" id="${id}">
-    <div class="band__inner">
-      <p class="kicker">${esc(kicker)}</p>
-      <h2>${esc(title)}</h2>
-      <p class="lead">${esc(lead)}</p>
+    <div class="band__inner beside">
+      <div class="beside__say">
+        <h2>${esc(title)}</h2>${target ? `
+        <p class="beside__target"><code>--target ${target}</code></p>` : ''}
+        <p class="lead">${esc(lead)}</p>
+      </div>
       <div class="stack">${codePanel('Terminal', code, 'sh', c, true)}${rowList(rows)}
       </div>
     </div>
@@ -415,7 +438,6 @@ function guide(c, lang) {
   const main = `
   <section class="hero hero--page">
     <div class="band__inner">
-      <p class="kicker">${esc(g.kicker)}</p>
       <h1>${esc(g.h1)}</h1>
       <p class="hero__lead">${esc(g.lead)}</p>
       <nav class="toc" aria-label="${esc(g.onPage)}">
@@ -426,18 +448,19 @@ function guide(c, lang) {
       </nav>
     </div>
   </section>
-${band('local', true, g.local.kicker, g.local.title, g.local.lead, g.local.rows, GUIDE_LOCAL)}
-${g.targets.map((t, i) => band(t.id, i % 2 === 1, `--target ${t.id === 'cloudflare' ? 'cf' : t.id}`, t.name, t.lead, t.rows, GUIDE_CMD[t.id])).join('\n')}
-${band('move', false, g.move.kicker, g.move.title, g.move.lead, g.move.rows, GUIDE_MOVE)}
+${band('local', true, '', g.local.title, g.local.lead, g.local.rows, GUIDE_LOCAL)}
+${g.targets.map((t, i) => band(t.id, i % 2 === 1, t.id === 'cloudflare' ? 'cf' : t.id, t.name, t.lead, t.rows, GUIDE_CMD[t.id])).join('\n')}
+${band('move', false, '', g.move.title, g.move.lead, g.move.rows, GUIDE_MOVE)}
 
   <section class="band band--tinted" id="caveats">
-    <div class="band__inner">
-      <p class="kicker">${esc(g.caveats.kicker)}</p>
-      <h2>${esc(g.caveats.title)}</h2>
-      <ul class="points points--open" style="max-width:46rem">${g.caveats.items.map((p) => `
-        <li>${esc(p)}</li>`).join('')}
-      </ul>
-      <p class="note">${esc(g.caveats.more)}</p>
+    <div class="band__inner beside">
+      <div class="beside__say"><h2>${esc(g.caveats.title)}</h2></div>
+      <div>
+        <ul class="points points--open">${g.caveats.items.map((p) => `
+          <li>${say(p)}</li>`).join('')}
+        </ul>
+        <p class="note">${esc(g.caveats.more)}</p>
+      </div>
     </div>
   </section>
 `;
@@ -548,9 +571,9 @@ function docPage(c, lang, slug) {
     body = `
       <section>
         <h2>${esc(pg.pagesTitle)}</h2>
-        <div class="docs__cards">${DOC_PAGES.map((s, i) => `
-          <a href="${s}/"><small>0${i + 1}</small><b>${esc(d.pages[s].nav)}</b><span>${esc(d.pages[s].summary)}</span></a>`).join('')}
-          <a href="${home}guide/"><small>→</small><b>${esc(d.guide[0])}</b><span>${esc(d.guide[1])}</span></a>
+        <div class="docs__index">${DOC_PAGES.map((s) => `
+          <a href="${s}/"><b>${esc(d.pages[s].nav)}</b><span>${esc(d.pages[s].summary)}</span></a>`).join('')}
+          <a href="${home}guide/"><b>${esc(d.guide[0])}</b><span>${esc(d.guide[1])}</span></a>
         </div>
       </section>
       <section>
@@ -567,7 +590,6 @@ function docPage(c, lang, slug) {
       <details class="docs__menu">
         <summary><span>${esc(d.menu)}</span><b>${esc(slug ? pg.nav : d.overview)}</b></summary>${nav(d.menu)}
       </details>
-      <p class="kicker">${esc(d.kicker)}</p>
       <h1>${esc(pg.h1)}</h1>
       <p class="docs__lead">${r(pg.lead)}</p>${body}
     </article>
@@ -614,13 +636,13 @@ function page(c, lang) {
 
   <section class="band pillar" id="how">
     <div class="band__inner">
-      <h2>${esc(c.cmd.title)}</h2>
+      <h2>${say(c.cmd.title)}</h2>
       <div class="pillar__grid">
         <div class="pillar__show">${codePanel('Terminal', CMD, 'sh', c)}
           <p class="note">${esc(c.cmd.note)}</p>
         </div>
         <aside>
-          <p class="pillar__say">${esc(c.cmd.lead)}</p>
+          <p class="pillar__say">${say(c.cmd.lead)}</p>
           <p class="pillar__label">${esc(c.pillar.targets)}</p>
           <ul class="pillar__list">${c.cmd.rows.map((r) => `
             <li><b>${esc(r[0])}</b><span>${esc(r[1])}</span><small>${esc(r[2])}</small></li>`).join('')}
@@ -633,9 +655,9 @@ function page(c, lang) {
         <p class="lead">${esc(c.clouds.lead)}</p>
         <div class="path">
           <div class="path__node"><b>${esc(c.clouds.path.app)}</b><span>${esc(c.clouds.path.appSub)}</span></div>
-          <span class="path__arrow" aria-hidden="true">→</span>
+          <span class="path__link" aria-hidden="true"></span>
           <div class="path__node is-accent"><b>${esc(c.clouds.path.entry)}</b><span>${esc(c.clouds.path.entrySub)}</span></div>
-          <span class="path__arrow" aria-hidden="true">→</span>
+          <span class="path__link path__link--fork" aria-hidden="true"></span>
           <div class="path__ends">
             <div class="path__node"><b>${esc(c.clouds.path.cf)}</b><span>${esc(c.clouds.path.cfSub)}</span></div>
             <div class="path__node"><b>${esc(c.clouds.path.aws)}</b><span>${esc(c.clouds.path.awsSub)}</span></div>
@@ -711,20 +733,19 @@ ${demo(c).replace('band band--tinted', 'band')}
 
   <section class="band band--tinted" id="status">
     <div class="band__inner">
-      <p class="kicker">${esc(c.status.kicker)}</p>
       <h2>${esc(c.status.title)}</h2>
       <p class="lead">${esc(c.status.lead)}</p>
       <div class="split">
         <div>
           <h3>${esc(c.status.doneTitle)}</h3>
           <ul class="points">${c.status.done.map((p) => `
-            <li>${esc(p)}</li>`).join('')}
+            <li>${say(p)}</li>`).join('')}
           </ul>
         </div>
         <div>
           <h3>${esc(c.status.openTitle)}</h3>
           <ul class="points points--open">${c.status.open.map((p) => `
-            <li>${esc(p)}</li>`).join('')}
+            <li>${say(p)}</li>`).join('')}
           </ul>
         </div>
       </div>
@@ -744,7 +765,7 @@ ${demo(c).replace('band band--tinted', 'band')}
       <defs>
         <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150"><stop offset="0" stop-color="#5f8a10"/><stop offset="0.45" stop-color="#93c821"/><stop offset="1" stop-color="#c9f060" stop-opacity="0"/></linearGradient>
       </defs>
-      <path d="M280 0V150M280 52H150a30 30 0 0 0-30 30V150M280 52H410a30 30 0 0 1 30 30V150"/>
+      <path d="M280 8V150M280 52H150a30 30 0 0 0-30 30V150M280 52H410a30 30 0 0 1 30 30V150"/>
     </svg>
   </section>
 `;

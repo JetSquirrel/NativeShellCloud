@@ -13,7 +13,7 @@ make -C .. site     # builds, then serves http://localhost:4322
 | `docs.mjs` | What the docs show that is not prose: commands, code, output as printed, and the code columns of tables |
 | `copy/en.json`, `copy/zh-CN.json` | Every word on the page. Same keys in both, or the build fails |
 | `assets/site.css` | Tokens and styles |
-| `assets/site.js` | Theme switch, copy button, the timeline's readout. The page reads without it |
+| `assets/site.js` | Theme switch, copy button, the timeline's readout, the narrow screen's menu, the docs sidebar's marker. The page reads without it |
 | `cloud.ts`, `cloud.members.json` | The site as an nshc project; `cloud/history/` is the model history nshc writes |
 
 `dist/` is plain files and is not committed.
@@ -53,7 +53,11 @@ read as one family:
 
 - One ink blue-black ground (`#0e1016`; white in light), one citrus accent (`#c8f26d`), tinted status colours.
   Hierarchy comes from type, hairlines and surface depth.
-- Bands are full-bleed sections separated by a hairline. Kickers are small mono labels.
+- Bands are full-bleed sections separated by a hairline. A heading stands alone: no small label above it, and one
+  scale for every band.
+- Beside a longer list, the code or the demo stays in view (sticky) on a wide, tall window.
+- Small text uses `--faint`, which keeps 4.5:1 on every ground. Do not lighten it.
+- In the words of the home page and the guide, a flag is set as code by `say()` in `build.mjs`.
 - **Show the real thing.** The hero is the record of a real migration: one cell for each write sent during the
   Cloudflare to AWS run of 2026-12-22, coloured by the answer it got. The data is `PROBE` in `build.mjs`, taken from
   that run's log. Replace it only with another measured run.
