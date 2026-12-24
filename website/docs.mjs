@@ -10,6 +10,22 @@
 export const PAGES = ['start', 'cloud-ts', 'client', 'cli', 'protocol', 'migration'];
 
 // key: [bar title, language, text, copy button]
+// One real run of `nshc farm` (docs/verification.md): the Todo template's three
+// tests on four devices. What each device printed while it ran is left out.
+export const FARM_OUT = `$ NSHC_AWS_REMOTE=1 nshc farm --on headless,linux,windows,android
+Bundle      5 KB of the app's sources, the same for every device
+Backend     one for each device, next to it: the members of the project, no records, gone after the run
+Sign-in     code 123456, for every member
+Device      headless  this machine
+Device      linux     a virtual machine (AWS EC2), deleted after
+Device      windows   a virtual machine (AWS EC2), deleted after
+Device      android   a phone of AWS Device Farm
+
+✓ headless  passed  6s     this machine
+✓ linux     passed  2m26s  a virtual machine (AWS EC2), deleted after
+✓ windows   passed  2m39s  a virtual machine (AWS EC2), deleted after
+✓ android   passed  2m20s  a phone of AWS Device Farm`;
+
 export const CODE = {
   // ---- getting started ----
   'start.build': ['Terminal', 'sh', `git clone https://github.com/JetSquirrel/NativeShellCloud
@@ -333,6 +349,9 @@ Sign-in     code 123456, for every member
 Address     http://127.0.0.1:8787
 warning: every sign-in code is 123456; never expose this listener
 nshc serve: Worker of cf-01 (cf) on http://127.0.0.1:8787/api/`],
+  'cli.farm': ['Synopsis', 'sh', `nshc farm [--on <devices>] [--here] [--show] [--device <name>] [--code <6 digits>]
+          [--members-file <path>] [-- <nsh test flags>]`],
+  'cli.farmOut': ['Output', 'plain', FARM_OUT],
   'cli.members': ['Synopsis', 'sh', `nshc members list
 nshc members add <email> [--role member|owner]
 nshc members remove <email>`],
@@ -544,6 +563,7 @@ export const REF = {
   'cli.destroy': [['<target>'], ['--write-end'], ['--yes']],
   'cli.api': [['--as <email>'], ['--target <name>'], ['--json'], ['--request-id <id>'], ['key=value']],
   'cli.entryRole': [['--target <name>']],
+  'cli.farm': [['--on <devices>'], ['--here'], ['--show'], ['--device <name>'], ['--code <6 digits>'], ['--members-file <path>'], ['-- <nsh test flags>']],
   'cli.serve': [['--target <name>'], ['--addr <host:port>'], ['--dev-code <6 digits>']],
   'cli.conformance': [['<origin>'], ['--email <member>'], ['--code <6 digits>'], ['--token <token>'], ['--collection <name>'], ['--write']],
   'cli.env': [

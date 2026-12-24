@@ -1,5 +1,5 @@
 {
-  "title": "Native Shell Cloud — One backend. Deploy it to the cloud you choose.",
+  "title": "Native Shell Cloud — One backend. Any cloud.",
   "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or any Docker host. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
   "skip": "Skip to content",
   "nav": {
@@ -20,9 +20,8 @@
     "guide": "Guide"
   },
   "badge": "Proof of concept",
-  "slogan": "One backend. Deploy it to the cloud you choose.",
+  "slogan": "One backend. Any cloud.",
   "yourAccount": "your own account",
-  "lead": "Write one cloud.ts and get sign-in and private data. nshc builds it in your own account from each platform's own services: Cloudflare, AWS, or any Docker host. All three speak one protocol, so switching clouds changes no line of your app.",
   "start": "Get started",
   "how": "How to deploy",
   "stats": [
@@ -162,10 +161,10 @@
   },
   "clients": {
     "title": "One client, every nsh target",
-    "lead": "One nsh test talks to the generated Worker over HTTP: sign in by code, add, change and delete a todo, keep the session across a restart, sign out. It ran on each host below.",
+    "lead": "One nsh test signs in by code, adds, changes and deletes a todo, keeps the session across a restart, and signs out. It ran on each host below.",
     "ran": "3 passed",
     "notRun": "not run",
-    "note": "These are development hosts; packaged installers are untested. Tokens are kept in nsh Storage, not the system keychain."
+    "note": "The first five talked to the generated Worker on one machine. Linux, Windows and Android ran through nshc farm, against the entry program on a database file. These are development hosts; packaged installers are untested. Tokens are kept in nsh Storage, not the system keychain."
   },
   "migrate": {
     "title": "Seven phases, each one reversible",
@@ -284,13 +283,14 @@
       "AWS in one command: nshc creates the RDS instance, the Lambda and its function URL, and deletes them again",
       "A container target for any Docker host: entry in a container, any PostgreSQL, codes by SMTP. Run on one machine only",
       "A code mailed by the Lambda on AWS through SES arrived in a real mailbox",
-      "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers"
+      "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers",
+      "The app's tests on Linux and Windows machines (EC2) and on a real Android phone (AWS Device Farm), sent there by nshc farm"
     ],
     "openTitle": "Not yet",
     "open": [
       "Sessions stay behind by default, so everyone signs in again after a switch. nshc migrate --keep-sessions takes them along; tested on one machine only",
       "Only a few rows were ever migrated; large databases are unmeasured",
-      "Android, Windows, Linux, and packaged installers",
+      "iOS on a real phone, and packaged installers",
       "Storage, queues and functions: only what every target passes is promised"
     ]
   },
@@ -318,8 +318,8 @@
   },
   "closing": {
     "title": [
-      "One backend, ",
-      "the cloud you choose"
+      "One backend. ",
+      "Any cloud."
     ],
     "body": "Build nshc and have a backend running on your machine in two minutes. No cloud account needed.",
     "copy": "Copy",
@@ -1817,6 +1817,93 @@
             ]
           },
           {
+            "id": "farm",
+            "title": "farm",
+            "blocks": [
+              [
+                "code",
+                "cli.farm"
+              ],
+              [
+                "p",
+                "Runs the app's own tests, the files `nsh test` runs, on each device named. The app's sources are packed once, and every device runs the same bundle against a backend started next to it for that run: the entry of `cloud.ts` on a database file, with the project's members and no records. The directory you run it in is not written to. The command exits 1 when any device fails."
+              ],
+              [
+                "code",
+                "cli.farmOut"
+              ],
+              [
+                "ref",
+                "cli.farm",
+                [
+                  "Flag",
+                  "Meaning"
+                ],
+                [
+                  [
+                    "Devices, comma-separated: `headless`, `macos`, `linux`, `windows`, `gpui`, `tui`, `web`, `ios`, `android`, `catalyst`. `headless` when left out. They run one after another."
+                  ],
+                  [
+                    "Run every device on this machine, whatever the environment says."
+                  ],
+                  [
+                    "Let the apps show on this machine's screen. Without it a run on a development host is headless."
+                  ],
+                  [
+                    "The phone of the device farm, by a part of its name. When left out, the newest Android among the phones the farm keeps most of."
+                  ],
+                  [
+                    "The sign-in code every member gets from the run's backend. `123456` when left out; the tests type the same one."
+                  ],
+                  [
+                    "See Conventions."
+                  ],
+                  [
+                    "Everything after `--` goes to `nsh test`, for example a test file or `--filter`."
+                  ]
+                ]
+              ],
+              [
+                "table",
+                [
+                  "Device",
+                  "Without the switch",
+                  "With `NSHC_AWS_REMOTE=1`"
+                ],
+                [
+                  [
+                    "`headless`, `web`, `tui`, `ios`, this system's own desktop",
+                    "This machine",
+                    "This machine"
+                  ],
+                  [
+                    "`linux`, `windows` (when this machine is not that system)",
+                    "This machine, where `nsh test` says it cannot",
+                    "An EC2 machine, `t3.large`: Ubuntu 24.04 or Windows Server 2022. It turns itself off after the run, which deletes it"
+                  ],
+                  [
+                    "`android`",
+                    "This machine: a device or emulator `adb` sees",
+                    "A phone of AWS Device Farm, in `us-west-2`"
+                  ]
+                ]
+              ],
+              [
+                "list",
+                [
+                  "A remote machine holds no credentials of the account. It reads the bundle and the runner, and writes its log and its result, through four addresses that work for an hour.",
+                  "The files are in a private bucket, `nshc-farm-<account>-<region>`, made on first use. Everything in it expires after a day.",
+                  "The backend listens on the loopback address of the machine next to the device. A phone reaches it through `adb reverse`.",
+                  "A run may take 40 minutes. A machine turns itself off a little later whatever happens to the command, and interrupting the command deletes it."
+                ]
+              ],
+              [
+                "note",
+                "The backend of a run is the entry program on SQLite, not a deployed target. That a deployed entry keeps the protocol is what `nshc conformance` checks. The Device Farm project `nshc-farm` and its uploads are not deleted."
+              ]
+            ]
+          },
+          {
             "id": "members",
             "title": "members",
             "blocks": [
@@ -3067,9 +3154,9 @@
         "From cloud.ts to a running backend: database, sign-in, entry and address"
       ],
       [
-        "5",
+        "8",
         "hosts",
-        "The same app test passed on the headless engine, macOS, the terminal, Web and the iOS simulator"
+        "The same app test passed on the headless engine, macOS, the terminal, Web, the iOS simulator, Linux, Windows and a real Android phone"
       ],
       [
         "0",
@@ -3077,5 +3164,309 @@
         "Of app code changed when the backend moved to another cloud"
       ]
     ]
+  },
+  "products": {
+    "nav": "Products",
+    "title": "One platform, three products",
+    "lead": "Ship your backend, test on every device and see how it runs. Everything stays in your own cloud account.",
+    "more": "Learn more",
+    "notYet": "On the roadmap",
+    "docs": "Command reference",
+    "deploy": {
+      "name": "Deploy",
+      "status": "Available",
+      "line": "Deploy your backend to Cloudflare, AWS or any Docker host, and switch clouds without changing your app.",
+      "title": "Deploy · Native Shell Cloud",
+      "description": "Deploy the backend of a Native Shell app to Cloudflare, AWS or any Docker host from one file, and switch clouds without changing the app.",
+      "h1": "Deploy your backend to any cloud",
+      "lead": "Describe sign-in and data once. Deploy ships it to Cloudflare, AWS or any Docker host in your own account, and moves it between them when your needs change.",
+      "sections": [
+        {
+          "title": "Define your backend in one file",
+          "lead": "Sign-in, collections and access rules live in a single cloud.ts next to your app. No cloud-specific code.",
+          "rows": [
+            [
+              "Sign-in",
+              "Email codes out of the box. Manage members from a list in your repository."
+            ],
+            [
+              "Private data",
+              "Typed collections. Each record is visible only to the member who created it."
+            ],
+            [
+              "Typed client",
+              "A generated client for your app. No cloud SDK to learn."
+            ]
+          ]
+        },
+        {
+          "title": "Ship with one command",
+          "lead": "Pick a target and deploy. The same file runs as a Worker on Cloudflare, a Lambda on AWS, or a container on your own servers.",
+          "rows": [
+            [
+              "Cloudflare",
+              "A Worker with a D1 database."
+            ],
+            [
+              "AWS",
+              "A Lambda with an RDS PostgreSQL database."
+            ],
+            [
+              "Docker",
+              "A container with any PostgreSQL. Sign-in mail over SMTP."
+            ],
+            [
+              "One protocol",
+              "Every target speaks the same HTTP API, so your app works with all of them."
+            ]
+          ]
+        },
+        {
+          "title": "Switch clouds without touching your app",
+          "lead": "Migrate members and data to another target with one command. Your app keeps its address and its code.",
+          "rows": [
+            [
+              "Fast",
+              "About 28 seconds without writes in a real move from Cloudflare to AWS."
+            ],
+            [
+              "Verified",
+              "Data is compared and the new backend is checked before it takes writes."
+            ],
+            [
+              "Reversible",
+              "The old backend stays in place until you remove it."
+            ]
+          ]
+        },
+        {
+          "title": "Develop locally, for free",
+          "lead": "Run the whole backend on your machine with nshc dev. No cloud account, no bill.",
+          "rows": [
+            [
+              "Same code",
+              "The entry that runs in the cloud, on a local database."
+            ],
+            [
+              "Easy sign-in",
+              "One fixed code for every member, available on your machine only."
+            ]
+          ]
+        }
+      ],
+      "open": [
+        "Storage, queues and functions",
+        "Migrations of large databases",
+        "Azure as a fourth target"
+      ],
+      "cta": {
+        "title": "Start deploying in minutes",
+        "body": "Install nshc and run a backend on your machine. No cloud account needed."
+      },
+      "facts": [
+        [
+          "3",
+          "targets",
+          "Cloudflare, AWS and any Docker host"
+        ],
+        [
+          "28",
+          "s",
+          "Without writes in a real move from Cloudflare to AWS"
+        ],
+        [
+          "0",
+          "lines",
+          "Of app code changed when you switch clouds"
+        ]
+      ]
+    },
+    "farm": {
+      "name": "Farm",
+      "status": "New",
+      "line": "Run your app's tests on Linux, Windows and real Android phones, in your own AWS account.",
+      "title": "Farm · Native Shell Cloud",
+      "description": "Run a Native Shell app's tests on Linux, Windows and real Android phones in your own AWS account, with one command.",
+      "h1": "Test your app on every device",
+      "lead": "Farm runs your app's tests on Linux, Windows and real Android phones in your own AWS account. One command, one result per device.",
+      "sections": [
+        {
+          "title": "One command for every device",
+          "lead": "Use the tests you already wrote for nsh test. Farm sends them to each device and reports back.",
+          "rows": [
+            [
+              "Your machine",
+              "Headless, web, terminal and your own desktop."
+            ],
+            [
+              "Linux and Windows",
+              "On-demand virtual machines on AWS EC2, removed after each run."
+            ],
+            [
+              "Android",
+              "Real phones on AWS Device Farm."
+            ]
+          ]
+        },
+        {
+          "title": "A fresh backend for every run",
+          "lead": "Each device gets its own backend, built from your cloud.ts with your members and no data. Tests never touch your live data.",
+          "rows": [
+            [
+              "Nothing to deploy",
+              "No public endpoint to set up or take down."
+            ],
+            [
+              "Simple sign-in",
+              "Tests sign in with a fixed code that only works on that machine."
+            ],
+            [
+              "Your code, untouched",
+              "Farm works on a copy. Your project directory is never modified."
+            ]
+          ]
+        },
+        {
+          "title": "Runs in your account, cleans up after itself",
+          "lead": "Start on your own machine at no cost. Turn on AWS when you need devices you don't have.",
+          "rows": [
+            [
+              "No shared keys",
+              "Remote machines never receive your AWS credentials. They use links that expire in an hour."
+            ],
+            [
+              "No leftovers",
+              "Machines are removed after every run, even when you cancel."
+            ],
+            [
+              "Private",
+              "Files stay in a private bucket and expire after one day."
+            ]
+          ]
+        },
+        {
+          "title": "Results in minutes",
+          "lead": "Measured with a Todo app and three end-to-end tests. Times include starting the machine.",
+          "rows": [
+            [
+              "Linux",
+              "2 min 26 s on Ubuntu 24.04 (EC2)."
+            ],
+            [
+              "Windows",
+              "2 min 39 s on Windows Server 2022 (EC2)."
+            ],
+            [
+              "Android",
+              "2 min 20 s on a Google Pixel (Device Farm)."
+            ],
+            [
+              "Your machine",
+              "6 to 13 s per device."
+            ]
+          ]
+        }
+      ],
+      "open": [
+        "iOS on real phones",
+        "Running devices in parallel",
+        "Apps with Rust crates, and apps without a cloud.ts"
+      ],
+      "cta": {
+        "title": "Run your first farm",
+        "body": "Start on your own machine with nshc farm. Headless, web and terminal runs need no AWS account."
+      },
+      "facts": [
+        [
+          "1",
+          "command",
+          "For every device you name"
+        ],
+        [
+          "7",
+          "devices",
+          "Passed so far, from a headless engine to a real Android phone"
+        ],
+        [
+          "<3",
+          "min",
+          "Per cloud device, machine start-up included"
+        ]
+      ]
+    },
+    "watch": {
+      "name": "Watch",
+      "status": "Planned",
+      "line": "Logs, metrics and a dashboard for your backend and your app, in your own cloud account.",
+      "title": "Watch · Native Shell Cloud",
+      "description": "Planned: logs, metrics and a dashboard for the backend of a Native Shell app, stored in your own cloud account.",
+      "h1": "See how your app runs in production",
+      "lead": "Watch will bring logs, metrics and a dashboard for your backend and your app, stored in your own cloud account. It is being designed and is not available yet.",
+      "sections": [
+        {
+          "title": "What Watch will offer",
+          "lead": "One view of your backend, whichever cloud it runs on.",
+          "rows": [
+            [
+              "Logs",
+              "Recent logs from a Worker, a Lambda or a container, with one command."
+            ],
+            [
+              "Metrics",
+              "Requests, errors and failed sign-ins over time."
+            ],
+            [
+              "App reports",
+              "Errors and timings sent from your app to your own backend."
+            ],
+            [
+              "Dashboard",
+              "A Native Shell app that runs on every platform you ship to."
+            ]
+          ]
+        },
+        {
+          "title": "Available today",
+          "lead": "Two commands already show the state of your backend.",
+          "rows": [
+            [
+              "nshc status",
+              "Your targets, which one takes writes, and past migrations."
+            ],
+            [
+              "nshc conformance",
+              "Checks a running backend against the protocol, from anywhere."
+            ]
+          ]
+        }
+      ],
+      "open": [
+        "A safe way for apps to send reports",
+        "Retention and cost controls for logs and metrics"
+      ],
+      "cta": {
+        "title": "Start with Deploy",
+        "body": "Watch builds on a deployed backend. Get one running on your machine today."
+      },
+      "facts": []
+    }
+  },
+  "menu": {
+    "products": "Products",
+    "resources": "Resources",
+    "platform": "Platform",
+    "tools": "Tools",
+    "project": "Project",
+    "multicloud": "Multi-cloud deploy",
+    "cli": "nshc CLI",
+    "client": "Typed client",
+    "record": "Test record"
+  },
+  "hero": {
+    "title": [
+      "One backend.",
+      "Any cloud."
+    ],
+    "lead": "Native Shell Cloud gives your Native Shell app sign-in and private data from a single file, and deploys it to Cloudflare, AWS or any Docker host in your own account."
   }
 }

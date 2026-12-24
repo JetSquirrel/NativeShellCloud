@@ -5,7 +5,7 @@
 // commands and code stay in this file, the same in every language.
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { CODE as DOC_CODE, PAGES as DOC_PAGES, REF as DOC_REF } from './docs.mjs';
+import { CODE as DOC_CODE, FARM_OUT, PAGES as DOC_PAGES, REF as DOC_REF } from './docs.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -24,8 +24,9 @@ const LEGEND = [['ok', '0–28 s', '200'], ['frozen', '29–44 s', '409 frozen']
 const SWATCH = { ok: 'var(--t-ok)', frozen: 'var(--t-frozen)', moved: 'var(--t-moved)', gap: 'var(--t-gap)', relogin: 'var(--t-relogin)' };
 const STATS = ['3', '1', '0'];
 
-// The hosts the app test ran on (true) and the ones it has not (false).
-const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], ['Web', true], ['iOS simulator', true], ['Android', false], ['Windows', false], ['Linux', false]];
+// The hosts the app test ran on (true) and the ones it has not (false). The
+// last three ran through `nshc farm`: EC2 machines and a Device Farm phone.
+const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], ['Web', true], ['iOS simulator', true], ['Linux', true], ['Windows', true], ['Android', true]];
 
 // ---- code ----------------------------------------------------------------
 const CMD = `nshc init todo --owner you@example.com
@@ -272,12 +273,30 @@ const table = (cols, rows, strongLast = false) => `
       </div>`;
 
 // Loaded without blocking: where Google's font server is slow or blocked, the page shows in the system font.
-const FONT = 'https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&amp;display=swap';
 const BARS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 7h14M3 13h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 // The frame every page shares. path is '' for the home page, 'guide/' for the
 // guide and 'docs/' or 'docs/<page>/' for the docs, any number of directories
 // deep; links are relative, so the site works under any address.
+// One entry of the top navigation that opens a panel as wide as the page:
+// columns of [heading, [[href, label, current?], ...]].
+const CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const OUT = '<svg viewBox="0 0 12 12" width="0.6em" height="0.6em" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function drop(label, cols, here = false) {
+  return `
+      <details class="drop" name="site-drop" data-drop>
+        <summary${here ? ' class="is-here"' : ''}>${esc(label)}${CHEVRON}</summary>
+        <div class="drop__panel">
+          <div class="drop__inner">${cols.map(([head, links]) => `
+            <div>
+              <p>${esc(head)}</p>${links.map(([href, text, now]) => `
+              <a href="${href}"${now ? ' aria-current="page"' : ''}${/^https:/.test(href) ? ' rel="noopener"' : ''}>${esc(text)}${/^https:/.test(href) ? OUT : ''}</a>`).join('')}
+            </div>`).join('')}
+          </div>
+        </div>
+      </details>`;
+}
+
 function frame(c, lang, path, title, description, main) {
   const zh = lang === 'zh-CN';
   const depth = path.split('/').filter(Boolean).length;
@@ -287,6 +306,9 @@ function frame(c, lang, path, title, description, main) {
   const at = path ? home : '';
   const other = up + (zh ? '' : 'zh-CN/') + path;
   const current = (s) => (section === s ? ' aria-current="page"' : '');
+  const inDocs = section === 'docs' || section === 'guide';
+  const products = PRODUCTS.map((k) => `
+      <a href="${at}${k}/"${current(k)}>${esc(c.products[k].name)}</a>`).join('');
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -294,17 +316,14 @@ function frame(c, lang, path, title, description, main) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<meta property="og:title" content="Native Shell Cloud">
-<meta property="og:description" content="${esc(c.slogan)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="alternate" hreflang="${zh ? 'en' : 'zh-CN'}" href="${other}">
 <link rel="icon" href="${up}assets/favicon.svg" type="image/svg+xml">
 <script>(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);if(!d)document.documentElement.classList.add('light')}catch(e){}})()</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="${FONT}" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="${FONT}"></noscript>
+<link rel="preload" href="${up}assets/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${up}assets/site.css">
 </head>
 <body>
@@ -312,23 +331,26 @@ function frame(c, lang, path, title, description, main) {
 <header class="site-nav">
   <div class="site-nav__inner">
     <a class="brand" href="${home}" aria-label="Native Shell Cloud">${LOGO}<span>Native Shell Cloud</span></a>
-    ${section ? `<a class="brand__sub" href="${at}docs/">${esc(c.docs.nav)}</a>` : ''}
-    ${section ? '' : `<nav class="site-nav__links" aria-label="Native Shell Cloud">
-      <a href="${at}#how">${esc(c.nav.how)}</a>
+    ${inDocs ? `<a class="brand__sub" href="${at}docs/">${esc(c.docs.nav)}</a>` : ''}
+    ${inDocs ? '' : `<nav class="site-nav__links" aria-label="Native Shell Cloud">${drop(c.menu.products, [
+        [c.menu.products, PRODUCTS.map((k) => [`${at}${k}/`, c.products[k].name, section === k])],
+        [c.menu.platform, [[`${at}guide/`, c.menu.multicloud], [`${at}docs/migration/`, c.nav.migration], [`${at}docs/protocol/`, c.docs.pages.protocol.nav]]],
+        [c.menu.tools, [[`${at}docs/cli/`, c.menu.cli], [`${at}docs/client/`, c.menu.client], [`${at}docs/cloud-ts/`, 'cloud.ts'], ['https://nsh.dev', c.nav.nsh]]],
+      ], PRODUCTS.includes(section))}${drop(c.menu.resources, [
+        [c.docs.nav, [[`${at}docs/`, c.docs.overview], [`${at}docs/start/`, c.docs.pages.start.nav]]],
+        [c.menu.project, [[`${GITHUB}/blob/main/docs/verification.md`, c.menu.record], [GITHUB, 'GitHub']]],
+      ])}
       <a href="${at}#demo">${esc(c.nav.demo)}</a>
-      <a href="${at}#migration">${esc(c.nav.migration)}</a>
-      <a href="${at}#security">${esc(c.nav.security)}</a>
     </nav>`}
     <div class="site-nav__end">
       <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
       <a class="lang-link" href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
-      ${section ? '' : `<a class="nav-btn nav-btn--docs" href="${at}docs/">${esc(c.docs.nav)}</a>`}
+      ${inDocs ? '' : `<a class="nav-btn nav-btn--docs" href="${at}docs/">${esc(c.docs.nav)}</a>`}
       <a class="nav-btn nav-btn--primary" href="${at}docs/start/">${esc(c.start)}</a>
       <details class="nav-menu" data-menu>
         <summary aria-label="${esc(c.nav.menu)}">${BARS}</summary>
-        <nav aria-label="${esc(c.nav.menu)}">
-          <a href="${at}#how">${esc(c.nav.how)}</a>
-          <a href="${at}#demo">${esc(c.nav.demo)}</a>
+        <nav aria-label="${esc(c.nav.menu)}">${products}
+          <a class="is-first" href="${at}#demo">${esc(c.nav.demo)}</a>
           <a href="${at}#migration">${esc(c.nav.migration)}</a>
           <a href="${at}#security">${esc(c.nav.security)}</a>
           <a class="is-first" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
@@ -351,8 +373,7 @@ function frame(c, lang, path, title, description, main) {
       <p>${esc(c.footer.docs)}</p>
     </div>
     <nav aria-label="${esc(c.footer.cols[0])}">
-      <h2>${esc(c.footer.cols[0])}</h2>
-      <a href="${at}#how">${esc(c.nav.how)}</a>
+      <h2>${esc(c.footer.cols[0])}</h2>${products}
       <a href="${at}#demo">${esc(c.nav.demo)}</a>
       <a href="${at}#migration">${esc(c.nav.migration)}</a>
       <a href="${at}#security">${esc(c.nav.security)}</a>
@@ -465,6 +486,130 @@ ${band('move', false, '', g.move.title, g.move.lead, g.move.rows, GUIDE_MOVE)}
   </section>
 `;
   return frame(c, lang, 'guide/', g.title, g.description, main);
+}
+
+// ---- the products: deploy/, farm/, watch/ ---------------------------------
+// The words are c.products[key] (copy/<lang>.json). A section may have a panel
+// here, by its position: [file, code, language].
+const PRODUCTS = ['deploy', 'farm', 'watch'];
+// The first test of the Todo app the farm runs were made with, shortened.
+const FARM_TEST = `import { expect, open, test } from "nsh/test";
+
+test("signs in with an email code, then adds a todo", async () => {
+  const app = await open("./App.tsx", { network: "live" });
+  await app.type("email", "a@example.com");
+  await app.press("send-code");
+  await app.waitFor("code");
+  await app.type("code", "123456");
+  await app.press("sign-in");
+  await app.waitFor("who");
+  expect(app.texts()).toContain("a@example.com");
+
+  await app.type("title", "Ship the first NSH app");
+  await app.press("add");
+  await app.waitFor("id:toggle:Ship the first NSH app");
+  expect(app.texts()).toContain("☐");
+});`;
+const PRODUCT_CODE = {
+  deploy: [
+    ['cloud.ts', CLOUD_TS, 'ts'],
+    ['Terminal', `nshc deploy --target cf        # a Worker and D1
+nshc deploy --target aws       # a Lambda and RDS PostgreSQL
+nshc deploy --target docker    # a container and any PostgreSQL`, 'sh'],
+    ['Terminal', GUIDE_MOVE, 'sh'],
+    ['Terminal', `nshc init todo --owner you@example.com
+cd todo
+nshc dev                       # http://127.0.0.1:8787, code 123456`, 'sh'],
+  ],
+  farm: [
+    ['Terminal', FARM_OUT, 'log'],
+    ['App.test.tsx', FARM_TEST, 'ts'],
+    ['Terminal', `nshc farm                                # headless, on this machine
+nshc farm --on headless,web,tui,macos    # the devices this machine has
+NSHC_AWS_REMOTE=1 nshc farm --on linux,windows,android`, 'sh'],
+  ],
+  watch: [],
+};
+const PRODUCT_LINKS = {
+  deploy: [['docs/start/', (c) => c.start], ['guide/', (c) => c.nav.guide]],
+  farm: [['docs/cli/#farm', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
+  watch: [['docs/cli/#status', (c) => c.products.docs]],
+};
+
+function product(c, lang, key) {
+  const p = c.products[key];
+  const planned = key === 'watch';
+  const band = (s, i) => {
+    const code = PRODUCT_CODE[key][i];
+    return `
+  <section class="band${i % 2 === 0 ? ' band--tinted' : ''}">
+    <div class="band__inner beside">
+      <div class="beside__say">
+        <h2>${esc(s.title)}</h2>
+        <p class="lead">${say(s.lead)}</p>
+      </div>
+      <div class="stack">${code ? codePanel(code[0], code[1], code[2], c, code[2] === 'sh') : ''}${rowList(s.rows)}
+      </div>
+    </div>
+  </section>`;
+  };
+  const others = PRODUCTS.filter((k) => k !== key);
+  const main = `
+  <section class="hero hero--page">
+    <div class="band__inner">
+      <p class="product__kicker"><b>${esc(p.name)}</b><span class="tag${planned ? ' tag--planned' : ''}">${esc(p.status)}</span></p>
+      <h1>${esc(p.h1)}</h1>
+      <p class="hero__lead">${say(p.lead)}</p>
+      <div class="hero__actions">${PRODUCT_LINKS[key].map(([href, label], i) => `
+        <a class="button ${i === 0 ? 'button--accent' : 'button--secondary'}" href="../${href}">${esc(label(c))}</a>`).join('')}
+      </div>${p.facts.length ? `
+      <dl class="facts">${p.facts.map(([n, unit, what]) => `
+        <div><dt>${esc(what)}</dt><dd>${esc(n)}<small>${esc(unit)}</small></dd></div>`).join('')}
+      </dl>` : ''}
+    </div>
+  </section>
+${p.sections.map(band).join('\n')}
+
+  <section class="band${p.sections.length % 2 === 0 ? ' band--tinted' : ''}">
+    <div class="band__inner beside">
+      <div class="beside__say"><h2>${esc(c.products.notYet)}</h2></div>
+      <div>
+        <ul class="points points--open">${p.open.map((x) => `
+          <li>${say(x)}</li>`).join('')}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="band__inner">
+      <div class="products products--two">${others.map((k) => productCard(c, k, '../')).join('')}
+      </div>
+    </div>
+  </section>
+
+  <section class="band band--tinted closing closing--plain">
+    <div class="band__inner">
+      <h2>${esc(p.cta.title)}</h2>
+      <p class="lead">${esc(p.cta.body)}</p>
+      <div class="closing__actions">
+        <a class="button button--accent button--big" href="../docs/start/">${esc(c.start)}</a>
+        <a class="button button--secondary button--big" href="${GITHUB}" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </section>
+`;
+  return frame(c, lang, `${key}/`, p.title, p.description, main);
+}
+
+function productCard(c, key, at) {
+  const p = c.products[key];
+  return `
+        <a class="product" href="${at}${key}/">
+          <span class="product__top"><b>${esc(p.name)}</b><span class="tag${key === 'watch' ? ' tag--planned' : ''}">${esc(p.status)}</span></span>
+          <span class="product__line">${esc(p.line)}</span>
+          <span class="product__more">${esc(c.products.more)} →</span>
+        </a>`;
 }
 
 // ---- the docs: docs/ and docs/<page>/ --------------------------------------
@@ -610,9 +755,8 @@ function page(c, lang) {
     <div class="band__inner hero__inner">
       <div>
         <span class="badge rise"><i></i>${esc(c.badge)}</span>
-        <h1 class="rise" style="--i:1">Native Shell <span>Cloud</span></h1>
-        <p class="hero__slogan rise" style="--i:1">${esc(c.slogan)}</p>
-        <p class="hero__lead rise" style="--i:2">${esc(c.lead)}</p>
+        <h1 class="rise" style="--i:1"><span>${esc(c.hero.title[0])}</span><span>${esc(c.hero.title[1])}</span></h1>
+        <p class="hero__lead rise" style="--i:2">${esc(c.hero.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
           <a class="button button--accent" href="docs/start/">${esc(c.start)}</a>
           <a class="button button--secondary" href="#demo">${esc(c.nav.demo)}</a>
@@ -622,7 +766,18 @@ function page(c, lang) {
   </section>
   <script type="module" src="${zh ? '../' : ''}assets/hero.js"></script>
 
-  <section class="band numbers">
+  <section class="band" id="products">
+    <div class="band__inner">
+      <div class="head">
+        <h2>${esc(c.products.title)}</h2>
+        <p>${esc(c.products.lead)}</p>
+      </div>
+      <div class="products">${PRODUCTS.map((k) => productCard(c, k, '')).join('')}
+      </div>
+    </div>
+  </section>
+
+  <section class="band band--tinted numbers">
     <div class="band__inner">
       <div class="head">
         <h2>${esc(c.numbers.title)}</h2>
@@ -794,6 +949,12 @@ await mkdir(here('dist/guide/'), { recursive: true });
 await mkdir(here('dist/zh-CN/guide/'), { recursive: true });
 await writeFile(here('dist/guide/index.html'), guide(copy.en, 'en'));
 await writeFile(here('dist/zh-CN/guide/index.html'), guide(copy['zh-CN'], 'zh-CN'));
+for (const [lang, root] of [['en', 'dist/'], ['zh-CN', 'dist/zh-CN/']]) {
+  for (const key of PRODUCTS) {
+    await mkdir(here(`${root}${key}/`), { recursive: true });
+    await writeFile(here(`${root}${key}/index.html`), product(copy[lang], lang, key));
+  }
+}
 if (JSON.stringify(docOutline(copy.en)) !== JSON.stringify(docOutline(copy['zh-CN']))) {
   console.error('the docs in copy/en.json and copy/zh-CN.json differ in section ids, code samples or tables');
   process.exit(1);

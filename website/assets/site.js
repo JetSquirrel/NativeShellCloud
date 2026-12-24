@@ -93,6 +93,32 @@ for (const menu of document.querySelectorAll('[data-menu]')) {
   });
 }
 
+// A panel of the top navigation opens on a press, and on hover where there is
+// a mouse. It closes on a choice, on Escape and on a press outside it.
+{
+  const drops = [...document.querySelectorAll('[data-drop]')];
+  const hover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  let closing;
+  for (const d of drops) {
+    d.addEventListener('click', (e) => { if (e.target.closest('a')) d.open = false; });
+    if (!hover) continue;
+    d.addEventListener('mouseenter', () => {
+      clearTimeout(closing);
+      for (const other of drops) other.open = other === d;
+    });
+    d.addEventListener('mouseleave', () => { closing = setTimeout(() => { d.open = false; }, 140); });
+    // Hover has already opened it: a press with the mouse must not close it again.
+    d.querySelector('summary').addEventListener('click', (e) => { if (e.detail > 0 && d.open) e.preventDefault(); });
+  }
+  if (drops.length) {
+    document.addEventListener('pointerdown', (e) => { for (const d of drops) if (!d.contains(e.target)) d.open = false; });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      for (const d of drops) if (d.open) { d.open = false; d.querySelector('summary').focus(); }
+    });
+  }
+}
+
 // The docs sidebar marks the section being read.
 {
   const side = document.querySelector('.docs__side');
