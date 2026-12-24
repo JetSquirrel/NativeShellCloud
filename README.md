@@ -57,6 +57,31 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 
 `nshc help` lists every command.
 
+## The app's tests, on devices
+
+`nshc farm` runs an nsh app's own tests (`nsh test`) on each device you name. Every device gets the same bundle of
+the app's sources and a backend of its own, started next to it for the run: the entry of the app's `cloud.ts` on a
+database file with the project's members and no records. The app's directory is not written to.
+
+```sh
+nshc farm                                   # headless, on this machine
+nshc farm --on headless,web,tui,macos       # the devices this machine has
+NSHC_AWS_REMOTE=1 nshc farm --on linux,windows,android
+```
+
+With `NSHC_AWS_REMOTE=1`, in the account the `aws` command line uses:
+
+| Device | Runs on | What is made, and when it goes |
+|---|---|---|
+| `linux` | an EC2 machine, Ubuntu 24.04 | one `t3.large`; it turns itself off after the run, which deletes it |
+| `windows` | an EC2 machine, Windows Server 2022 | the same |
+| `android` | a phone of AWS Device Farm (`us-west-2`), `--device <name>` to choose | one run, metered by the minute |
+
+The machines hold no credentials: they read the bundle and write their log and result through addresses that work
+for an hour, in a private bucket (`nshc-farm-<account>-<region>`) whose files are deleted after a day. The backend is
+on the machine next to the device, so no entry is deployed and the sign-in code never leaves that machine; a phone
+reaches it through `adb reverse`. `--here` keeps every device on this machine.
+
 ## Documents
 
 | | |
@@ -73,6 +98,7 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 
 | Path | What |
 |---|---|
+| `cmd/nshc-runner` | The part of `nshc farm` that runs next to a device: unpacks the bundle, starts the backend, runs `nsh test` |
 | `cmd/nshc` | The CLI, and `nshc serve` (runs a target's entry locally: the AWS entry function, or the generated Worker of a local Cloudflare target under Node) |
 | `cmd/nshc-entry` | The AWS entry function as a Lambda binary |
 | `internal/model` | Restricted `cloud.ts` parser (never executes code), the model, capability check, title normalization |

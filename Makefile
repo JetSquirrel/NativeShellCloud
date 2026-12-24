@@ -1,11 +1,16 @@
 # Native Shell Cloud. `make` builds the CLI; see README.md.
 .PHONY: build test test-fast vet demo site
 
-# nshc carries the entry function inside it, built for Linux on arm64 (Lambda, containers) and amd64 (containers).
+# nshc carries the entry function inside it, built for Linux on arm64 (Lambda, containers) and amd64 (containers),
+# and the runner of `nshc farm` for the systems it sends runs to.
 build:
 	@for arch in arm64 amd64; do \
 	  GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -tags lambda.norpc -ldflags="-s -w" -o internal/provider/entrybin/entry-$$arch ./cmd/nshc-entry \
 	  && gzip -9 -f internal/provider/entrybin/entry-$$arch || exit 1; \
+	done
+	@for sys in linux-amd64 windows-amd64; do \
+	  GOOS=$${sys%-*} GOARCH=$${sys#*-} CGO_ENABLED=0 go build -ldflags="-s -w" -o internal/farm/runnerbin/runner-$$sys ./cmd/nshc-runner \
+	  && gzip -9 -f internal/farm/runnerbin/runner-$$sys || exit 1; \
 	done
 	go build -o bin/nshc ./cmd/nshc
 

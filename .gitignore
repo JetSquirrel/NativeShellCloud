@@ -16,3 +16,6 @@ website/generated/
 
 # the entry function, built by `make build` and embedded in nshc
 internal/provider/entrybin/entry-*
+
+# the runner of `nshc farm`, built by `make build` and embedded in nshc
+internal/farm/runnerbin/runner-*
