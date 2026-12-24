@@ -30,6 +30,8 @@ import (
 	"time"
 
 	"nshc/internal/backend"
+	"nshc/internal/files"
+	"nshc/internal/model"
 )
 
 // The same limits as the Worker.
@@ -65,6 +67,11 @@ type Options struct {
 	// DevOrigins also lets any page served from this machine over http
 	// call it. Local runs only.
 	DevOrigins bool
+	// Storages are the app's collections of files (model.App.Storages), and
+	// Files is where their content is. Without Files they answer 503
+	// storage_not_configured.
+	Storages []*model.Collection
+	Files    files.Store
 }
 
 // DefaultStartFloor is longer than a code row and a mail usually take.
@@ -199,7 +206,7 @@ func (h *Handler) crossOrigin(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodOptions || r.Header.Get("Access-Control-Request-Method") == "" {
 		return false
 	}
-	w.Header().Set("access-control-allow-methods", "GET, POST, PATCH, DELETE")
+	w.Header().Set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE")
 	w.Header().Set("access-control-allow-headers", "authorization, content-type")
 	w.Header().Set("access-control-max-age", "600")
 	w.WriteHeader(http.StatusNoContent)
@@ -234,6 +241,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.auth(w, r, strings.Join(parts[2:], "/"))
 		return
 	}
+	st := h.storage(parts[1])
+	if st != nil && h.o.Files == nil {
+		fail(w, 503, "storage_not_configured")
+		return
+	}
+	if st != nil && len(parts) == 4 && parts[3] == "content" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		h.serveFile(w, r, files.Key(st.Name, parts[2])) // the address is the permission
+		return
+	}
 	id, _, err := h.identity(r)
 	if err != nil {
 		fail(w, 500, "internal")
@@ -241,6 +257,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if id == nil {
 		fail(w, 401, "unauthenticated")
+		return
+	}
+	if st != nil && h.file(w, r, id, st, parts) {
 		return
 	}
 	h.data(w, r, id, parts)
@@ -394,6 +413,12 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			}
 			if len(items) == limit {
 				break
+			}
+			if h.storage(coll) != nil {
+				if rec.Fields["ready"] == true {
+					items = append(items, publicFile(rec))
+				}
+				continue
 			}
 			items = append(items, public(rec))
 		}

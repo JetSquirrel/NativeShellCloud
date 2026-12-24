@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -16,6 +18,7 @@ import (
 
 	"nshc/internal/backend"
 	"nshc/internal/conformance"
+	"nshc/internal/files"
 	"nshc/internal/project"
 	"nshc/internal/provider"
 )
@@ -119,6 +122,13 @@ func TestDockerTarget(t *testing.T) {
 	mail := newMailbox(t)
 	dir := filepath.Join(t.TempDir(), "boxed")
 	must(project.Init(dir, "a@x.io", "todo.example.com"))
+	must(os.WriteFile(filepath.Join(dir, "cloud.ts"), []byte(`import { app, auth, collection, field, storage } from 'nsh-cloud'
+export default app({
+  auth: auth.emailOTP(),
+  todos: collection({ title: field.string().trim().min(1).max(200), done: field.boolean(false) }).owner(),
+  photos: storage({ maxSize: '1MB' }).owner(),
+})
+`), 0o644))
 	env := func() *Env {
 		e := newEnv(t, dir)
 		e.Creds = testCreds{
@@ -146,6 +156,16 @@ func TestDockerTarget(t *testing.T) {
 	must(b.API().SignIn(ctx, id))
 	_, err = b.API().Create(ctx, id, "todos", map[string]any{"title": "moved in a box"}, "req-box-1")
 	must(err)
+	// A file, too: its record, its content, and the word that it is whole.
+	sum := sha256.Sum256([]byte("kept"))
+	in := files.Info{Name: "k.txt", Type: "text/plain", Size: 4, SHA256: hex.EncodeToString(sum[:])}
+	file, err := b.API().Create(ctx, id, "photos", map[string]any{"name": in.Name, "type": in.Type, "size": "4", "sha256": in.SHA256}, "req-box-2")
+	must(err)
+	store, err := e.Files(ctx, e.S.ActiveTarget())
+	must(err)
+	must(store.Put(ctx, files.Key("photos", file.ID), in, strings.NewReader("kept")))
+	_, err = b.API().Update(ctx, id, "photos", file.ID, map[string]any{"ready": true})
+	must(err)
 	b.Close()
 
 	must(env().Migrate(ctx, Options{To: "docker"}))
@@ -156,7 +176,7 @@ func TestDockerTarget(t *testing.T) {
 	}
 
 	results := conformance.Run(ctx, conformance.Options{
-		Origin: tg.Entry, Email: "a@x.io", Write: true, Collection: &e.P.App.Collections[0],
+		Origin: tg.Entry, Email: "a@x.io", Write: true, Collection: e.P.App.Collection("todos"), Storage: e.P.App.Collection("photos"),
 		Code: func() (string, error) {
 			<-mail.got
 			mail.mu.Lock()
@@ -177,7 +197,7 @@ func TestDockerTarget(t *testing.T) {
 			t.Errorf("✗ %s: %s", r.Name, r.Got)
 		}
 	}
-	if ran < 20 {
+	if ran < 45 {
 		t.Errorf("only %d checks ran against the container", ran)
 	}
 
@@ -189,6 +209,12 @@ func TestDockerTarget(t *testing.T) {
 	must(err)
 	if len(recs) != 1 || recs[0].Fields["title"] != "moved in a box" {
 		t.Errorf("records after the move: %+v", recs)
+	}
+
+	store, err = e.Files(ctx, tg)
+	must(err)
+	if err := store.Check(ctx, files.Key("photos", file.ID), in); err != nil {
+		t.Errorf("the file after the move: %v", err)
 	}
 
 	// Deployed without a sender, the entry cannot sign anyone in. The

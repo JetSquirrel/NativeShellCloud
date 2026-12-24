@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"nshc/internal/backend"
+	"nshc/internal/files"
 	"nshc/internal/project"
 	"nshc/internal/provider"
 )
@@ -196,6 +197,13 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	e.row("Identities", "%d active member(s) · same mailbox signs in on %s", len(links), provider.Spelling(o.To))
 	size := len(mustJSON(pre))
 	e.row("Data", "%d records · %d users · ~%d KB", pre.Count(), len(pre.Users), size/1024+1)
+	if why := e.filesUnreachable(o.To); why != "" {
+		blockers = append(blockers, why)
+	}
+	want, bytes := wantFiles(e.P.App, pre)
+	if len(want) > 0 {
+		e.row("Files", "%d · %s · copied through this machine, most of it before the write lock", len(want), bytesText(bytes))
+	}
 	blockers = append(blockers, prov.PlanBlockers(size)...)
 	if len(blockers) > 0 {
 		for _, b := range blockers {
@@ -243,6 +251,34 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		return e.fail(ctx, sb, tb, fmt.Errorf("prepare %s: %w", t.Name, err))
 	}
 	e.printf("✓ Prepared %s · business writes closed (import)\n", t.Name)
+
+	// ---------- Files: a place for them, and most of them, while the source still takes writes ----------
+	var srcFiles, tgtFiles files.Store
+	if len(e.P.App.Storages()) > 0 {
+		if srcFiles, err = e.Files(ctx, src); err == nil && srcFiles == nil {
+			err = fmt.Errorf("%s has no place for files on record; run `nshc deploy --target %s` first", src.Name, provider.Spelling(src.Kind))
+		}
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		if err := provider.EnsureFiles(ctx, e.site(), tgt); err != nil {
+			return e.fail(ctx, sb, tb, fmt.Errorf("a place for the files of %s: %w", t.Name, err))
+		}
+		if err := e.save(); err != nil {
+			return err
+		}
+		if tgtFiles, err = e.Files(ctx, tgt); err == nil {
+			err = provider.ProveFiles(ctx, e.site(), tgtFiles, backend.NewUUID())
+		}
+		if err != nil {
+			return e.fail(ctx, sb, tb, fmt.Errorf("files of %s: %w", t.Name, err))
+		}
+		n, err := copyFiles(ctx, srcFiles, tgtFiles, want, true)
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		e.row("Files", "%d copied · %s still writable", n, src.Name)
+	}
 
 	// ---------- Entry: deployed and answering while the source still takes writes ----------
 	// The operator's command comes first; without one the adapter deploys the
@@ -313,6 +349,15 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		}
 	}
 	e.row("Snapshot", "%d records · %d owners", snap.Count(), len(owners))
+
+	if tgtFiles != nil {
+		want, bytes := wantFiles(e.P.App, snap)
+		n, err := settleFiles(ctx, srcFiles, tgtFiles, want)
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		e.row("Files", "%d · %s · each compared by size and SHA-256 as it was copied, %d since the write lock", len(want), bytesText(bytes), n)
+	}
 
 	// ---------- Verify ----------
 	if err := save("verify"); err != nil {

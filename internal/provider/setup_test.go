@@ -73,8 +73,8 @@ func TestAWSReadyNamesWhatIsMissing(t *testing.T) {
 	if got := find(t, r, "SES sandbox"); got.State != CheckNote {
 		t.Errorf("sandbox: %+v", got)
 	}
-	if len(r.Missing()) != 1 {
-		t.Errorf("missing: %+v", r.Missing())
+	if len(r.Missing(nil)) != 1 {
+		t.Errorf("missing: %+v", r.Missing(nil))
 	}
 	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
 	// A session of a role is simulated as the role, on a resource named as nshc names its own.
@@ -110,8 +110,8 @@ func TestDynamoReady(t *testing.T) {
 	if got := find(t, r, "DynamoDB table"); got.State != CheckMissing || !strings.Contains(got.Detail, "dynamodb:CreateTable") {
 		t.Errorf("table: %+v", got)
 	}
-	if len(r.Missing()) != 1 {
-		t.Errorf("missing: %+v", r.Missing())
+	if len(r.Missing(nil)) != 1 {
+		t.Errorf("missing: %+v", r.Missing(nil))
 	}
 	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
 	if s := string(calls) + r.Fix; strings.Contains(s, "rds:") || strings.Contains(s, "ec2") {

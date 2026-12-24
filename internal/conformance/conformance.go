@@ -38,6 +38,9 @@ type Options struct {
 	Token string
 	// Collection is the collection the data checks use; nil leaves them out.
 	Collection *model.Collection
+	// Storage is a storage of the app; nil leaves its checks out. With Write
+	// a small file is uploaded, read and deleted.
+	Storage *model.Collection
 	// Site says the app has a static site, which the entry must serve.
 	Site bool
 	// Write allows the checks that create, change and delete a record.
@@ -309,6 +312,16 @@ func Run(ctx context.Context, o Options) []Result {
 		r.skip("no collection given", "reads and writes on a collection")
 	} else {
 		r.data(c, token, state)
+	}
+	if c := o.Storage; c != nil {
+		switch {
+		case !o.Write:
+			r.skip("writes not allowed (--write)", "upload, read and delete a file")
+		case state != "open":
+			r.skip("the write state is "+state, "upload, read and delete a file")
+		default:
+			r.files(c, token)
+		}
 	}
 
 	if ours {

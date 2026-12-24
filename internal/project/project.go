@@ -121,6 +121,37 @@ func HasCloud(dir string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
+// Reaches says whether the nsh app in dir may call host: its manifest lists
+// it, by name or by a pattern (capabilities.network.hosts), or has a rule of
+// its own that names the domain (network.http). A directory without a
+// manifest holds no app to limit.
+func Reaches(dir, host string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "nsh.json"))
+	if err != nil {
+		return true
+	}
+	var m struct {
+		Capabilities struct {
+			Network struct {
+				Hosts []string        `json:"hosts"`
+				HTTP  json.RawMessage `json:"http"`
+			} `json:"network"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return true // not this check's to report
+	}
+	host = strings.ToLower(host)
+	for _, h := range m.Capabilities.Network.Hosts {
+		h = strings.ToLower(h)
+		if h == "*" || h == host || strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:]) {
+			return true
+		}
+	}
+	labels := strings.Split(host, ".")
+	return len(labels) > 1 && strings.Contains(string(m.Capabilities.Network.HTTP), strings.Join(labels[len(labels)-2:], "."))
+}
+
 // Adopt gives an nsh app that already exists in dir a backend: it writes
 // cloud.ts, the members file and nshc.lock, and adds nshc's directories to
 // .gitignore. It writes none of the app's own files (App.tsx, nsh.json,
@@ -401,6 +432,9 @@ type Target struct {
 	// SiteDigest is the site the target's entry was last given
 	// (Project.SiteDigest), "" for an app without one.
 	SiteDigest string `json:"site_digest,omitempty"`
+	// Files is where the content of the app's storages is, "" for an app
+	// without one: "dir:<path>", "s3:<region>/<bucket>" or "r2:<bucket>".
+	Files string `json:"files,omitempty"`
 	// Preview is the label of a preview target (status preview), and
 	// Created when it was first deployed, in Unix seconds.
 	Preview string `json:"preview,omitempty"`

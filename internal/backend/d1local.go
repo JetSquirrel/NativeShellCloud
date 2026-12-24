@@ -502,6 +502,23 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 	return out, rows.Err()
 }
 
+func (d *D1Local) Get(ctx context.Context, id *Identity, coll, recID string) (Record, error) {
+	c, err := d.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	u, err := d.member(ctx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	r, err := scanD1(c, d.db.QueryRowContext(ctx, gen.CFQueries(c).ByID, u.id, recID), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
+	r.OwnerID = u.id
+	return r, err
+}
+
 func (d *D1Local) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {

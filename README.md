@@ -59,12 +59,13 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 
 ## What `cloud.ts` declares, and what is behind it
 
-An app declares `auth`, a `collection`, a `site`. It never names a cloud product; each platform brings its own:
+An app declares `auth`, a `collection`, a `storage`, a `site`. It never names a cloud product; each platform brings its own:
 
 | | `cf` | `aws` | `docker` |
 |---|---|---|---|
 | **auth** | Email Service | SES | your SMTP server |
 | **collection** | D1 | DynamoDB / RDS PostgreSQL | your PostgreSQL |
+| **storage** | R2 | S3 | a directory of the Docker machine |
 | **site** | Workers static assets | Lambda package | container image |
 
 `nshc services` prints this, and [docs/services.md](docs/services.md) has the details. On AWS a collection is in
@@ -72,6 +73,22 @@ DynamoDB, which bills by the request and costs nothing idle. It is in RDS Postgr
 `cloud.ts` asks for `.owner({ enforce: 'database' })`: DynamoDB has no row-level security, so there the entry function
 keeps each member to their own records, as the Worker does on Cloudflare. `--target aws/dynamodb` and
 `--target aws/postgres` choose, and `nshc migrate --to aws/dynamodb` moves an app off its PostgreSQL server.
+
+A storage holds files that only their owner reads:
+
+```ts
+// cloud.ts
+photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner()
+
+// the app
+import { files } from './generated/cloud'
+const photo = await files.photos.upload(file)       // { id, name, type, size, ... }
+const address = await files.photos.url(photo.id)    // for an Image, 15 minutes
+```
+
+A migration takes the files along and compares each with the SHA-256 in its record. On AWS the app sends them to S3
+itself, so `nsh.json` has to list `"*.amazonaws.com"`; [docs/real-cloud.md](docs/real-cloud.md#files) has the details
+and what has not run on a real account yet.
 
 ## The app's tests, on devices
 
@@ -174,6 +191,7 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 | `internal/project` | Project directory, members file, the state store and its lock; `template/` is the Todo app |
 | `internal/backend` | The two targets: the privileged side for deploy and migrate, the API side for users |
 | `internal/provider` | The adapters, one per kind of target (`cf`, `aws` on either database, `docker`), behind one interface and a registry; where credentials come from |
+| `internal/files` | The content of storages: a directory, or a bucket behind the S3 API (Amazon's, and R2's for a migration). The records are in the database |
 | `internal/d1http` | A `database/sql` driver over the D1 REST API |
 | `internal/entry` | The AWS entry: the Worker's protocol in front of PostgreSQL; rows are scoped by RLS, not by the entry. Also serves an app's static site |
 | `internal/migrate` | Deploy, member sync, and Plan -> Prepare -> Freeze -> Copy -> Verify -> Switch -> Retain; names no cloud |

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"nshc/internal/model"
 )
 
 // States of a Finding.
@@ -27,6 +29,9 @@ type Finding struct {
 	Name   string `json:"name"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// For is the capability that needs it (model.CapStorage), "" when every
+	// app does.
+	For string `json:"for,omitempty"`
 }
 
 // Readiness is what a Preparer found.
@@ -39,15 +44,24 @@ type Readiness struct {
 	Fix string `json:"fix,omitempty"`
 }
 
-// Missing lists the checks a deploy would fail on.
-func (r Readiness) Missing() []Finding {
+// Missing lists the checks a deploy of app would fail on; nil: of any app.
+func (r Readiness) Missing(app *model.App) []Finding {
 	var out []Finding
 	for _, c := range r.Checks {
+		if c.For != "" && (app == nil || app.Required()[c.For] == "") {
+			continue
+		}
 		if c.State == CheckMissing {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// addFor is add for what only an app with the capability needs.
+func (r *Readiness) addFor(capability, name, state, detail string, args ...any) {
+	r.add(name, state, detail, args...)
+	r.Checks[len(r.Checks)-1].For = capability
 }
 
 func (r *Readiness) add(name, state, detail string, args ...any) {
@@ -72,24 +86,27 @@ type awsGroup struct {
 	name    string
 	res     string
 	actions []string
+	forCap  string // the capability that needs it, "" when every app does
 }
 
 // awsActions is what a target with PostgreSQL needs.
 var awsActions = append([]awsGroup{
-	{"RDS database", "", []string{"rds:CreateDBInstance", "rds:DescribeDBInstances", "rds:DeleteDBInstance"}},
-	{"EC2 security group", "", []string{"ec2:DescribeVpcs", "ec2:DescribeSecurityGroups", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:DeleteSecurityGroup"}},
+	{"RDS database", "", []string{"rds:CreateDBInstance", "rds:DescribeDBInstances", "rds:DeleteDBInstance"}, ""},
+	{"EC2 security group", "", []string{"ec2:DescribeVpcs", "ec2:DescribeSecurityGroups", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:DeleteSecurityGroup"}, ""},
 }, awsEntryActions...)
 
 // dynamoActions is what a target with DynamoDB needs.
 var dynamoActions = append([]awsGroup{
-	{"DynamoDB table", "arn:%s:dynamodb:*:%s:table/nshc-*", []string{"dynamodb:CreateTable", "dynamodb:DescribeTable", "dynamodb:UpdateTimeToLive", "dynamodb:DeleteTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:BatchWriteItem"}},
+	{"DynamoDB table", "arn:%s:dynamodb:*:%s:table/nshc-*", []string{"dynamodb:CreateTable", "dynamodb:DescribeTable", "dynamodb:UpdateTimeToLive", "dynamodb:DeleteTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:BatchWriteItem"}, ""},
 }, awsEntryActions...)
 
 // awsEntryActions is what the Lambda in front of either needs.
 var awsEntryActions = []awsGroup{
-	{"Lambda function", "arn:%s:lambda:*:%s:function:nshc-*", []string{"lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:CreateFunction", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:GetFunctionUrlConfig", "lambda:CreateFunctionUrlConfig", "lambda:AddPermission", "lambda:DeleteFunction"}},
-	{"IAM role of the function", "arn:%s:iam::%s:role/nshc-*", []string{"iam:GetRole", "iam:CreateRole", "iam:PassRole", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRolePolicy", "iam:DeleteRole"}},
-	{"CloudWatch log group", "arn:%s:logs:*:%s:log-group:/aws/lambda/nshc-*", []string{"logs:DeleteLogGroup"}},
+	{"Lambda function", "arn:%s:lambda:*:%s:function:nshc-*", []string{"lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:CreateFunction", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:GetFunctionUrlConfig", "lambda:CreateFunctionUrlConfig", "lambda:AddPermission", "lambda:DeleteFunction"}, ""},
+	{"IAM role of the function", "arn:%s:iam::%s:role/nshc-*", []string{"iam:GetRole", "iam:CreateRole", "iam:PassRole", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRolePolicy", "iam:DeleteRole"}, ""},
+	{"CloudWatch log group", "arn:%s:logs:*:%s:log-group:/aws/lambda/nshc-*", []string{"logs:DeleteLogGroup"}, ""},
+	// A bucket's name holds no account: %.0s leaves it out.
+	{"S3 bucket", "arn:%s:s3:::nshc-*%.0s", []string{"s3:CreateBucket", "s3:PutBucketCORS", "s3:PutBucketPublicAccessBlock", "s3:ListBucket", "s3:DeleteBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"}, model.CapStorage},
 }
 
 // awsPolicy is the least an identity needs to deploy and destroy targets
@@ -205,6 +222,10 @@ func awsReady(ctx context.Context, c Credentials, groups []awsGroup, vpc bool) R
 				}
 			}
 			if len(denied) > 0 {
+				if g.forCap != "" {
+					r.addFor(g.forCap, g.name, CheckMissing, "only an app with storage() needs it; not allowed: %s", strings.Join(denied, ", "))
+					continue
+				}
 				r.add(g.name, CheckMissing, "not allowed: %s", strings.Join(denied, ", "))
 			} else {
 				r.add(g.name, CheckOK, "%d of %d actions allowed", len(g.actions), len(g.actions))
@@ -269,6 +290,7 @@ func awsReady(ctx context.Context, c Credentials, groups []awsGroup, vpc bool) R
 const cfFix = `A Cloudflare API token (https://dash.cloudflare.com/profile/api-tokens) with:
   Account · D1 · Edit
   Account · Workers Scripts · Edit
+  Account · Workers R2 Storage · Edit   only for an app with storage()
   Zone · DNS · Edit     only for an app with a fixed hostname, on that hostname's zone
 Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and NSHC_CF_REMOTE=1 to use them.`
 
@@ -308,6 +330,11 @@ func (p cf) Ready(ctx context.Context, c Credentials) Readiness {
 		} else {
 			r.add(probe[0], CheckUnknown, "reading works. Cloudflare has no dry run, so Edit is proved by the first deploy")
 		}
+	}
+	if err := api.call(ctx, "GET", "/accounts/"+account+"/r2/buckets?per_page=1", nil, nil); err != nil {
+		r.addFor(model.CapStorage, "R2", CheckMissing, "only an app with storage() needs it; cannot read: %v", err)
+	} else {
+		r.addFor(model.CapStorage, "R2", CheckUnknown, "reading works")
 	}
 	var sub struct{ Subdomain string }
 	if err := api.call(ctx, "GET", "/accounts/"+account+"/workers/subdomain", nil, &sub); err == nil && sub.Subdomain != "" {

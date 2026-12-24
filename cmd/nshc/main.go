@@ -81,11 +81,11 @@ Main path:
                                         letters, digits and . _ / -. Without one, the git branch, or
                                         "preview" when there is none. nshc destroy <target> removes it
   nshc migrate --to aws|cf|docker
-                                        move users and data; source stays writable until verified
+                                        move users, data and files; source stays writable until verified
 
 Also:
   nshc check [--targets cf,aws]         compile cloud.ts and list missing capabilities
-  nshc services [--markdown|--json]     what cloud.ts can declare (auth, collection, site), and the
+  nshc services [--markdown|--json]     what cloud.ts can declare (auth, collection, storage, site), and the
                                         product behind each on cf, aws and docker
   nshc gen [--endpoint <origin>]        write generated/ (D1 SQL, Worker, PG migration, client)
   nshc members add|remove|list [<email>] [--role member|owner]
@@ -101,9 +101,10 @@ Also:
                                         reads: credentials, each permission a deploy uses, the sender
                                         of sign-in mail. --policy prints what to ask an administrator for
   nshc status                           write end, targets, live write state, migrations
-  nshc destroy <target> [--write-end]   delete a target: its database and entry. The write end only with
+  nshc destroy <target> [--write-end]   delete a target: its database, files and entry. The write end only with
                                         --write-end, which takes the app down with its data
   nshc api --as <email> [--target <name>] <collection> list|add k=v..|set <id> k=v..|rm <id>
+  nshc api --as <email> <storage> list|add <file>|get <id> [<path>]|rm <id>
   nshc api --as <email> signin          simulated host calls (first sign-in consumes an invite)
   nshc entry-role [--target <name>]     give the entry function of an AWS target a new database password
                                         (a role of that target alone), print its DSN
@@ -114,6 +115,7 @@ Also:
                                         or the generated Worker of a local Cloudflare target (needs Node)
 
 cloud.ts declares the app: auth, collections with their fields, and optionally
+storage({ maxSize: '20MB' }), files that only their owner reads, and
 site: site.static('<dir>'), a directory of files served next to the API.
 
 -C <dir>, before the command, runs in <dir>. gen, deploy, dev, migrate, members and watch enable take
@@ -393,6 +395,11 @@ func cmdCheck(dir string, args []string) error {
 		if !bad[t] {
 			fmt.Printf("✓ %s: all required capabilities available\n", provider.Spelling(t))
 		}
+	}
+	if len(app.Storages()) > 0 && !project.Reaches(dir, "bucket.s3.region."+provider.S3Domain) {
+		// Before the first build is installed: a later one is what a move to
+		// AWS would have to wait for.
+		fmt.Printf("! on AWS the app sends files to S3 itself: add \"*.%s\" to capabilities.network.hosts in nsh.json, so that installed builds keep working after a move there\n", provider.S3Domain)
 	}
 	if len(bl) > 0 {
 		return migrate.ErrBlocked
@@ -973,6 +980,16 @@ func cmdAPI(ctx context.Context, dir string, args []string) error {
 		}
 		return w.Flush()
 	}
+	if c.Storage != nil {
+		store, err := e.Files(ctx, t)
+		if err != nil {
+			return err
+		}
+		if store == nil {
+			return fmt.Errorf("%s was deployed before cloud.ts had a storage; run `nshc deploy` first", t.Name)
+		}
+		return apiFiles(ctx, api, store, id, c, op, pos[2:], *reqID, show)
+	}
 	switch op {
 	case "list":
 		rs, err := api.List(ctx, id, coll)
@@ -1060,7 +1077,7 @@ func cmdSetup(ctx context.Context, args []string) error {
 		k = provider.Spelling(k)
 		r := pr.Ready(ctx, creds)
 		found[k] = r
-		missing += len(r.Missing())
+		missing += len(r.Missing(nil))
 		if *asJSON {
 			continue
 		}

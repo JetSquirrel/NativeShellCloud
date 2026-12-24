@@ -86,7 +86,7 @@ func awsGone(err error) bool {
 	if !errors.As(err, &ae) {
 		return false
 	}
-	for _, code := range []string{"ResourceNotFoundException", "NoSuchEntity", "DBInstanceNotFound", "InvalidGroup.NotFound"} {
+	for _, code := range []string{"ResourceNotFoundException", "NoSuchEntity", "DBInstanceNotFound", "InvalidGroup.NotFound", "NoSuchBucket"} {
 		if strings.Contains(ae.msg, code) {
 			return true
 		}
@@ -393,6 +393,9 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 	}
 	model, _ := json.Marshal(s.App)
 	vars["NSHC_MODEL"], vars["NSHC_APP_NAME"] = string(model), s.Slug
+	if t.Files != "" {
+		vars["NSHC_FILES"] = t.Files
+	}
 	if s.SiteDir != "" {
 		// Without dot files, so both clouds serve the same set (project.SiteDigest).
 		site := noDotFS{os.DirFS(s.SiteDir)}
@@ -437,6 +440,24 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 	}
 
 	name := functionName(s, t)
+	if region, bucket, ok := s3Place(t.Files); ok {
+		partition := "aws"
+		if strings.HasPrefix(region, "cn-") {
+			partition = "aws-cn"
+		}
+		// Its own files, one at a time: it can neither list nor empty the bucket.
+		doc, _ := json.Marshal(map[string]any{
+			"Version": "2012-10-17",
+			"Statement": []map[string]any{{
+				"Effect": "Allow", "Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject"},
+				"Resource": fmt.Sprintf("arn:%s:s3:::%s/*", partition, bucket),
+			}},
+		})
+		if policies == nil {
+			policies = map[string]string{}
+		}
+		policies[filesPolicy] = string(doc)
+	}
 	roleARN, fresh, err := a.entryRole(ctx, name)
 	if err != nil {
 		return "", err
@@ -556,6 +577,7 @@ func (aws) destroyEntryIn(ctx context.Context, a awsCLI, s *Project, t *project.
 		{"iam", "detach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicy},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", "ses-send"},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", dynamoPolicy},
+		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", filesPolicy},
 		{"iam", "delete-role", "--role-name", name},
 	} {
 		if err := a.run(ctx, nil, args...); err != nil && !awsGone(err) {

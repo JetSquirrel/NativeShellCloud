@@ -8,6 +8,7 @@ Written by `make services` from the capability sets deploy decides by. Do not ed
 |---|---|---|---|
 | **auth** | Email Service | SES | your SMTP server |
 | **collection** | D1 | DynamoDB / RDS PostgreSQL | your PostgreSQL |
+| **storage** | R2 | S3 | a directory of the Docker machine |
 | **site** | Workers static assets | Lambda package | container image |
 | **api** | Worker | Lambda | container |
 
@@ -23,6 +24,10 @@ Records that only their owner reads and writes. In `cloud.ts`: `collection({ ...
 
 On `aws` a new target takes DynamoDB, or RDS PostgreSQL when cloud.ts needs what DynamoDB cannot do or `NSHC_PG_URL` names a server.
 To choose: `--target aws/dynamodb` or `--target aws/postgres`.
+
+## storage
+
+Files that only their owner reads and writes. In `cloud.ts`: `storage({ maxSize: '20MB' }).owner()`.
 
 ## site
 

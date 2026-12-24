@@ -49,3 +49,35 @@ func TestGeneratedClient(t *testing.T) {
 	}
 	t.Log(strings.TrimSpace(string(out)))
 }
+
+func TestGeneratedStorage(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	app, err := model.Parse("cloud.ts", `import { app, auth, storage } from 'nsh-cloud'
+export default app({ auth: auth.emailOTP(), photos: storage({ types: ['image/*'], maxSize: '1MB' }) })
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"worker.ts": Worker(app), "schema.sql": D1Schema(app, "open"), "cloud.ts": Client(app, "https://built.example"),
+		"node_modules/nsh/package.json": `{"name":"nsh","type":"module","main":"index.js"}`, "node_modules/nsh/index.js": nshStub,
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, _ := filepath.Abs("testdata/files_smoke.mjs")
+	out, err := exec.Command(node, "--no-warnings", script, dir).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "ok ") {
+		t.Fatalf("files smoke failed: %v\n%s", err, out)
+	}
+	t.Log(strings.TrimSpace(string(out)))
+}

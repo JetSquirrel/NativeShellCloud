@@ -26,12 +26,19 @@ func (aws) IdentityKind() string { return "aws" }
 
 func (aws) Caps() model.CapSet {
 	return model.CapSet{
-		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapOwnerRLS, model.CapString, model.CapBoolean, model.CapSite},
-		Native: map[string]string{"auth": "SES", "collection": "RDS PostgreSQL", "site": "Lambda package", "api": "Lambda"},
+		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapOwnerRLS, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
+		Native: map[string]string{"auth": "SES", "collection": "RDS PostgreSQL", "storage": "S3", "site": "Lambda package", "api": "Lambda"},
 	}
 }
 
 func (aws) remote(c Credentials) bool { return c.Lookup("", KeyAWSRemote) == "1" }
+
+func (p aws) filesIn(c Credentials) string {
+	if p.remote(c) {
+		return filesS3
+	}
+	return filesDir
+}
 
 func (p aws) Real(c Credentials) bool { return p.remote(c) || c.Lookup("", KeyPGURL) != "" }
 

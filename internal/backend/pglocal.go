@@ -658,6 +658,28 @@ func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record
 	return out, p.mapErr(ctx, id, err)
 }
 
+func (p *PGLocal) Get(ctx context.Context, id *Identity, coll, recID string) (Record, error) {
+	c, err := p.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	var r Record
+	err = p.AsUser(ctx, id, func(tx pgx.Tx) error {
+		if id != nil {
+			if err := p.memberCheck(ctx, tx); err != nil {
+				return err
+			}
+		}
+		var err error
+		r, err = scanPG(c, tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM public.%q WHERE id = $1`, p.cols(c), c.Name), recID), false)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apiErr(404, "not_found_or_forbidden", "")
+		}
+		return err
+	})
+	return r, p.mapErr(ctx, id, err)
+}
+
 func (p *PGLocal) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {
 	c, err := p.coll(coll)
 	if err != nil {

@@ -42,13 +42,15 @@ func (dynamo) IdentityKind() string { return "aws" }
 
 func (dynamo) Caps() model.CapSet {
 	return model.CapSet{
-		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite},
+		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
 		Why:    map[string]string{model.CapOwnerRLS: "DynamoDB has no row-level security; the entry scopes rows, the table does not"},
-		Native: map[string]string{"auth": "SES", "collection": "DynamoDB", "site": "Lambda package", "api": "Lambda"},
+		Native: map[string]string{"auth": "SES", "collection": "DynamoDB", "storage": "S3", "site": "Lambda package", "api": "Lambda"},
 	}
 }
 
 func (dynamo) Real(c Credentials) bool { return c.Lookup("", KeyAWSRemote) == "1" }
+
+func (p dynamo) filesIn(c Credentials) string { return aws{}.filesIn(c) }
 
 func (p dynamo) Label(c Credentials) string {
 	if p.Real(c) {

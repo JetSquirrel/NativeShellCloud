@@ -146,6 +146,8 @@ func apiErr(status int, code, detail string) *APIError {
 type API interface {
 	SignIn(ctx context.Context, id *Identity) error
 	List(ctx context.Context, id *Identity, coll string) ([]Record, error)
+	// Get returns one record of the caller's, or 404 not_found_or_forbidden.
+	Get(ctx context.Context, id *Identity, coll, recID string) (Record, error)
 	Create(ctx context.Context, id *Identity, coll string, fields map[string]any, requestID string) (Record, error)
 	Update(ctx context.Context, id *Identity, coll, recID string, patch map[string]any) (Record, error)
 	Delete(ctx context.Context, id *Identity, coll, recID string) error

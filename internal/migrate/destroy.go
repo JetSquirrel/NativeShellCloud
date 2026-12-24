@@ -61,6 +61,9 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	if err != nil {
 		return err
 	}
+	if f := provider.FilesResource(e.site(), t); f != "" {
+		res = append(res, f)
+	}
 	e.row("Destroy", "%s  %s  · %s · %s records", t.Name, e.label(t.Kind), t.Status, records)
 	for _, r := range res {
 		if kept, ok := strings.CutPrefix(r, "kept: "); ok {
@@ -87,6 +90,9 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	}
 	if err := prov.Destroy(ctx, e.site(), t); err != nil {
 		return fmt.Errorf("%s was not destroyed, or only in part: %w", name, err)
+	}
+	if err := provider.DropFiles(ctx, e.site(), t); err != nil {
+		return fmt.Errorf("%s was destroyed except for its files: %w", name, err)
 	}
 	t.Status = "destroyed"
 	if writeEnd {

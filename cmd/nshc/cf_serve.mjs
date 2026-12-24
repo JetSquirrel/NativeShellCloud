@@ -4,12 +4,15 @@
 // Usage: node cf_serve.mjs <generated/cf dir> <sqlite file> <port>
 // Environment: DEV_CODE=<6 digits> makes every sign-in code that code;
 // SITE_ORIGIN=<origin> is where the app's static files are served, the way
-// Cloudflare's asset layer serves them next to a deployed Worker.
+// Cloudflare's asset layer serves them next to a deployed Worker;
+// FILES_DIR=<directory> stands in for the R2 bucket, laid out as
+// internal/files.Dir has it, so nshc reads and migrates the same files.
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 const [dir, file, port] = process.argv.slice(2)
 const raw = new DatabaseSync(file)
@@ -38,6 +41,29 @@ const env = {
     if (fixed) raw.prepare('UPDATE _nshc_otp SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
     else console.error('sign-in code for ' + m.to + ': ' + /[0-9]{6}/.exec(m.text)[0])
   } },
+}
+const bucket = process.env.FILES_DIR
+if (bucket) {
+  const at = key => join(bucket, ...key.split('/'))
+  const size = key => { try { return statSync(at(key)).size } catch { return null } }
+  env.FILES = {
+    async put(key, body, o) {
+      const bytes = Buffer.from(await new Response(body).arrayBuffer())
+      if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) throw new Error('put: The SHA-256 checksum you specified did not match what we received. (10037)')
+      mkdirSync(join(at(key), '..'), { recursive: true, mode: 0o700 })
+      const tmp = join(bucket, '.put-' + randomUUID())
+      writeFileSync(tmp, bytes, { mode: 0o600 })
+      renameSync(tmp, at(key))
+    },
+    async head(key) { const n = size(key); return n === null ? null : { size: n } },
+    async get(key, o) {
+      const n = size(key)
+      if (n === null) return null
+      const from = o?.range.offset ?? 0
+      return { size: n, body: readFileSync(at(key)).subarray(from, from + (o?.range.length ?? n)) }
+    },
+    async delete(key) { rmSync(at(key), { force: true }) },
+  }
 }
 const site = process.env.SITE_ORIGIN
 if (site) env.ASSETS = { fetch: r => fetch(site + new URL(r.url).pathname, { redirect: 'manual' }) }

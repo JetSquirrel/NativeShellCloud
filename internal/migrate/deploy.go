@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"nshc/internal/backend"
+	"nshc/internal/files"
 	"nshc/internal/gen"
 	"nshc/internal/model"
 	"nshc/internal/project"
@@ -30,7 +31,7 @@ func Generate(dir string, p *project.Project) ([]string, error) {
 		"generated/model.json":                   mustJSON(p.App),
 		"generated/cf/schema.sql":                gen.D1Schema(p.App, "open"),
 		"generated/cf/worker.ts":                 gen.Worker(p.App),
-		"generated/cf/wrangler.jsonc":            gen.Wrangler(filepath.Base(absDir(dir)), filepath.Base(absDir(dir))+"-db", siteDirOf(p)),
+		"generated/cf/wrangler.jsonc":            gen.Wrangler(filepath.Base(absDir(dir)), filepath.Base(absDir(dir))+"-db", siteDirOf(p), len(p.App.Storages()) > 0),
 		"generated/aws/migrations/0001_init.sql": gen.PGMigration(p.App, "open"),
 	}
 	var out []string
@@ -207,7 +208,7 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		// can be made too: a database that took minutes is a poor place to
 		// learn that the function after it is not allowed.
 		if pr, ok := prov.(provider.Preparer); ok && active == nil {
-			if miss := pr.Ready(ctx, e.Creds).Missing(); len(miss) > 0 {
+			if miss := pr.Ready(ctx, e.Creds).Missing(e.P.App); len(miss) > 0 {
 				for _, m := range miss {
 					e.printf("✗ %s: %s\n", m.Name, m.Detail)
 				}
@@ -288,6 +289,22 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		return fmt.Errorf("anonymous sign-in succeeded; refusing to mark %s ready", t.Name)
 	}
 	e.printf("✓ Anonymous access rejected\n")
+	if len(e.P.App.Storages()) > 0 {
+		err := provider.EnsureFiles(ctx, e.site(), &t)
+		if err == nil {
+			var store files.Store
+			if store, err = e.Files(ctx, &t); err == nil {
+				err = provider.ProveFiles(ctx, e.site(), store, backend.NewUUID())
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("a place for the files of %s: %w", t.Name, err)
+		}
+		e.printf("✓ Files kept in %s\n", t.Files)
+		if why := e.filesUnreachable(kind); why != "" {
+			e.printf("! %s\n", why)
+		}
+	}
 	t.Status = "active"
 	if preview != "" {
 		t.Status, t.Preview = "preview", preview

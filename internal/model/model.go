@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,9 @@ type Collection struct {
 	Access  string  `json:"access"`  // "owner"
 	Enforce string  `json:"enforce"` // "app" (trusted API layer may enforce) or "database" (needs RLS)
 	Fields  []Field `json:"fields"`
-	Pos     Pos     `json:"-"`
+	// Storage is set when the records describe files (storage() in cloud.ts).
+	Storage *Storage `json:"storage,omitempty"`
+	Pos     Pos      `json:"-"`
 }
 
 // Field is a user-visible column. System columns are not listed here.
@@ -60,11 +63,18 @@ var identRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // Digest is a stable hash of the data model, used to bind plans and history.
 // The site is left out: its files are deployed, not migrated, and adding one
 // to an app does not change what its databases hold. So are the origins:
-// they are a setting of the entry.
+// they are a setting of the entry, as are the limits of a storage: files that
+// are already there stay when the limits change.
 func (a *App) Digest() string {
 	data := *a
 	data.Site = nil
 	data.Origins = nil
+	data.Collections = slices.Clone(a.Collections)
+	for i := range data.Collections {
+		if data.Collections[i].Storage != nil {
+			data.Collections[i].Storage = &Storage{}
+		}
+	}
 	b, _ := json.Marshal(&data)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
@@ -261,8 +271,11 @@ func (c *compiler) collection(name string, pos Pos, n *node) (*Collection, error
 		}
 	}
 	root, steps, ok := flatten(n)
+	if ok && root.name == "storage" && len(steps) > 0 {
+		return c.storage(name, pos, steps)
+	}
 	if !ok || root.name != "collection" || len(steps) == 0 || steps[0].name != "" || len(steps[0].args) != 1 || steps[0].args[0].kind != nObject {
-		return nil, c.errf(n.pos, "%s must be collection({ ...fields })", name)
+		return nil, c.errf(n.pos, "%s must be collection({ ...fields }) or storage({ ... })", name)
 	}
 	col := &Collection{Name: name, Access: "owner", Enforce: "app", Pos: pos}
 	for _, pr := range steps[0].args[0].props {

@@ -25,6 +25,8 @@ var Services = []Service{
 	{Name: "collection", Declared: "collection({ ... }).owner()", What: "Records that only their owner reads and writes",
 		Caps:    []string{CapOwnerApp, CapOwnerRLS, CapString, CapBoolean},
 		Options: []Option{{CapOwnerRLS, ".owner({ enforce: 'database' })"}}},
+	{Name: "storage", Declared: "storage({ maxSize: '20MB' }).owner()", What: "Files that only their owner reads and writes",
+		Caps: []string{CapStorage}},
 	{Name: "site", Declared: "site.static('dir')", What: "The app's web files, at the same address as the API",
 		Caps: []string{CapSite}},
 	{Name: "api", Declared: "generated", What: "The HTTP API in front of the others, the same on every cloud"},

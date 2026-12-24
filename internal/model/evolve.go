@@ -42,6 +42,10 @@ func Evolution(old, next *App) ([]Change, error) {
 			bad = append(bad, fmt.Sprintf("collection %s was removed", oc.Name))
 			continue
 		}
+		if (oc.Storage == nil) != (nc.Storage == nil) {
+			bad = append(bad, fmt.Sprintf("%s changed between a collection and a storage", oc.Name))
+			continue
+		}
 		if oc.Access != nc.Access || oc.Enforce != nc.Enforce {
 			bad = append(bad, fmt.Sprintf("collection %s changed its access rule", oc.Name))
 		}

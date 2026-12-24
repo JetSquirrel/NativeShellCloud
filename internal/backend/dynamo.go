@@ -911,6 +911,28 @@ func (d *Dynamo) List(ctx context.Context, id *Identity, coll string) ([]Record,
 	return out, nil
 }
 
+func (d *Dynamo) Get(ctx context.Context, id *Identity, coll, rec string) (Record, error) {
+	c, err := d.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	u, err := d.member(ctx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	if !recID(rec) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
+	it, err := d.get(ctx, recPK(c.Name, u.ID), rec)
+	if err != nil {
+		return Record{}, err
+	}
+	if it == nil {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
+	return d.itemRec(c, it), nil
+}
+
 func (d *Dynamo) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {

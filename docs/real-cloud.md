@@ -65,6 +65,37 @@ deploy and is kept in the target's record, so later commands reach it whichever 
   deploy in place, reads and writes through the function URL under the Lambda's own role, and a destroy that left
   nothing behind. Not yet on an account: sign-in by a mailed code, and a migration.
 
+## Files
+
+An app with `storage()` gets one more thing per target, private and named like the rest of it:
+
+| | Where | How the app reaches it |
+|---|---|---|
+| `cf` | R2 bucket `nshc-<project>-<target>` | through the Worker, both ways |
+| `aws`, both databases | S3 bucket `nshc-<project>-<target>-<account>` | directly, at addresses the Lambda signs. A Lambda takes 6 MB a request, and a photo can be larger |
+| `docker` | `.nshc/files/<target>` in the project, mounted into the container | through the entry |
+| stand-ins | `.nshc/files/<target>` | through the entry |
+
+- **`nsh.json` on AWS.** An nsh app only calls hosts its manifest lists, and S3 is another host than the entry. Put
+  `"*.amazonaws.com"` in `capabilities.network.hosts` before the first build goes out: `nshc check` says so, and
+  `nshc migrate` refuses to move an app to AWS without it. A build that is already installed keeps the list it has.
+- **Permissions.** Cloudflare: Workers R2 Storage edit, for the account. AWS: the S3 bucket actions `nshc setup aws
+  --policy` lists. `nshc setup` reports both, and only the deploy of an app with a storage stops on them. The Lambda's
+  role may read, write and delete objects of its own bucket, not list it.
+- **A migration** copies the files that are there while the source still takes writes, then freezes it and copies only
+  what was added since. All of it passes through the machine that runs nshc. Each file is compared with the size and
+  SHA-256 in its record as it is written, before the switch.
+- **100 MB** is the most a storage may allow: Cloudflare refuses a larger request on its Free and Pro plans.
+- **A docker target** with a storage needs the Docker of this machine: the directory is mounted from here.
+- **The two entry scripts** (`scripts/cf-worker-deploy.sh`, `scripts/aws-entry-deploy.sh`) give an entry no place for
+  files: its storages answer `503 storage_not_configured`. Let `nshc deploy` deploy the entry of such an app.
+- **Left over.** An upload that never finishes leaves a record nobody sees and, on S3, possibly its content. Nothing
+  removes them yet. `nshc destroy` deletes the bucket or the directory with everything in it.
+
+On a real AWS account this ran once, on DynamoDB (2026-12-25, ap-east-1): deploy, deploy again, the protocol's checks,
+an 8 MB upload and read by the generated client, destroy. A migration of files between real accounts, and R2, have
+not run.
+
 ## Any machine that runs containers
 
 `--target docker` is the target for everything that is not a cloud nshc knows by name: a server of your own, or a

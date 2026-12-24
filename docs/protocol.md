@@ -59,6 +59,34 @@ The rules, the same on both entries and checked by the same tests:
 - Whether a retried create carries "the same content" is decided by a hash of its fields as first sent. A field
   at its default is not part of the hash, so a field added to the model later changes no earlier request.
 
+## Files
+
+`<storage>` is a `storage()` of the app's `cloud.ts`. The record of a file is made first, its content goes to an address
+the entry gives, and the file is listed once the content is there and was checked. A file never changes.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/<storage>` | `{"request_id", "fields": {"name", "type", "size", "sha256"}}` | `201 file`, with `upload` until the file is ready |
+| *`upload.method`* *`upload.url`* | the content | any `2xx`; `412` from another service means it is there already |
+| `POST /api/<storage>/<id>/ready` | | `200 file`; `409 not_uploaded` when the content is not there. Again: the same answer |
+| `GET /api/<storage>?limit=&after=` | | `200 {"items": [file]}`, ready files only |
+| `GET /api/<storage>/<id>/url` | | `200 {"url", "expires_at"}`: an address that reads the file for 15 minutes |
+| `DELETE /api/<storage>/<id>` | | `200 {"ok": true}`: the record, then the content |
+
+- A file is `{"id", "name", "type", "size", "sha256", "request_id", "created_at", "updated_at"}`. `size` is a number of
+  bytes, `sha256` lowercase hexadecimal, `type` a lowercase media type without parameters.
+- `upload` is `{"url", "method", "headers"}`; send those headers. A `url` that starts with `/` is on the entry and takes
+  the session token. Any other is on another service, carries its permission in itself, and must not be sent the token.
+  It works for 15 minutes; the same create again returns a new one.
+- The content must be the announced one: another size or SHA-256 is refused.
+- An address to read is a permission by itself: whoever has it reads that one file until it expires. It answers `Range`
+  requests with one range. On the entry's own origin (`/api/<storage>/<id>/content?...`) it needs no token, is `403
+  forbidden` when it was changed or has expired, and the content is sent with `X-Content-Type-Options: nosniff` and,
+  except a PDF, a `Content-Security-Policy` that keeps it from running as a page of the app.
+- While writes are stopped, `ready` and an upload to the entry answer `409` like any write. An upload to another service
+  may still arrive, and is not listed.
+- `PATCH` is `405`. A storage of an entry that was given no place for files answers `503 storage_not_configured`.
+
 ## Other origins
 
 `origins: ['https://app.example.com']` in `cloud.ts` names the web origins, other than the entry's own, whose pages
@@ -75,7 +103,7 @@ For a request to `/api/` whose `Origin` header is on the list, the entry adds:
 | `Vary` | `Origin`, on every `/api/` answer of an entry with a list |
 
 A preflight from a listed origin (`OPTIONS` with `Access-Control-Request-Method`) is answered `204` without a token,
-with `Access-Control-Allow-Methods: GET, POST, PATCH, DELETE`, `Access-Control-Allow-Headers: authorization,
+with `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`, `Access-Control-Allow-Headers: authorization,
 content-type` and `Access-Control-Max-Age: 600`.
 
 - An origin that is not listed gets none of these headers, and its browser refuses the answer. The request itself is
@@ -129,15 +157,18 @@ stops taking writes.
 | 403 | `link_required` | The address already has an account that this end holds no identity for. A migration writes the identities of all active members, so this means the end was not reached by one |
 | 404 | `not_found` | No such route or collection |
 | 404 | `not_found_or_forbidden` | An update or delete touched no row |
+| 403 | `forbidden` | An address to read a file that was changed or has expired |
 | 405 | `method_not_allowed` | The route exists, not with this method |
 | 409 | `frozen` | A migration has stopped writes; reads still work |
 | 409 | `moved` | This end was migrated away. `location` is the current address |
+| 409 | `not_uploaded` | A file's content is not there, or not all of it |
 | 409 | `request_conflict` | A `request_id` reused with different content |
 | 500 | `internal` | The entry failed; nothing about the cause is returned |
 | 503 | `mail_not_configured` | The entry has no mail sender |
+| 503 | `storage_not_configured` | The app has a storage and the entry no place for files |
 
 The client raises all of them as `CloudError` with the same `code`, plus `network` when the request never got an
-answer.
+answer and `upload_failed` when another service refused a file.
 
 ## Write states
 
@@ -170,5 +201,5 @@ nshc -C <project> conformance https://todo.example.com --email you@example.com -
 ```
 
 With `--email` the entry mails that member a code and the command asks for it. `--write` creates one record as that
-member, changes it and deletes it. Rules that need a clock or a mailbox under test control (code expiry, the hourly
+member, changes it and deletes it, and uploads, reads and deletes one small file if the app has a storage. Rules that need a clock or a mailbox under test control (code expiry, the hourly
 limit, lockout after 5 wrong codes) stay in the two test files above.
