@@ -1,4 +1,4 @@
-// Theme switch, copy buttons and the timeline's readout. The page works without this file.
+// Theme switch, copy buttons, the timeline's readout, the menu and the docs sidebar. The page reads without this file.
 
 const root = document.documentElement;
 
@@ -39,21 +39,83 @@ for (const b of document.querySelectorAll('[data-copy]')) {
   });
 }
 
-// Hovering or focusing a cell says what that second's write got back.
+// The timeline reads as a slider: pointing at it, dragging a finger over it or
+// the arrow keys pick the nearest second that has an answer, and say what it was.
 for (const t of document.querySelectorAll('[data-timeline]')) {
-  const readout = t.querySelector('[data-readout]');
-  const idle = readout.innerHTML;
-  const cells = [...t.querySelectorAll('.timeline__cells i[data-k]')];
-  const show = (cell) => {
-    for (const c of cells) c.classList.toggle('is-on', c === cell);
-    readout.innerHTML = cell ? `<b>${cell.dataset.t}</b> · ${cell.dataset.say}` : idle;
+  const readout = t.querySelector('[data-readout]'), strip = t.querySelector('[data-cells]');
+  const idle = readout.textContent;
+  const cells = [...strip.querySelectorAll('i[data-k]')];
+  let at = 0;
+  const show = (i) => {
+    cells.forEach((c, n) => c.classList.toggle('is-on', n === i));
+    if (i < 0) { readout.textContent = idle; return; }
+    at = i;
+    const { t: second, say } = cells[i].dataset, b = document.createElement('b');
+    b.textContent = second;
+    readout.replaceChildren(b, ' ', say);
+    strip.setAttribute('aria-valuenow', String(i + 1));
+    strip.setAttribute('aria-valuetext', `${second}: ${say}`);
   };
-  for (const c of cells) {
-    c.addEventListener('pointerenter', () => show(c));
-    c.addEventListener('focus', () => show(c));
-    c.addEventListener('blur', () => show(null));
+  const nearest = (x) => {
+    let best = 0, gap = Infinity;
+    cells.forEach((c, i) => {
+      const r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - x);
+      if (d < gap) { gap = d; best = i; }
+    });
+    return best;
+  };
+  strip.setAttribute('role', 'slider');
+  strip.tabIndex = 0;
+  strip.setAttribute('aria-valuemin', '1');
+  strip.setAttribute('aria-valuemax', String(cells.length));
+  strip.setAttribute('aria-valuenow', '1');
+  strip.setAttribute('aria-valuetext', `${cells[0].dataset.t}: ${cells[0].dataset.say}`);
+  readout.removeAttribute('aria-live');
+  for (const type of ['pointermove', 'pointerdown']) strip.addEventListener(type, (e) => show(nearest(e.clientX)));
+  // A mouse that leaves clears the reading; after a tap it stays, or nobody could read it.
+  strip.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') show(-1); });
+  strip.addEventListener('focus', () => { if (strip.matches(':focus-visible')) show(at); });
+  strip.addEventListener('blur', () => show(-1));
+  strip.addEventListener('keydown', (e) => {
+    const to = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: cells.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(cells.length - 1, to)));
+  });
+}
+
+// The menu of a narrow screen closes on a choice, on Escape and on a press outside it.
+for (const menu of document.querySelectorAll('[data-menu]')) {
+  menu.addEventListener('click', (e) => { if (e.target.closest('a')) menu.open = false; });
+  document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+}
+
+// The docs sidebar marks the section being read.
+{
+  const side = document.querySelector('.docs__side');
+  const links = side ? [...side.querySelectorAll('a[href^="#"]')] : [];
+  const sections = links.map((a) => document.getElementById(a.hash.slice(1)));
+  let now = -1, queued = false;
+  const mark = () => {
+    queued = false;
+    const end = innerHeight + scrollY >= root.scrollHeight - 2;
+    const i = end ? sections.length - 1 : sections.findLastIndex((s) => s.getBoundingClientRect().top < innerHeight * 0.3);
+    if (i === now) return;
+    links[now]?.removeAttribute('aria-current');
+    now = i;
+    const link = links[i];
+    if (!link) return;
+    link.setAttribute('aria-current', 'location');
+    const box = side.getBoundingClientRect(), r = link.getBoundingClientRect();
+    if (r.top < box.top + 40 || r.bottom > box.bottom - 40) side.scrollTop += r.top - box.top - box.height / 2;
+  };
+  if (links.length) {
+    addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(mark); } }, { passive: true });
+    mark();
   }
-  t.querySelector('.timeline__cells').addEventListener('pointerleave', () => show(null));
 }
 
 // The live demo: sign in with an emailed code, then keep notes in this site's

@@ -3,6 +3,7 @@
   "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or any Docker host. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
   "skip": "Skip to content",
   "nav": {
+    "menu": "Menu",
     "how": "Deploy",
     "migration": "Migration",
     "security": "Security",
@@ -51,7 +52,6 @@
     "source": "2026-12-22, a Todo app with a few rows, the hostname moving from a Worker to CloudFront in front of a Lambda. Seen from one machine."
   },
   "cmd": {
-    "kicker": "Deploy",
     "title": "One command, a different --target",
     "lead": "cloud.ts stays the same; --target says where the backend is built. nshc creates the resources, deploys the entry, waits until it answers, and returns an address. Leave --target out and the first deploy takes the first of the three that can run what cloud.ts declares; nshc alone, in the project directory, is the same as nshc deploy.",
     "rows": [
@@ -80,7 +80,6 @@
     "more": "Read the deploy guide"
   },
   "project": {
-    "kicker": "Project layout",
     "title": "The whole backend is one file",
     "lead": "Which cloud is a command line argument, not code. Accounts, regions and resource names stay out of the repository.",
     "files": [
@@ -108,7 +107,6 @@
     ]
   },
   "clouds": {
-    "kicker": "Architecture",
     "title": "Each platform's native services, one protocol",
     "lead": "The app talks to one address. Behind it is a Worker on Cloudflare, a Lambda on AWS, or the same entry program in a container. Routes, status codes and error codes are identical, with no gateway in between.",
     "path": {
@@ -163,7 +161,6 @@
     "note": "D1 has no row-level security. A project that requires the database to enforce isolation is refused on Cloudflare at preflight, before anything is created."
   },
   "clients": {
-    "kicker": "Clients",
     "title": "One client, every nsh target",
     "lead": "One nsh test talks to the generated Worker over HTTP: sign in by code, add, change and delete a todo, keep the session across a restart, sign out. It ran on each host below.",
     "ran": "3 passed",
@@ -171,7 +168,6 @@
     "note": "These are development hosts; packaged installers are untested. Tokens are kept in nsh Storage, not the system keychain."
   },
   "migrate": {
-    "kicker": "Migration",
     "title": "Seven phases, each one reversible",
     "lead": "There is one write end at any moment. The source keeps serving until the new end is ready and answering; only then do writes stop, data copy, checks run and the switch happen.",
     "steps": [
@@ -252,7 +248,6 @@
     ]
   },
   "security": {
-    "kicker": "Security",
     "title": "Security rules you can verify from outside",
     "lead": "Acceptance tests call the API directly as anonymous, A and B, bypassing the app. An admin query is not proof of a permission.",
     "cards": [
@@ -275,7 +270,6 @@
     ]
   },
   "status": {
-    "kicker": "Status",
     "title": "Verified and not verified",
     "lead": "Native Shell Cloud is a proof of concept and runs on local stand-ins by default. The left column was also run on real accounts, unless an item says one machine only.",
     "doneTitle": "Run for real",
@@ -301,7 +295,6 @@
     ]
   },
   "roadmap": {
-    "kicker": "Roadmap",
     "title": "Next: a hosted service",
     "lead": "Today you bring your own cloud accounts. The hosted form removes accounts, mail domains and certificates, and keeps the exit: one command moves you back to your own account. Design only, for now.",
     "phases": [
@@ -344,7 +337,6 @@
   },
   "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and Docker work today. Azure is planned.",
   "demo": {
-    "kicker": "Live demo",
     "title": "This site is a Native Shell Cloud app",
     "lead": "The pages are static files and the notes are rows in a database, behind one address, defined by one cloud.ts and deployed with nshc deploy. Sign in and write one.",
     "points": [
@@ -372,7 +364,7 @@
     "verify": "Sign in",
     "back": "Use another address",
     "sent": "If this address is on the member list, a code is on its way. It lasts 10 minutes.",
-    "members": "Sign-in is by invitation: codes go only to this app’s member list, so a stranger cannot make it send mail. Not on the list? The three commands at the end of this page start your own.",
+    "members": "Sign-in is by invitation: codes go only to this app’s member list, so a stranger cannot make it send mail. Not on the list? “Get started” runs a backend of your own.",
     "signOut": "Sign out",
     "notePh": "Write a note",
     "add": "Save",
@@ -425,12 +417,10 @@
   "guide": {
     "title": "Deploy guide — Native Shell Cloud",
     "description": "Deploy one cloud.ts to Cloudflare, AWS or any machine that runs Docker: what each target needs, the command, what nshc builds, how to take it down, and what was actually run.",
-    "kicker": "Deploy guide",
     "h1": "Three targets, one command each",
     "lead": "Try it on your machine first, with no account. Then pick a target. Each section says what you need, what nshc builds, how to take it down, and what was and was not run for real.",
     "onPage": "On this page",
     "local": {
-      "kicker": "Step 0",
       "title": "Try it on your machine",
       "lead": "Without a switch all three targets are local stand-ins: the Cloudflare target is a SQLite file, the AWS and Docker targets are PostgreSQL in a local container. The commands are the same as for the real thing.",
       "rows": [
@@ -548,7 +538,6 @@
       }
     ],
     "move": {
-      "kicker": "Later",
       "title": "Move to another target",
       "lead": "nshc migrate creates the new target and deploys its entry while the source still takes writes. Then it stops writes, copies, compares every field and writes as probe users, and switches only if all of that passes. If any step fails the source takes writes again.",
       "rows": [
@@ -567,7 +556,6 @@
       ]
     },
     "caveats": {
-      "kicker": "Before you rely on it",
       "title": "This is a proof of concept",
       "items": [
         "On AWS the database URL sits in the function's environment and the RDS instance accepts connections from the internet on 5432, guarded by a password and verified TLS only.",
@@ -579,7 +567,6 @@
     }
   },
   "docs": {
-    "kicker": "Docs",
     "nav": "Docs",
     "menu": "All pages",
     "sidebar": "Documentation",
