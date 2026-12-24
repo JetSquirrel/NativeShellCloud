@@ -92,6 +92,7 @@ reaches it through `adb reverse`. `--here` keeps every device on this machine.
 | [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
 | [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
 | [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
+| [docs/license.zh-CN.md](docs/license.zh-CN.md) | The license in Chinese, for reference only |
 | [website/](website/) | The website, in English and Chinese: `make site` builds and serves it. It is an nshc project and is deployed with `nshc deploy` |
 
 ## Layout
@@ -117,3 +118,17 @@ reaches it through `adb reverse`. `--here` keeps every device on this machine.
 In the default (local) mode: cloud deploys, mail delivery (sign-in runs for real, with a stand-in mailer), identity
 in the Go CLI (`--as`), and issuing and revoking migration credentials. Migration
 credentials are simulated in the real-cloud mode too.
+
+## License
+
+nshc is source-available, not open source. The [nshc License](LICENSE) is the Apache License 2.0 with additional
+conditions:
+
+- You may use, change and share nshc, deploy your own apps with it (commercial ones too), run it inside your
+  organization, and deploy a customer's own apps for them.
+- You may not offer nshc, or a modified version, to third parties as a hosted or managed service without written
+  permission.
+- What nshc generates, and the entry it deploys to your cloud, is yours to use under the Apache License 2.0 alone.
+
+This summary is not the license; the text in [LICENSE](LICENSE) is. A hosted Native Shell Cloud, if there is one, is
+a separate product and is not part of this repository.
