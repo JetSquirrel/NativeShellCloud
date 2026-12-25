@@ -293,14 +293,16 @@
       "AWS 上的 Lambda 经 SES 发出的验证码，真实邮箱已收到",
       "迁移过程中由 nshc 自己部署 Lambda，源端在它应答之前一直可写",
       "应用的测试在 Linux 和 Windows 机器（EC2）以及 Android 真机（AWS Device Farm）上通过，由 nshc farm 送过去",
-      "从 AWS CloudWatch 定时检查本站：检查失败后告警触发，nshc watch disable 之后账号里没有剩余"
+      "从 AWS CloudWatch 定时检查本站：检查失败后告警触发，nshc watch disable 之后账号里没有剩余",
+      "带文件的迁移：2000 条记录和约 40 MB 文件，从 AWS（DynamoDB、S3）到 Cloudflare（D1、R2）再迁回，内容一致",
+      "会话默认不随迁移。加上 nshc migrate --keep-sessions 后，同一个登录在 Cloudflare 与 AWS 之间来回迁移后仍然有效",
+      "Web 和终端的安装包能登录并读取待办，后端仅在本机"
     ],
     "openTitle": "还没有",
     "open": [
-      "会话默认不随迁移，切换后所有人重新登录。nshc migrate --keep-sessions 可以把会话带走，只在本机测过",
-      "只迁移过几条数据，大库的耗时没有测过",
-      "iOS 真机，以及打包后的安装包",
-      "真实 R2 上的文件存储。队列和函数：只承诺每个目标都通过验证的能力",
+      "更大的库：到 DynamoDB 最多迁过 10000 条，停写约 75 秒；到 D1 最多 2000 条",
+      "iOS 真机。iOS 模拟器和 macOS 的安装包只确认能启动，Android、Windows 和 Linux 的安装包没有试过",
+      "队列和函数：只承诺每个目标都通过验证的能力",
       "nshc watch 的告警邮件是否送达；后端的日志和指标"
     ]
   },

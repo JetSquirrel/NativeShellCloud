@@ -95,7 +95,9 @@ An app with `storage()` gets one more thing per target, private and named like t
 On a real AWS account this ran once, on DynamoDB (2026-12-25, ap-east-1): deploy, deploy again, the protocol's checks,
 an 8 MB upload and read by the generated client, destroy. The same day files moved from the local Cloudflare stand-in
 to AWS and back, with an nsh app on macOS and in the iOS simulator, and a page in Chrome, sending to S3 in between.
-R2 has not run.
+R2 ran the same day: an app with 2000 records and up to 46 MB of files moved from AWS to Cloudflare and back with
+`--keep-sessions`, and an 8 MB upload through the Worker was read back. An upload with the wrong length or content was
+refused with 400.
 
 ## Any machine that runs containers
 
@@ -177,7 +179,7 @@ Found by running, on 2026-12-22. Check again before relying on them.
 - Sessions are not migrated unless `nshc migrate --keep-sessions` is given: without it everyone signs in again after a switch. With it the unexpired session rows (token hashes, never tokens) are copied just before the switch; a sign-out on the old end after that moment does not reach the new one.
 - Per-IP rate limiting is left to the platform and was not configured.
 - Tokens are kept in nsh `Storage`, which is not the system keychain.
-- Only a handful of rows were ever migrated; nothing here says how long a large database takes.
+- The largest migration to a real account so far is 10000 records, from the local stand-in to DynamoDB: 1 min 56 s, about 75 s of it without writes. To D1 it is 2000 records; an import is one request there, and whether a larger one is refused or times out was not measured.
 - DNS timing was watched from one machine.
 
 Most of these are what a hosted service would take over; see [paas.md](paas.md).

@@ -293,14 +293,16 @@
       "A code mailed by the Lambda on AWS through SES arrived in a real mailbox",
       "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers",
       "The app's tests on Linux and Windows machines (EC2) and on a real Android phone (AWS Device Farm), sent there by nshc farm",
-      "Checks of this site from AWS CloudWatch: an outage set off the alarm, and nshc watch disable left nothing in the account"
+      "Checks of this site from AWS CloudWatch: an outage set off the alarm, and nshc watch disable left nothing in the account",
+      "A migration with files: 2,000 records and about 40 MB of files from AWS (DynamoDB, S3) to Cloudflare (D1, R2) and back, contents identical",
+      "Sessions stay behind by default. With nshc migrate --keep-sessions, one sign-in stayed good from AWS to Cloudflare and back",
+      "The packaged web and terminal apps sign in and read todos, with the backend on one machine only"
     ],
     "openTitle": "Not yet",
     "open": [
-      "Sessions stay behind by default, so everyone signs in again after a switch. nshc migrate --keep-sessions takes them along; tested on one machine only",
-      "Only a few rows were ever migrated; large databases are unmeasured",
-      "iOS on a real phone, and packaged installers",
-      "Files on a real R2 bucket. Queues and functions: only what every target passes is promised",
+      "Larger databases: at most 10,000 records were moved to DynamoDB, about 75 seconds without writes, and 2,000 to D1",
+      "iOS on a real phone. The iOS simulator and macOS packages were only seen to start; Android, Windows and Linux packages were not tried",
+      "Queues and functions: only what every target passes is promised",
       "Whether the alert mail of nshc watch arrives; logs and metrics of a backend"
     ]
   },
