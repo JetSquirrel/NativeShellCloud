@@ -35,6 +35,10 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	if m := e.S.OpenMigration(); m != nil && (m.From == name || m.To == name) {
 		return fmt.Errorf("%s is part of unfinished migration %s; run `nshc migrate --abort` first", name, m.ID)
 	}
+	if w := e.S.Watch; writeEnd && w != nil {
+		// Left behind, it would check an app that is gone, and be billed for it.
+		return fmt.Errorf("the app is watched from AWS (%s, %s), about $%.2f a month; run `nshc watch disable` first", w.Name, w.Region, w.Monthly)
+	}
 	prov, err := provider.Get(t.Kind)
 	if err != nil {
 		return err

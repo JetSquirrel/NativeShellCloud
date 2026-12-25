@@ -14,6 +14,7 @@ import (
 
 	"nshc/internal/entry"
 	"nshc/internal/migrate"
+	"nshc/internal/watch"
 )
 
 // cmdServe runs a target's entry locally: the entry function of an AWS
@@ -24,6 +25,7 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 	addr := fs.String("addr", "127.0.0.1:8787", "listen address (keep it on loopback)")
 	target := fs.String("target", "", "target name (default: the active one)")
 	dev := fs.String("dev-code", "", "issue this 6-digit code instead of mailing a random one (local runs only)")
+	watched, greptime := watchFlags(fs)
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -50,8 +52,19 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 		}
 		fmt.Fprintf(os.Stderr, "warning: every sign-in code is %s; never expose this listener\n", *dev)
 	}
+	if _, err := watchArgs(*watched, *greptime); err != nil {
+		return err
+	}
+	var rec *watch.Local
+	if *watched {
+		if rec, err = openLocal(ctx, e, *greptime, true); err != nil {
+			return err
+		}
+		defer rec.Close()
+		go watchServed(ctx, rec, "http://"+*addr, e.P.App.Site != nil)
+	}
 	if t.Kind == "cf" {
-		return serveCF(ctx, e, dir, t, *addr, *dev)
+		return serveCF(ctx, e, dir, t, *addr, *dev, rec)
 	}
 	b, err := e.Open(ctx, t)
 	if err != nil {
@@ -75,7 +88,7 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("nshc serve: entry of %s (%s) on http://%s/api/\n", t.Name, t.Kind, *addr)
-	srv := &http.Server{Addr: *addr, Handler: h}
+	srv := &http.Server{Addr: *addr, Handler: rec.Handler(h)}
 	go func() { <-ctx.Done(); srv.Close() }()
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err

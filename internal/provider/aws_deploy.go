@@ -127,6 +127,16 @@ func (a awsCLI) run(ctx context.Context, out any, args ...string) error {
 	return json.Unmarshal(stdout.Bytes(), out)
 }
 
+// AWSRunner is the aws command line in one region, for what nshc makes in an
+// account that is not a target. Its first result calls `aws <args>` and
+// decodes the JSON answer into out, if out is not nil.
+func AWSRunner(region string) (func(ctx context.Context, out any, args ...string) error, error) {
+	if _, err := exec.LookPath("aws"); err != nil {
+		return nil, errors.New("this needs the aws command line (https://aws.amazon.com/cli/), configured with credentials")
+	}
+	return awsCLI{region: region}.run, nil
+}
+
 func secret() (string, error) {
 	var raw [24]byte
 	if _, err := rand.Read(raw[:]); err != nil {

@@ -44,7 +44,10 @@ Main path:
   nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws]
                                         the local loop: keep a stand-in of the project on this machine, up
                                         to date with cloud.ts, and serve its entry. It has its own data and
-                                        touches neither the write end nor a cloud account
+                                        touches neither the write end nor a cloud account.
+                                        --watch records the requests it answers, and a check every 30s,
+                                        into the GreptimeDB on this machine that GrepDash shows
+                                        (--greptime <url>, default http://localhost:4000)
   nshc farm [--on headless,linux,windows,android,...] [--here] [-- <nsh test flags>]
                                         run the app's tests (nsh test) on each device. Every device gets
                                         the app's sources and a backend of its own next to it: the
@@ -53,6 +56,19 @@ Main path:
                                         With NSHC_AWS_REMOTE=1, linux and windows run on a virtual machine
                                         each (EC2) and android on a phone of AWS Device Farm (--device
                                         <name>), in your account; --here keeps everything on this machine
+  nshc watch [--url <origin>] [--every 30s] [--greptime <url>|off]
+                                        is the app up? The backend answers and takes writes, refuses a
+                                        caller without a session, and the home page opens. Once, or again
+                                        and again from this machine, for testing. The results are kept in
+                                        the GreptimeDB on this machine when there is one, for GrepDash
+  nshc watch dashboard                  print the Watch dashboard to paste into GrepDash
+  nshc watch enable [--every 5m] [--region <aws region>] [--email <address>] [--days <n>]
+                                        the same checks from AWS CloudWatch, day and night, with a mail
+                                        when they fail and when they recover. It costs money for as long
+                                        as it is on: the region, what is kept there and the monthly cost
+                                        are printed first, and nothing is made without a yes (--yes).
+                                        --max-monthly <usd> refuses above that. Needs NSHC_AWS_REMOTE=1
+  nshc watch status | disable           what it says and has cost; delete all of it
   nshc deploy [--target cf|aws|docker]  create or update the write end: the database, a grown model
                                         (new collections, new fields with a default), the site's files.
                                         A first deploy without --target takes the first of cf, aws,
@@ -89,14 +105,14 @@ Also:
                                         (a role of that target alone), print its DSN
   nshc conformance <origin> [--email <member> --code <6 digits> | --token <token>] [--write]
                                         check a running entry against the protocol, over HTTP only
-  nshc serve [--target <name>] [--addr 127.0.0.1:8787] [--dev-code <6 digits>]
+  nshc serve [--target <name>] [--addr 127.0.0.1:8787] [--dev-code <6 digits>] [--watch]
                                         run a target's entry locally: the entry function of an AWS target,
                                         or the generated Worker of a local Cloudflare target (needs Node)
 
 cloud.ts declares the app: auth, collections with their fields, and optionally
 site: site.static('<dir>'), a directory of files served next to the API.
 
--C <dir>, before the command, runs in <dir>. gen, deploy, dev, migrate and members take
+-C <dir>, before the command, runs in <dir>. gen, deploy, dev, migrate, members and watch enable take
 --members-file <path> in place of cloud.members.json. deploy, migrate and destroy ask before they
 create, move or delete; --yes answers for you, and without a terminal they stop unless it is given.
 `
@@ -160,6 +176,8 @@ func main() {
 		err = cmdServe(ctx, dir, args[1:])
 	case "farm":
 		err = cmdFarm(ctx, dir, args[1:])
+	case "watch":
+		err = cmdWatch(ctx, dir, args[1:])
 	case "conformance":
 		err = cmdConformance(ctx, dir, args[1:])
 	default:
@@ -515,11 +533,16 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 	addr := fs.String("addr", "127.0.0.1:8787", "listen address (keep it on loopback)")
 	code := fs.String("code", "123456", "the sign-in code every member gets")
 	target := fs.String("target", "", "kind of the stand-in, when dev makes it")
+	watched, greptime := watchFlags(fs)
 	mf := fs.String("members-file", "", "")
 	if pos, err := parse(fs, args); err != nil {
 		return err
 	} else if len(pos) > 0 {
 		return fmt.Errorf("nshc dev takes no arguments, got %q", pos[0])
+	}
+	more, err := watchArgs(*watched, *greptime)
+	if err != nil {
+		return err
 	}
 	e, err := migrate.NewEnv(dir, *mf)
 	if err != nil {
@@ -556,7 +579,7 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 	fmt.Printf("Members     %s\n", strings.Join(e.P.Members.Emails(), ", "))
 	fmt.Printf("Sign-in     code %s, for every member\n", *code)
 	fmt.Printf("Address     http://%s\n", *addr)
-	return cmdServe(ctx, dir, []string{"--target", own.Name, "--addr", *addr, "--dev-code", *code})
+	return cmdServe(ctx, dir, append([]string{"--target", own.Name, "--addr", *addr, "--dev-code", *code}, more...))
 }
 
 func cmdMigrate(ctx context.Context, dir string, args []string) error {
@@ -720,6 +743,10 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 	e, err := migrate.NewEnv(dir, "")
 	if err != nil {
 		return err
+	}
+	// First, whatever else there is: it is billed for as long as it is on.
+	if w := e.S.Watch; w != nil {
+		fmt.Printf("Watch       %s every %dm from AWS %s · up to $%.2f a month · `nshc watch status`\n", w.URL, w.Minutes, w.Region, w.Monthly)
 	}
 	if len(e.S.Targets) == 0 {
 		fmt.Println("nothing deployed · run `nshc dev` to try it here, `nshc` to deploy it")
