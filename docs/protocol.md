@@ -37,6 +37,21 @@ The rules, the same on both entries and checked by the same tests:
   least 1500 ms so the time taken does not tell them apart. A mail that fails to send is logged and still answers
   200.
 
+### Open sign-up
+
+`auth: auth.emailOTP({ signup: 'open' })` lets anyone who receives mail at an address sign in with it. The routes and
+the client are the same. Today only the Worker does this (`cf`); `nshc check`, `deploy` and `migrate` refuse other
+targets before anything is made. What differs:
+
+- `start` mails a code to an address nobody invited. `verify` makes it a member, so an address that was only typed in
+  has no row. A disabled member stays out.
+- A network (an IPv4 address, or the /64 of an IPv6 address) asks for at most 20 codes an hour. After that `start`
+  answers `429 rate_limited`. The network is kept as a hash, for a day at most.
+- At most 500 codes a day go to addresses that are not members yet. Past that `start` still answers 200, no mail is
+  sent, and the entry logs it. Members are not counted.
+- The members file says who is invited, and deploy disables nobody for not being in it. Going back to
+  `auth.emailOTP()` makes the file the whole list again: deploy then asks before it disables everyone else.
+
 ## Data
 
 `<collection>` is a collection of the app's `cloud.ts`. Rows are always the caller's own.
@@ -159,6 +174,7 @@ stops taking writes.
 | 404 | `not_found_or_forbidden` | An update or delete touched no row |
 | 403 | `forbidden` | An address to read a file that was changed or has expired |
 | 405 | `method_not_allowed` | The route exists, not with this method |
+| 429 | `rate_limited` | Open sign-up: this network asked for too many codes in the last hour |
 | 409 | `frozen` | A migration has stopped writes; reads still work |
 | 409 | `moved` | This end was migrated away. `location` is the current address |
 | 409 | `not_uploaded` | A file's content is not there, or not all of it |

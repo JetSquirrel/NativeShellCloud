@@ -16,6 +16,8 @@ Written by `make services` from the capability sets deploy decides by. Do not ed
 
 Members sign in with a code mailed to them. In `cloud.ts`: `auth.emailOTP()`.
 
+`auth.emailOTP({ signup: 'open' })` runs only on `cf`. Elsewhere it is refused before anything is made.
+
 ## collection
 
 Records that only their owner reads and writes. In `cloud.ts`: `collection({ ... }).owner()`.

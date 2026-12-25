@@ -25,6 +25,10 @@ func OpenD1Run(app *model.App, path string) (*D1Run, error) {
 
 func (d *D1Run) CanSignIn(ctx context.Context, email string) (bool, error) {
 	var ok bool
+	if d.app.OpenSignup() {
+		err := d.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM _nshc_app_users WHERE email = ? AND status = 'disabled' AND probe = 0)`, email).Scan(&ok)
+		return ok, err
+	}
 	err := d.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM _nshc_app_users WHERE email = ? AND status IN ('invited', 'active') AND probe = 0)`, email).Scan(&ok)
 	return ok, err
 }

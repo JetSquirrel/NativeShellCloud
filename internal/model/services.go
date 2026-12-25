@@ -21,7 +21,8 @@ type Option struct {
 // Services is every service, in the order they are shown.
 var Services = []Service{
 	{Name: "auth", Declared: "auth.emailOTP()", What: "Members sign in with a code mailed to them",
-		Caps: []string{CapEmailOTP}},
+		Caps:    []string{CapEmailOTP, CapSignup},
+		Options: []Option{{CapSignup, "auth.emailOTP({ signup: 'open' })"}}},
 	{Name: "collection", Declared: "collection({ ... }).owner()", What: "Records that only their owner reads and writes",
 		Caps:    []string{CapOwnerApp, CapOwnerRLS, CapString, CapBoolean},
 		Options: []Option{{CapOwnerRLS, ".owner({ enforce: 'database' })"}}},

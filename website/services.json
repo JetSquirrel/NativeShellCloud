@@ -22,7 +22,12 @@
           "your SMTP server"
         ]
       }
-    ]
+    ],
+    "only": {
+      "auth.emailOTP({ signup: 'open' })": [
+        "cf"
+      ]
+    }
   },
   {
     "name": "collection",
