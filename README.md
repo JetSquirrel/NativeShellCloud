@@ -2,8 +2,8 @@
 
 One backend for a [Native Shell](https://nsh.dev) app, deployed to the cloud you choose. Declare the data and who
 may sign in, in one `cloud.ts`; `nshc` builds it in your own account on Cloudflare (Worker + D1), on AWS (Lambda +
-RDS PostgreSQL with row-level security) or on any machine that runs Docker (a container + your PostgreSQL). All
-three speak the same HTTP protocol, so the app's source and its installed builds are the same wherever it runs,
+DynamoDB, or RDS PostgreSQL with row-level security) or on any machine that
+runs Docker (a container + your PostgreSQL). All of them speak the same HTTP protocol, so the app's source and its installed builds are the same wherever it runs,
 and `nshc migrate` moves the users and the data from one target to another later.
 
 ```sh
@@ -33,7 +33,7 @@ Needs Go 1.26+, Docker and `jq`. About 2 minutes.
 ```sh
 make build        # bin/nshc
 make demo         # three acts: Cloudflare -> AWS -> Cloudflare, prints the T1-T4 table and PASS/FAIL
-make test         # every test; starts postgres:16 in Docker (container nshc-pg)
+make test         # every test; starts postgres:16 and DynamoDB Local in Docker (containers nshc-pg, nshc-ddb)
 make test-fast    # the tests that need no PostgreSQL
 ```
 
@@ -56,6 +56,41 @@ bin/nshc init todo --owner a@example.com --endpoint https://todo.example.com && 
 ```
 
 `nshc help` lists every command.
+
+## What `cloud.ts` declares, and what is behind it
+
+An app declares `auth`, a `collection`, a `storage`, a `site`. It never names a cloud product; each platform brings its own:
+
+| | `cf` | `aws` | `docker` |
+|---|---|---|---|
+| **auth** | Email Service | SES | your SMTP server |
+| **collection** | D1 | DynamoDB / RDS PostgreSQL | your PostgreSQL |
+| **storage** | R2 | S3 | a directory of the Docker machine |
+| **site** | Workers static assets | Lambda package | container image |
+
+`nshc services` prints this, and [docs/services.md](docs/services.md) has the details. On AWS a collection is in
+DynamoDB, which bills by the request and costs nothing idle. It is in RDS PostgreSQL, which bills by the hour, when
+`cloud.ts` asks for `.owner({ enforce: 'database' })`: DynamoDB has no row-level security, so there the entry function
+keeps each member to their own records, as the Worker does on Cloudflare. `--target aws/dynamodb` and
+`--target aws/postgres` choose, and `nshc migrate --to aws/dynamodb` moves an app off its PostgreSQL server.
+
+A storage holds files that only their owner reads:
+
+```ts
+// cloud.ts
+photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner()
+
+// the app
+import { Picker } from 'nsh'
+import { files } from './generated/cloud'
+const [picked] = await Picker.pickImages()          // "picker": true in nsh.json's capabilities
+const photo = await files.photos.upload(picked.file) // { id, name, type, size, ... }
+const address = await files.photos.url(photo.id)     // for an Image, 15 minutes
+```
+
+A migration takes the files along and compares each with the SHA-256 in its record. On AWS the app sends them to S3
+itself, so `nsh.json` has to list `"*.amazonaws.com"`; [docs/real-cloud.md](docs/real-cloud.md#files) has the details
+and what has not run on a real account yet.
 
 ## The app's tests, on devices
 
@@ -139,7 +174,7 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 |---|---|
 | [docs/rfc.md](docs/rfc.md) | The design (RFC 0.5, Chinese): project files, identity, data format, the migration protocol, milestones |
 | [docs/protocol.md](docs/protocol.md) | The HTTP protocol both entries speak |
-| [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's guide page is the short form |
+| [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's Deploy document is the short form |
 | [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
 | [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
 | [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
@@ -157,7 +192,8 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 | `internal/gen` | Generators: D1 schema and write-gate triggers, the Worker, the PostgreSQL migration with RLS, the client `cloud.ts` (pure TypeScript over `fetch` and `Storage`) |
 | `internal/project` | Project directory, members file, the state store and its lock; `template/` is the Todo app |
 | `internal/backend` | The two targets: the privileged side for deploy and migrate, the API side for users |
-| `internal/provider` | The adapters, one per kind of target (`cf`, `aws`, `docker`), behind one interface and a registry; where credentials come from |
+| `internal/provider` | The adapters, one per kind of target (`cf`, `aws` on either database, `docker`), behind one interface and a registry; where credentials come from |
+| `internal/files` | The content of storages: a directory, or a bucket behind the S3 API (Amazon's, and R2's for a migration). The records are in the database |
 | `internal/d1http` | A `database/sql` driver over the D1 REST API |
 | `internal/entry` | The AWS entry: the Worker's protocol in front of PostgreSQL; rows are scoped by RLS, not by the entry. Also serves an app's static site |
 | `internal/migrate` | Deploy, member sync, and Plan -> Prepare -> Freeze -> Copy -> Verify -> Switch -> Retain; names no cloud |

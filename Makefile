@@ -1,5 +1,5 @@
 # Native Shell Cloud. `make` builds the CLI; see README.md.
-.PHONY: build test test-fast vet demo site
+.PHONY: build test test-fast vet demo site services
 
 # nshc carries the entry function inside it, built for Linux on arm64 (Lambda, containers) and amd64 (containers),
 # and the runner of `nshc farm` for the systems it sends runs to.
@@ -14,11 +14,12 @@ build:
 	done
 	go build -o bin/nshc ./cmd/nshc
 
-# All tests. The PostgreSQL ones start `postgres:16` in Docker (container nshc-pg).
+# All tests. The PostgreSQL ones start `postgres:16` in Docker (container nshc-pg), the DynamoDB ones
+# `amazon/dynamodb-local` (container nshc-ddb).
 test:
 	go test -count=1 ./...
 
-# Skips everything that needs PostgreSQL.
+# Skips everything that needs PostgreSQL or DynamoDB.
 test-fast:
 	NSHC_SKIP_PG=1 go test -count=1 ./...
 
@@ -33,3 +34,9 @@ demo: build
 site:
 	node website/build.mjs
 	python3 -m http.server 4322 --directory website/dist
+
+# docs/services.md, and the same for the website's docs, from the adapters' capability sets.
+# A test fails when either is stale.
+services:
+	go run ./cmd/nshc services --markdown > docs/services.md
+	go run ./cmd/nshc services --json > website/services.json

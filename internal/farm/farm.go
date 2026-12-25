@@ -28,6 +28,7 @@ import (
 
 	"nshc/internal/backend"
 	"nshc/internal/entry"
+	"nshc/internal/files"
 	"nshc/internal/gen"
 	"nshc/internal/project"
 )
@@ -218,7 +219,11 @@ func (r Run) Do(ctx context.Context) error {
 	if err := b.ApplyMembers(ctx, d); err != nil {
 		return err
 	}
-	h, err := entry.New(b, entry.Options{DevCode: r.Code, StartFloor: entry.DefaultStartFloor, Origins: p.App.Origins, DevOrigins: true})
+	store, err := files.NewDir(filepath.Join(state, "files"))
+	if err != nil {
+		return err
+	}
+	h, err := entry.New(b, entry.Options{Storages: p.App.Storages(), Files: store, DevCode: r.Code, StartFloor: entry.DefaultStartFloor, Origins: p.App.Origins, DevOrigins: true})
 	if err != nil {
 		return err
 	}

@@ -23,6 +23,11 @@ d="` + dir + `"
 echo "$1 $2" >> "$d/calls"
 case "$1 $2" in
   "configure get") echo xx-test-1 ;;
+  "sts get-caller-identity") echo '{"Account":"123456789012"}' ;;
+  "iam put-role-policy")
+    prev=""; for a in "$@"; do
+      [ "$prev" = "--policy-name" ] && n="$a"; [ "$prev" = "--policy-document" ] && doc="$a"; prev="$a"
+    done; printf '%s' "$doc" > "$d/policy-$n" ;;
   "iam get-role") [ -f "$d/role" ] || { echo "An error occurred (NoSuchEntity)" >&2; exit 254; }; echo '{"Role":{"Arn":"arn:role"}}' ;;
   "iam create-role") touch "$d/role"; echo '{"Role":{"Arn":"arn:role"}}' ;;
   "lambda get-function") [ -f "$d/fn" ] || { echo "An error occurred (ResourceNotFoundException)" >&2; exit 254; } ;;

@@ -30,6 +30,8 @@ import (
 	"time"
 
 	"nshc/internal/backend"
+	"nshc/internal/files"
+	"nshc/internal/model"
 )
 
 // The same limits as the Worker.
@@ -65,6 +67,11 @@ type Options struct {
 	// DevOrigins also lets any page served from this machine over http
 	// call it. Local runs only.
 	DevOrigins bool
+	// Storages are the app's collections of files (model.App.Storages), and
+	// Files is where their content is. Without Files they answer 503
+	// storage_not_configured.
+	Storages []*model.Collection
+	Files    files.Store
 }
 
 // DefaultStartFloor is longer than a code row and a mail usually take.
@@ -199,7 +206,7 @@ func (h *Handler) crossOrigin(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodOptions || r.Header.Get("Access-Control-Request-Method") == "" {
 		return false
 	}
-	w.Header().Set("access-control-allow-methods", "GET, POST, PATCH, DELETE")
+	w.Header().Set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE")
 	w.Header().Set("access-control-allow-headers", "authorization, content-type")
 	w.Header().Set("access-control-max-age", "600")
 	w.WriteHeader(http.StatusNoContent)
@@ -234,6 +241,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.auth(w, r, strings.Join(parts[2:], "/"))
 		return
 	}
+	st := h.storage(parts[1])
+	if st != nil && h.o.Files == nil {
+		fail(w, 503, "storage_not_configured")
+		return
+	}
+	if st != nil && len(parts) == 4 && parts[3] == "content" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		h.serveFile(w, r, files.Key(st.Name, parts[2])) // the address is the permission
+		return
+	}
 	id, _, err := h.identity(r)
 	if err != nil {
 		fail(w, 500, "internal")
@@ -241,6 +257,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if id == nil {
 		fail(w, 401, "unauthenticated")
+		return
+	}
+	if st != nil && h.file(w, r, id, st, parts) {
 		return
 	}
 	h.data(w, r, id, parts)
@@ -370,32 +389,38 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			}
 			limit = min(n, 500)
 		}
-		var afterTS int64
-		afterID := ""
+		var from backend.Cursor
 		if after := q.Get("after"); after != "" {
 			ts, aid, ok := strings.Cut(after, "_")
 			if !ok || !tsRe.MatchString(ts) || len(aid) != 36 {
 				writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "after must be <created_at>_<id>"})
 				return
 			}
-			afterTS, _ = strconv.ParseInt(ts, 10, 64)
-			afterID = aid
+			from.CreatedAt, _ = strconv.ParseInt(ts, 10, 64)
+			from.ID = aid
 		}
-		rs, err := api.List(ctx, id, coll)
-		if err != nil {
-			failErr(w, err)
-			return
-		}
-		// The backend returns the owner's rows in (created_at, id) order.
+		// The backend returns the owner's rows in (created_at, id) order, a
+		// page at a time. Files that are not ready are not listed and do not
+		// count, so one answer may take more than one page.
 		items := []map[string]any{}
-		for _, rec := range rs {
-			if afterID != "" && (rec.CreatedAt < afterTS || (rec.CreatedAt == afterTS && rec.ID <= afterID)) {
-				continue
+		for more := true; more && len(items) < limit; {
+			rs, err := api.ListAfter(ctx, id, coll, from)
+			if err != nil {
+				failErr(w, err)
+				return
 			}
-			if len(items) == limit {
-				break
+			more = len(rs) == backend.PageSize
+			for _, rec := range rs {
+				from = backend.Cursor{CreatedAt: rec.CreatedAt, ID: rec.ID}
+				if h.storage(coll) == nil {
+					items = append(items, public(rec))
+				} else if rec.Fields["ready"] == true {
+					items = append(items, publicFile(rec))
+				}
+				if len(items) == limit {
+					break
+				}
 			}
-			items = append(items, public(rec))
 		}
 		writeJSON(w, 200, map[string]any{"items": items})
 	case r.Method == http.MethodPost && len(parts) == 2:

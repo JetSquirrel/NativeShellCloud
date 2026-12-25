@@ -86,7 +86,7 @@ func awsGone(err error) bool {
 	if !errors.As(err, &ae) {
 		return false
 	}
-	for _, code := range []string{"ResourceNotFoundException", "NoSuchEntity", "DBInstanceNotFound", "InvalidGroup.NotFound"} {
+	for _, code := range []string{"ResourceNotFoundException", "NoSuchEntity", "DBInstanceNotFound", "InvalidGroup.NotFound", "NoSuchBucket"} {
 		if strings.Contains(ae.msg, code) {
 			return true
 		}
@@ -351,6 +351,27 @@ func (p aws) DeployEntry(ctx context.Context, s *Project, t *project.Target) (st
 	}
 	dsn.User, dsn.Path = url.UserPassword(role, pw), "/"+t.Locator
 
+	vars, files := map[string]string{}, map[string][]byte{}
+	// The function verifies the server against the bundle it carries.
+	if q := dsn.Query(); q.Get("sslrootcert") != "" {
+		ca, err := os.ReadFile(q.Get("sslrootcert"))
+		if err != nil {
+			return "", fmt.Errorf("the CA bundle of the database URL: %w", err)
+		}
+		files["rds-ca.pem"] = ca
+		q.Set("sslrootcert", "/var/task/rds-ca.pem")
+		dsn.RawQuery = q.Encode()
+	}
+	vars["NSHC_DATABASE_URL"] = dsn.String()
+	return a.deployLambda(ctx, s, t, boot, vars, files, nil)
+}
+
+// deployLambda packages the entry function boot with files and the app's
+// site, and creates or updates the target's Lambda with vars in its
+// environment, next to the model and the mail settings. policies are inline
+// policies of the function's role, by name, written on every deploy. It
+// returns the function URL's origin.
+func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target, boot []byte, vars map[string]string, files map[string][]byte, policies map[string]string) (string, error) {
 	var pkg bytes.Buffer
 	zw := zip.NewWriter(&pkg)
 	add := func(name string, mode fs.FileMode, data []byte) error {
@@ -365,20 +386,16 @@ func (p aws) DeployEntry(ctx context.Context, s *Project, t *project.Target) (st
 	if err := add("bootstrap", 0o755, boot); err != nil {
 		return "", err
 	}
-	// The function verifies the server against the bundle it carries.
-	if q := dsn.Query(); q.Get("sslrootcert") != "" {
-		ca, err := os.ReadFile(q.Get("sslrootcert"))
-		if err != nil {
-			return "", fmt.Errorf("the CA bundle of the database URL: %w", err)
-		}
-		if err := add("rds-ca.pem", 0o644, ca); err != nil {
+	for name, data := range files {
+		if err := add(name, 0o644, data); err != nil {
 			return "", err
 		}
-		q.Set("sslrootcert", "/var/task/rds-ca.pem")
-		dsn.RawQuery = q.Encode()
 	}
 	model, _ := json.Marshal(s.App)
-	vars := map[string]string{"NSHC_MODEL": string(model), "NSHC_DATABASE_URL": dsn.String(), "NSHC_APP_NAME": s.Slug}
+	vars["NSHC_MODEL"], vars["NSHC_APP_NAME"] = string(model), s.Slug
+	if t.Files != "" {
+		vars["NSHC_FILES"] = t.Files
+	}
 	if s.SiteDir != "" {
 		// Without dot files, so both clouds serve the same set (project.SiteDigest).
 		site := noDotFS{os.DirFS(s.SiteDir)}
@@ -423,9 +440,32 @@ func (p aws) DeployEntry(ctx context.Context, s *Project, t *project.Target) (st
 	}
 
 	name := functionName(s, t)
+	if region, bucket, ok := s3Place(t.Files); ok {
+		partition := "aws"
+		if strings.HasPrefix(region, "cn-") {
+			partition = "aws-cn"
+		}
+		// Its own files, one at a time: it can neither list nor empty the bucket.
+		doc, _ := json.Marshal(map[string]any{
+			"Version": "2012-10-17",
+			"Statement": []map[string]any{{
+				"Effect": "Allow", "Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject"},
+				"Resource": fmt.Sprintf("arn:%s:s3:::%s/*", partition, bucket),
+			}},
+		})
+		if policies == nil {
+			policies = map[string]string{}
+		}
+		policies[filesPolicy] = string(doc)
+	}
 	roleARN, fresh, err := a.entryRole(ctx, name)
 	if err != nil {
 		return "", err
+	}
+	for policy, doc := range policies {
+		if err := a.run(ctx, nil, "iam", "put-role-policy", "--role-name", name, "--policy-name", policy, "--policy-document", doc); err != nil {
+			return "", err
+		}
 	}
 	err = a.run(ctx, nil, "lambda", "get-function", "--function-name", name)
 	switch {
@@ -525,12 +565,19 @@ func (p aws) destroyEntry(ctx context.Context, s *Project, t *project.Target) er
 	if err != nil {
 		return err
 	}
+	return p.destroyEntryIn(ctx, a, s, t)
+}
+
+// destroyEntryIn is destroyEntry in the region of a.
+func (aws) destroyEntryIn(ctx context.Context, a awsCLI, s *Project, t *project.Target) error {
 	name := functionName(s, t)
 	for _, args := range [][]string{
 		{"lambda", "delete-function", "--function-name", name},
 		{"logs", "delete-log-group", "--log-group-name", "/aws/lambda/" + name},
 		{"iam", "detach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicy},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", "ses-send"},
+		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", dynamoPolicy},
+		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", filesPolicy},
 		{"iam", "delete-role", "--role-name", name},
 	} {
 		if err := a.run(ctx, nil, args...); err != nil && !awsGone(err) {

@@ -65,6 +65,12 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		defer assets.Close()
 		env = append(env, "SITE_ORIGIN=http://"+ln.Addr().String())
 	}
+	if dir, ok := strings.CutPrefix(t.Files, "dir:"); ok {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(e.Dir, filepath.FromSlash(dir))
+		}
+		env = append(env, "FILES_DIR="+dir)
+	}
 	if devCode != "" {
 		env = append(env, "DEV_CODE="+devCode)
 	}

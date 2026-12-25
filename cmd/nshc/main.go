@@ -72,17 +72,21 @@ Main path:
   nshc deploy [--target cf|aws|docker]  create or update the write end: the database, a grown model
                                         (new collections, new fields with a default), the site's files.
                                         A first deploy without --target takes the first of cf, aws,
-                                        docker that can run what cloud.ts declares
+                                        docker that can run what cloud.ts declares. On aws the
+                                        collections are in DynamoDB, or in RDS PostgreSQL when
+                                        cloud.ts needs it; aws/dynamodb and aws/postgres choose
   nshc deploy --preview [<label>] [--target cf|aws|docker]
                                         a preview: a target of its own, empty, that is never the write end
                                         and never gets the app's public address. One label is one preview:
                                         letters, digits and . _ / -. Without one, the git branch, or
                                         "preview" when there is none. nshc destroy <target> removes it
   nshc migrate --to aws|cf|docker
-                                        move users and data; source stays writable until verified
+                                        move users, data and files; source stays writable until verified
 
 Also:
   nshc check [--targets cf,aws]         compile cloud.ts and list missing capabilities
+  nshc services [--markdown|--json]     what cloud.ts can declare (auth, collection, storage, site), and the
+                                        product behind each on cf, aws and docker
   nshc gen [--endpoint <origin>]        write generated/ (D1 SQL, Worker, PG migration, client)
   nshc members add|remove|list [<email>] [--role member|owner]
   nshc migrate --to <kind> --dry-run    plan only
@@ -97,9 +101,10 @@ Also:
                                         reads: credentials, each permission a deploy uses, the sender
                                         of sign-in mail. --policy prints what to ask an administrator for
   nshc status                           write end, targets, live write state, migrations
-  nshc destroy <target> [--write-end]   delete a target: its database and entry. The write end only with
+  nshc destroy <target> [--write-end]   delete a target: its database, files and entry. The write end only with
                                         --write-end, which takes the app down with its data
   nshc api --as <email> [--target <name>] <collection> list|add k=v..|set <id> k=v..|rm <id>
+  nshc api --as <email> <storage> list|add <file>|get <id> [<path>]|rm <id>
   nshc api --as <email> signin          simulated host calls (first sign-in consumes an invite)
   nshc entry-role [--target <name>]     give the entry function of an AWS target a new database password
                                         (a role of that target alone), print its DSN
@@ -110,6 +115,7 @@ Also:
                                         or the generated Worker of a local Cloudflare target (needs Node)
 
 cloud.ts declares the app: auth, collections with their fields, and optionally
+storage({ maxSize: '20MB' }), files that only their owner reads, and
 site: site.static('<dir>'), a directory of files served next to the API.
 
 -C <dir>, before the command, runs in <dir>. gen, deploy, dev, migrate, members and watch enable take
@@ -150,6 +156,8 @@ func main() {
 		err = cmdDev(ctx, dir, args[1:])
 	case "check":
 		err = cmdCheck(dir, args[1:])
+	case "services":
+		err = cmdServices(args[1:])
 	case "gen":
 		err = cmdGen(dir, args[1:])
 	case "deploy":
@@ -361,7 +369,7 @@ func cmdInit(base string, args []string) error {
 
 func cmdCheck(dir string, args []string) error {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	targets := fs.String("targets", strings.Join(provider.Kinds(), ","), "comma-separated target kinds")
+	targets := fs.String("targets", strings.Join(provider.Platforms(), ","), "comma-separated targets")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -371,6 +379,9 @@ func cmdCheck(dir string, args []string) error {
 	}
 	fmt.Printf("✓ cloud.ts compiled · model %s · %d collection(s)\n", app.Digest()[:12], len(app.Collections))
 	ts := strings.Split(*targets, ",")
+	for i, t := range ts {
+		ts[i] = provider.Resolve(t, "", app, provider.EnvCredentials{})
+	}
 	bl, err := provider.Check(app, ts)
 	if err != nil {
 		return err
@@ -382,11 +393,40 @@ func cmdCheck(dir string, args []string) error {
 	}
 	for _, t := range ts {
 		if !bad[t] {
-			fmt.Printf("✓ %s: all required capabilities available\n", t)
+			fmt.Printf("✓ %s: all required capabilities available\n", provider.Spelling(t))
 		}
+	}
+	if len(app.Storages()) > 0 && !project.Reaches(dir, "bucket.s3.region."+provider.S3Domain) {
+		// Before the first build is installed: a later one is what a move to
+		// AWS would have to wait for.
+		fmt.Printf("! on AWS the app sends files to S3 itself: add \"*.%s\" to capabilities.network.hosts in nsh.json, so that installed builds keep working after a move there\n", provider.S3Domain)
 	}
 	if len(bl) > 0 {
 		return migrate.ErrBlocked
+	}
+	return nil
+}
+
+// cmdServices prints what cloud.ts can declare and which product is behind
+// it on each platform. It needs no project.
+func cmdServices(args []string) error {
+	fs := flag.NewFlagSet("services", flag.ContinueOnError)
+	md := fs.Bool("markdown", false, "")
+	asJSON := fs.Bool("json", false, "")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	switch {
+	case *asJSON:
+		out, err := provider.ServicesJSON()
+		if err != nil {
+			return err
+		}
+		fmt.Print(out)
+	case *md:
+		fmt.Print(provider.ServicesMarkdown())
+	default:
+		fmt.Print(provider.ServicesText())
 	}
 	return nil
 }
@@ -430,7 +470,7 @@ func cmdGen(dir string, args []string) error {
 
 func cmdDeploy(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
-	target := fs.String("target", "", "cf, aws or docker")
+	target := fs.String("target", "", "cf, aws or docker; aws/dynamodb or aws/postgres to choose the database")
 	yes := fs.Bool("yes", false, "skip confirmations")
 	entry := fs.String("entry", "", "origin of the deployed entry of the target this command creates")
 	preview := fs.String("preview", "", "deploy a preview with this label, not the write end (default label: the git branch)")
@@ -471,6 +511,14 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 			} else if *target, err = defaultKind(e); err != nil {
 				return err
 			}
+		} else {
+			// The preview that is there, else the write end, says which
+			// database a bare platform means.
+			current := e.S.Preview(*preview)
+			if current == nil {
+				current = e.S.ActiveTarget()
+			}
+			*target = resolve(e, *target, current)
 		}
 		return e.DeployPreview(ctx, *target, *preview)
 	}
@@ -478,6 +526,8 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 		if *target, err = defaultKind(e); err != nil {
 			return err
 		}
+	} else {
+		*target = resolve(e, *target, e.S.ActiveTarget())
 	}
 	return e.Deploy(ctx, *target)
 }
@@ -504,6 +554,16 @@ func gitBranch(dir string) string {
 	return "preview"
 }
 
+// resolve is the kind that written, the value of --target, means for a
+// command that works on current (nil: on a new target).
+func resolve(e *migrate.Env, written string, current *project.Target) string {
+	kind := ""
+	if current != nil {
+		kind = current.Kind
+	}
+	return provider.Resolve(written, kind, e.P.App, e.Creds)
+}
+
 // defaultKind is the kind a command works on when none is named: the write
 // end's, or for a project without one the first kind that can run what
 // cloud.ts declares (provider.Default). It says which one it took and why
@@ -519,7 +579,7 @@ func defaultKind(e *migrate.Env) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fmt.Printf("Kind        %s  (chosen from cloud.ts; --target %s to choose)\n", kind, strings.Join(provider.Kinds(), "|"))
+	fmt.Printf("Kind        %s  (chosen from cloud.ts; --target %s to choose)\n", provider.Spelling(kind), strings.Join(provider.Platforms(), "|"))
 	return kind, nil
 }
 
@@ -550,13 +610,16 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 	}
 	kind := *target
 	switch own, a := e.S.Preview(migrate.DevLabel), e.S.ActiveTarget(); {
+	case kind != "" && own != nil:
+		kind = resolve(e, kind, own)
 	case kind != "":
+		kind = resolve(e, kind, a)
 	case own != nil:
 		kind = own.Kind
 	case a != nil && a.Kind == "docker":
 		// The same entry on the same database engine, without a container.
 		kind = "aws"
-		fmt.Println("Kind        aws  (the write end is docker: the same entry and PostgreSQL, served by this command)")
+		fmt.Println("Kind        aws/postgres  (the write end is docker: the same entry and PostgreSQL, served by this command)")
 	case a != nil:
 		kind = a.Kind
 	default:
@@ -565,7 +628,7 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 		}
 	}
 	if kind == "docker" {
-		return errors.New("nshc dev does not make docker stand-ins: their entry is a container that deploy starts. --target aws serves the same entry on the same PostgreSQL")
+		return errors.New("nshc dev does not make docker stand-ins: their entry is a container that deploy starts. --target aws/postgres serves the same entry on the same PostgreSQL")
 	}
 	// Deploy's transcript ends in the address of a deployed entry, which is
 	// not where this command listens; dev says its own. Locally nothing is
@@ -584,7 +647,7 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 
 func cmdMigrate(ctx context.Context, dir string, args []string) error {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
-	to := fs.String("to", "", "cf, aws or docker")
+	to := fs.String("to", "", "cf, aws or docker; aws/dynamodb or aws/postgres to choose the database")
 	var links multi
 	fs.Var(&links, "link", "no longer needed: every active member moves with the mailbox they sign in with")
 	dry := fs.Bool("dry-run", false, "plan only")
@@ -620,6 +683,11 @@ func cmdMigrate(ctx context.Context, dir string, args []string) error {
 	if *to == "" {
 		return errors.New("usage: nshc migrate --to aws|cf|docker")
 	}
+	if a := e.S.ActiveTarget(); a != nil && *to == provider.Platform(a.Kind) && provider.Spelling(a.Kind) != *to {
+		// Already on that platform: only another database there is a move.
+		return fmt.Errorf("%s is already on %s, as %s; to change its database name the one to move to (%s)", a.Name, *to, provider.Spelling(a.Kind), strings.Join(provider.Written(), ", "))
+	}
+	*to = resolve(e, *to, nil)
 	return e.Migrate(ctx, migrate.Options{To: *to, DryRun: *dry, SimulateDrop: *drop, EntryCmd: *entryCmd, EntryCheck: *entryCheck, SwitchCmd: *switchCmd, KeepSessions: *keep})
 }
 
@@ -770,7 +838,7 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 		case a != nil && a.SiteDigest == digest:
 			line = fmt.Sprintf("%d files, as deployed on %s", files, a.Name)
 		case a != nil && a.SiteDigest != "":
-			line = fmt.Sprintf("%d files, changed since %s was deployed · run `nshc deploy --target %s`", files, a.Name, a.Kind)
+			line = fmt.Sprintf("%d files, changed since %s was deployed · run `nshc deploy --target %s`", files, a.Name, provider.Spelling(a.Kind))
 		case a != nil:
 			line = fmt.Sprintf("%d files · nshc has uploaded nothing for %s (`nshc serve` serves the directory as it is)", files, a.Name)
 		}
@@ -803,7 +871,7 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 			// A preview costs what a target costs for as long as it exists.
 			status = fmt.Sprintf("preview %s · %dd old", t.Preview, (time.Now().Unix()-t.Created)/86400)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, t.Kind, status, ws, n, t.URL())
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, provider.Spelling(t.Kind), status, ws, n, t.URL())
 	}
 	w.Flush()
 	if len(e.S.Migrations) > 0 {
@@ -912,6 +980,16 @@ func cmdAPI(ctx context.Context, dir string, args []string) error {
 		}
 		return w.Flush()
 	}
+	if c.Storage != nil {
+		store, err := e.Files(ctx, t)
+		if err != nil {
+			return err
+		}
+		if store == nil {
+			return fmt.Errorf("%s was deployed before cloud.ts had a storage; run `nshc deploy` first", t.Name)
+		}
+		return apiFiles(ctx, api, store, id, c, op, pos[2:], *reqID, show)
+	}
 	switch op {
 	case "list":
 		rs, err := api.List(ctx, id, coll)
@@ -973,18 +1051,21 @@ func cmdSetup(ctx context.Context, args []string) error {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return errors.New("usage: nshc setup [cf|aws|docker] [--policy] [--json]")
+		return errors.New("usage: nshc setup [cf|aws|aws/postgres|docker] [--policy] [--json]")
 	}
 	// With no kind named this is a survey of all of them, and a kind nobody
 	// has credentials for is not a failure.
 	named := len(kinds) > 0
 	if !named {
-		kinds = provider.Kinds()
+		kinds = provider.Order()
 	}
 	creds := provider.EnvCredentials{}
 	found := map[string]provider.Readiness{}
 	missing := 0
 	for i, k := range kinds {
+		if named {
+			k = provider.Resolve(k, "", nil, creds)
+		}
 		p, err := provider.Get(k)
 		if err != nil {
 			return err
@@ -993,9 +1074,10 @@ func cmdSetup(ctx context.Context, args []string) error {
 		if !ok {
 			continue
 		}
+		k = provider.Spelling(k)
 		r := pr.Ready(ctx, creds)
 		found[k] = r
-		missing += len(r.Missing())
+		missing += len(r.Missing(nil))
 		if *asJSON {
 			continue
 		}

@@ -1,0 +1,134 @@
+[
+  {
+    "name": "auth",
+    "declared": "auth.emailOTP()",
+    "what": "Members sign in with a code mailed to them",
+    "on": [
+      {
+        "platform": "cf",
+        "native": [
+          "Email Service"
+        ]
+      },
+      {
+        "platform": "aws",
+        "native": [
+          "SES"
+        ]
+      },
+      {
+        "platform": "docker",
+        "native": [
+          "your SMTP server"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "collection",
+    "declared": "collection({ ... }).owner()",
+    "what": "Records that only their owner reads and writes",
+    "on": [
+      {
+        "platform": "cf",
+        "native": [
+          "D1"
+        ]
+      },
+      {
+        "platform": "aws",
+        "native": [
+          "DynamoDB",
+          "RDS PostgreSQL"
+        ]
+      },
+      {
+        "platform": "docker",
+        "native": [
+          "your PostgreSQL"
+        ]
+      }
+    ],
+    "only": {
+      ".owner({ enforce: 'database' })": [
+        "aws/postgres",
+        "docker"
+      ]
+    }
+  },
+  {
+    "name": "storage",
+    "declared": "storage({ maxSize: '20MB' }).owner()",
+    "what": "Files that only their owner reads and writes",
+    "on": [
+      {
+        "platform": "cf",
+        "native": [
+          "R2"
+        ]
+      },
+      {
+        "platform": "aws",
+        "native": [
+          "S3"
+        ]
+      },
+      {
+        "platform": "docker",
+        "native": [
+          "a directory of the Docker machine"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "site",
+    "declared": "site.static('dir')",
+    "what": "The app's web files, at the same address as the API",
+    "on": [
+      {
+        "platform": "cf",
+        "native": [
+          "Workers static assets"
+        ]
+      },
+      {
+        "platform": "aws",
+        "native": [
+          "Lambda package"
+        ]
+      },
+      {
+        "platform": "docker",
+        "native": [
+          "container image"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "api",
+    "declared": "generated",
+    "what": "The HTTP API in front of the others, the same on every cloud",
+    "on": [
+      {
+        "platform": "cf",
+        "native": [
+          "Worker"
+        ]
+      },
+      {
+        "platform": "aws",
+        "native": [
+          "Lambda"
+        ]
+      },
+      {
+        "platform": "docker",
+        "native": [
+          "container"
+        ]
+      }
+    ]
+  }
+]

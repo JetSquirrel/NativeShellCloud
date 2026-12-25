@@ -2,12 +2,42 @@
 // code columns of reference tables. The same in every language; the words
 // around them are in copy/<lang>.json under "docs".
 //
-// Every command here was run on local stand-ins on 2026-12-24 and every
-// output is as printed, shortened only where "..." says so. When nshc
+// The commands were run on local stand-ins on 2026-12-24 and 25, the ones with
+// a _REMOTE switch on real accounts (docs/verification.md), and every output is as printed, shortened only where "..." says so. When nshc
 // changes, run them again and paste what comes back.
 
-// The order of the pages, which is also the order of the sidebar.
-export const PAGES = ['start', 'cloud-ts', 'client', 'cli', 'protocol', 'migration'];
+// One document a service, the way a cloud's own documentation is laid out: the
+// index lists the services by category, and each has a document with a sidebar
+// of its own. What belongs to one service is written in its document only.
+// A page is '<document>' for the first ("What is ...?") or '<document>/<page>'.
+export const CATEGORIES = [
+  ['begin', ['start']],
+  ['backend', ['auth', 'data', 'storage', 'hosting', 'protocol']],
+  ['operate', ['deploy', 'migration']],
+  ['quality', ['farm', 'watch']],
+  ['tools', ['cloud-ts', 'client', 'cli']],
+];
+export const GUIDES = {
+  start: ['services'],
+  auth: ['start', 'members', 'reference', 'limits'],
+  data: ['start', 'databases', 'changes', 'reference', 'limits'],
+  storage: ['start', 'reference', 'limits'],
+  hosting: ['start', 'reference', 'limits'],
+  protocol: ['start', 'browsers', 'conformance', 'reference'],
+  deploy: ['start', 'cloudflare', 'aws', 'docker', 'previews', 'reference', 'limits'],
+  migration: ['start', 'entry', 'failure', 'after', 'reference', 'limits'],
+  farm: ['start', 'aws', 'reference', 'limits'],
+  watch: ['start', 'cloudwatch', 'grepdash', 'reference', 'limits'],
+  'cloud-ts': ['targets'],
+  client: ['errors'],
+  cli: ['local', 'files'],
+};
+export const pagesOf = (guide) => [guide, ...GUIDES[guide].map((p) => `${guide}/${p}`)];
+export const PAGES = CATEGORIES.flatMap(([, guides]) => guides).flatMap(pagesOf);
+
+// The document about each service of services.json. The build fails for a service
+// that has none, so what cloud.ts learns to declare is documented here too.
+export const FEATURES = { auth: 'auth', collection: 'data', storage: 'storage', site: 'hosting', api: 'protocol' };
 
 // key: [bar title, language, text, copy button]
 // One real run of `nshc farm` (docs/verification.md): the Todo template's three
@@ -25,6 +55,25 @@ Device      android   a phone of AWS Device Farm
 ✓ linux     passed  2m26s  a virtual machine (AWS EC2), deleted after
 ✓ windows   passed  2m39s  a virtual machine (AWS EC2), deleted after
 ✓ android   passed  2m20s  a phone of AWS Device Farm`;
+
+// The first test of the Todo app the farm runs were made with, shortened.
+export const FARM_TEST = `import { expect, open, test } from "nsh/test";
+
+test("signs in with an email code, then adds a todo", async () => {
+  const app = await open("./App.tsx", { network: "live" });
+  await app.type("email", "a@example.com");
+  await app.press("send-code");
+  await app.waitFor("code");
+  await app.type("code", "123456");
+  await app.press("sign-in");
+  await app.waitFor("who");
+  expect(app.texts()).toContain("a@example.com");
+
+  await app.type("title", "Ship the first NSH app");
+  await app.press("add");
+  await app.waitFor("id:toggle:Ship the first NSH app");
+  expect(app.texts()).toContain("☐");
+});`;
 
 export const CODE = {
   // ---- getting started ----
@@ -107,8 +156,103 @@ nshc migrate --to aws               # to PostgreSQL in a local container
 nshc status
 nshc serve                          # the same API, now from the other entry`, true],
 
+  // ---- build a backend: one page a feature ----
+  // The app code below ran as one nsh test on 2026-12-25, against the Worker
+  // (cf) and against the entry function on DynamoDB (aws), on this machine.
+  'build.full': ['cloud.ts', 'ts', `import { app, auth, collection, field, site, storage } from 'nsh-cloud'
+
+export default app({
+  auth: auth.emailOTP(),                                              // Auth
+  todos: collection({                                                 // Data
+    title: field.string().trim().min(1).max(200),
+    done: field.boolean(false)
+  }).owner(),
+  photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner(),   // Storage
+  site: site.static('dist')                                           // Hosting
+})`],
+
+  'build.use': ['App.tsx', 'ts', `import { auth, db, files } from './generated/cloud'`],
+
+  'build.loop': ['Terminal', 'sh', `nshc check                       # which clouds can run this cloud.ts
+nshc dev                         # run it on this machine, code 123456
+nshc deploy --target cf          # or aws, or docker`, true],
+
+  'auth.declare': ['cloud.ts', 'ts', `import { app, auth, collection, field } from 'nsh-cloud'
+
+export default app({
+  auth: auth.emailOTP(),
+  todos: collection({ title: field.string().min(1).max(200) }).owner()
+})`],
+
+  'auth.members': ['Terminal', 'sh', `nshc members add b@example.com
+nshc deploy                      # the list takes effect with a deploy`, true],
+
+  'auth.use': ['App.tsx', 'ts', `import { auth } from './generated/cloud'
+
+await auth.start('you@example.com')                           // mails a code
+const user = await auth.verify('you@example.com', '123456')   // { email }
+
+const again = await auth.currentUser()     // on the next launch: no request
+await auth.signOut()`],
+
+  'data.declare': ['cloud.ts', 'ts', `import { app, auth, collection, field } from 'nsh-cloud'
+
+export default app({
+  auth: auth.emailOTP(),
+  todos: collection({
+    title: field.string().trim().min(1).max(200),
+    done: field.boolean(false)
+  }).owner()
+})`],
+
+  'data.use': ['App.tsx', 'ts', `import { db, type Todos } from './generated/cloud'
+
+const todo = await db.todos.create({ title: 'Read the docs' })
+await db.todos.update(todo.id, { done: true })
+const todos: Todos[] = await db.todos.list()     // the signed-in member's own
+await db.todos.delete(todo.id)`],
+
+  'data.enforce': ['cloud.ts', 'ts', `audit_notes: collection({
+  text: field.string().min(1).max(500)
+}).owner({ enforce: 'database' })`],
+
+  'storage.declare': ['cloud.ts', 'ts', `import { app, auth, storage } from 'nsh-cloud'
+
+export default app({
+  auth: auth.emailOTP(),
+  photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner()
+})`],
+
+  'storage.use': ['App.tsx', 'ts', `import { Picker } from 'nsh'
+import { files } from './generated/cloud'
+
+const [picked] = await Picker.pickImages()
+if (picked) {
+  const photo = await files.photos.upload(picked.file)   // { id, name, type, size, ... }
+  const address = await files.photos.url(photo.id)       // <Image src={address} />, 15 minutes
+}
+
+const photos = await files.photos.list()
+if (photos[0]) await files.photos.delete(photos[0].id)`],
+
+  'storage.manifest': ['nsh.json', 'plain', `"capabilities": {
+  "picker": true,
+  "network": { "hosts": ["todo.example.com", "*.amazonaws.com"] }
+}`],
+
+  'hosting.declare': ['cloud.ts', 'ts', `import { app, auth, site } from 'nsh-cloud'
+
+export default app({
+  auth: auth.emailOTP(),
+  site: site.static('site')
+})`],
+
+  'hosting.run': ['Terminal', 'sh', `nshc init mysite --site --owner you@example.com
+cd mysite
+nshc dev                         # http://127.0.0.1:8787`, true],
+
   // ---- cloud.ts ----
-  'cloud.full': ['cloud.ts', 'ts', `import { app, auth, collection, field, site } from 'nsh-cloud'
+  'cloud.full': ['cloud.ts', 'ts', `import { app, auth, collection, field, site, storage } from 'nsh-cloud'
 
 export default app({
   auth: auth.emailOTP(),
@@ -119,7 +263,9 @@ export default app({
   // optional: other web origins whose pages may call the API from a browser
   origins: ['https://app.example.com'],
 
-  // every other key is a collection; the key is its name and its route
+  // every other key is a collection or a storage; the key is its name and its route
+  photos: storage({ types: ['image/*'], maxSize: '20MB' }).owner(),
+
   todos: collection({
     title: field.string().trim().min(1).max(200),
     note: field.string().max(2000),
@@ -141,9 +287,9 @@ error: cloud.ts:2:45: collection name "session" is reserved: /api/session is a b
   'cloud.check': ['Terminal', 'sh', `nshc check
 nshc check --targets aws,docker`, true],
 
-  'cloud.checkOut': ['Output', 'plain', `✓ cloud.ts compiled · model 8c47f4ee6e3b · 2 collection(s)
-✗ cf: missing data.owner.database (audit_notes.owner({ enforce: 'database' }) at cloud.ts:10:3) — D1 has no row-level security; isolation on CF is enforced by the generated Worker only
-✓ aws: all required capabilities available
+  'cloud.checkOut': ['Output', 'plain', `✓ cloud.ts compiled · model 3d9a234d5fc5 · 3 collection(s)
+✗ cf: missing data.owner.database (audit_notes.owner({ enforce: 'database' }) at cloud.ts:21:3) — D1 has no row-level security; isolation on CF is enforced by the generated Worker only
+✓ aws/postgres: all required capabilities available
 ✓ docker: all required capabilities available
 migration blocked; nothing was written`],
 
@@ -484,20 +630,20 @@ nshc status
 nshc destroy cf-01`, true],
   'migrate.out': ['nshc migrate --to aws', 'plain', `LOCAL SIMULATION — no cloud account is used
 Source       cf-01     D1 (local SQLite stand-in)
-Target       aws-02    PostgreSQL (local postgres:16 stand-in)
-Source code  unchanged  sha256:24a087fc5c8d
-Identities   1 active member(s) · same mailbox signs in on aws
-Data         1 records · 2 users · ~2 KB
-Prepare aws-02 and freeze writes on cf-01? [y/N] y
-✓ Prepared aws-02 · business writes closed (import)
+Target       aws-01    DynamoDB (local stand-in)
+Source code  unchanged  sha256:b5b863e7bfca
+Identities   1 active member(s) · same mailbox signs in on aws/dynamodb
+Data         1 records · 1 users · ~1 KB
+Prepare aws-01 and freeze writes on cf-01? [y/N] y
+✓ Prepared aws-01 · business writes closed (import)
 Write lock   cf-01  (gate proven: a test write was rejected)
 Snapshot     1 records · 1 owners
 Compare      1 / 1 identical · users and identities match
-Probe        9 checks passed on aws-02 · probe rows and users removed
+Probe        9 checks passed on aws-01 · probe rows and users removed
 Switch? [y/N] y
 Sessions     not copied · members sign in again (--keep-sessions copies them)
-Active       aws-02    http://127.0.0.1:8787/t/aws-02/
-Old end      cf-01 read-only · writes answer 409 moved → http://127.0.0.1:8787/t/aws-02/
+Active       aws-01    http://127.0.0.1:8787/t/aws-01/
+Old end      cf-01 read-only · writes answer 409 moved → http://127.0.0.1:8787/t/aws-01/
 Retain       cf-01 kept read-only; migration credentials revoked (simulated)`],
   'migrate.blocked': ['nshc migrate --to aws --dry-run', 'plain', `Source       cf-01     D1 (local SQLite stand-in)
 Target       aws-01    PostgreSQL (local postgres:16 stand-in)
@@ -524,6 +670,45 @@ Rollback     aws-01 isolated · cf-01 writable again
 migration rolled back; source is the write end`],
   'migrate.abort': ['Terminal', 'sh', `nshc status               # which phase, and what each end reports
 nshc migrate --abort`],
+
+  // ---- deploy ----
+  'deploy.cf': ['Terminal', 'sh', `export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+
+NSHC_CF_REMOTE=1 NSHC_MAIL_FROM=login@example.com nshc deploy --target cf`, true],
+  'deploy.aws': ['Terminal', 'sh', `NSHC_AWS_REMOTE=1 NSHC_AWS_REGION=ap-east-1 \\
+  NSHC_MAIL_FROM=login@example.com nshc deploy --target aws`, true],
+  'deploy.docker': ['Terminal', 'sh', `export NSHC_PG_URL=postgres://admin:...@db.example.com:5432/postgres
+export NSHC_SMTP_URL=smtp://user:...@mail.example.com:587
+
+NSHC_MAIL_FROM=login@example.com nshc deploy --target docker`, true],
+
+  // ---- farm ----
+  'farm.test': ['App.test.tsx', 'ts', FARM_TEST],
+  'farm.local': ['Terminal', 'sh', `nshc farm                                # headless, on this machine
+nshc farm --on headless,web,tui,macos    # the devices this machine has`, true],
+
+  // ---- watch: run on 2026-12-25 against a local cf target ----
+  'watch.out': ['Terminal', 'plain', `$ nshc watch --url http://127.0.0.1:8791
+Watch       http://127.0.0.1:8791
+✓ the backend answers and takes writes  17 ms
+✓ a caller without a session is refused  6 ms
+✓ the home page opens  6 ms`],
+  'watch.down': ['Output', 'plain', `Watch       http://127.0.0.1:8791
+✗ the backend answers and takes writes
+    GET /api/health answered HTTP 404
+✗ a caller without a session is refused
+    GET /api/auth/me without a token answered HTTP 404, want 401
+✓ the home page opens  8 ms
+error: http://127.0.0.1:8791 is not up`],
+  'watch.every': ['Terminal', 'sh', `nshc watch --every 30s`, true],
+  'watch.cloud': ['Terminal', 'sh', `NSHC_AWS_REMOTE=1 nshc watch enable    # prints the cost, then asks
+nshc watch status
+nshc watch disable                     # deletes all of it`, true],
+  'cli.watch': ['Synopsis', 'sh', `nshc watch [--url <origin>] [--every 30s] [--greptime <url>|off]
+nshc watch enable [--url <origin>] [--every 5m] [--region <aws region>] [--email <address>]
+           [--days <n>] [--max-monthly <usd>] [--members-file <path>] [--yes]
+nshc watch status | disable | dashboard`],
 };
 
 // key: rows of code cells. The copy gives the words for the remaining columns,
@@ -537,7 +722,16 @@ export const REF = {
   'cloud.string': [['field.string()'], ['.max(n)'], ['.min(n)'], ['.trim()']],
   'cloud.caps': [
     ['auth.email_otp', 'auth.emailOTP()'], ['data.owner.app', '.owner()'], ['data.owner.database', ".owner({ enforce: 'database' })"],
-    ['field.string', 'field.string()'], ['field.boolean', 'field.boolean()'], ['hosting.static', 'site.static()'],
+    ['field.string', 'field.string()'], ['field.boolean', 'field.boolean()'], ['storage.files', 'storage()'], ['hosting.static', 'site.static()'],
+  ],
+  // build a backend
+  'data.targets': [['--target aws'], ['--target aws/dynamodb'], ['--target aws/postgres']],
+  'storage.options': [["maxSize: '20MB'"], ["types: ['image/*']"]],
+  'storage.calls': [['files.<storage>.upload(file, opts?)'], ['files.<storage>.list(opts?)'], ['files.<storage>.url(id)'], ['files.<storage>.delete(id)']],
+  'storage.http': [
+    ['POST /api/<storage>', '{"request_id",\n"fields": {\n"name", "type",\n"size", "sha256"}}', '201 file + upload'], ['upload.method upload.url', '', '2xx'],
+    ['POST /api/<storage>/<id>/ready', '', '200 file'], ['GET /api/<storage>?limit=&after=', '', '200 {"items": [file]}'],
+    ['GET /api/<storage>/<id>/url', '', '200 {"url", "expires_at"}'], ['DELETE /api/<storage>/<id>', '', '200 {"ok": true}'],
   ],
   // client
   'client.auth': [['auth.start(email)'], ['auth.verify(email, code)'], ['auth.currentUser()'], ['auth.signOut()']],
@@ -545,7 +739,8 @@ export const REF = {
   'client.codes': [
     ['network', '0'], ['unauthenticated', '401'], ['invalid_code', '401'], ['not_member', '403'], ['link_required', '403'],
     ['invalid', '400'], ['not_found', '404'], ['not_found_or_forbidden', '404'], ['frozen', '409'], ['moved', '409'],
-    ['request_conflict', '409'], ['quota_exceeded', '402'], ['mail_not_configured', '503'], ['http_<status>', ''],
+    ['request_conflict', '409'], ['quota_exceeded', '402'], ['mail_not_configured', '503'], ['not_uploaded', '409'], ['upload_failed', ''],
+    ['storage_not_configured', '503'], ['http_<status>', ''],
   ],
   // CLI flags
   'cli.global': [['-C <dir>'], ['--members-file <path>'], ['--yes'], ['help  -h  --help']],
@@ -564,6 +759,8 @@ export const REF = {
   'cli.api': [['--as <email>'], ['--target <name>'], ['--json'], ['--request-id <id>'], ['key=value']],
   'cli.entryRole': [['--target <name>']],
   'cli.farm': [['--on <devices>'], ['--here'], ['--show'], ['--device <name>'], ['--code <6 digits>'], ['--members-file <path>'], ['-- <nsh test flags>']],
+  'cli.watch': [['--url <origin>'], ['--every <duration>'], ['--greptime <url>|off']],
+  'cli.watchEnable': [['--url <origin>'], ['--every <duration>'], ['--region <region>'], ['--email <address>'], ['--days <n>'], ['--max-monthly <usd>'], ['--members-file <path>'], ['--yes']],
   'cli.serve': [['--target <name>'], ['--addr <host:port>'], ['--dev-code <6 digits>']],
   'cli.conformance': [['<origin>'], ['--email <member>'], ['--code <6 digits>'], ['--token <token>'], ['--collection <name>'], ['--write']],
   'cli.env': [
@@ -596,7 +793,6 @@ export const REF = {
   'protocol.states': [['open'], ['frozen'], ['import'], ['probe'], ['moved']],
   // migration
   'migrate.phases': [['Plan', ''], ['Prepare', 'prepare'], ['Entry', 'prepare'], ['Freeze', 'freeze'], ['Copy', 'copy'], ['Verify', 'verify'], ['Switch', 'switching → switched'], ['Retain', 'done']],
-  'migrate.flags': [['--dry-run'], ['--keep-sessions'], ['--entry-cmd <cmd>'], ['--entry-check <origin>'], ['--switch-cmd <cmd>'], ['--entry <origin>'], ['--abort'], ['--yes']],
   'migrate.status': [['active'], ['retained'], ['isolated'], ['destroyed'], ['aborted'], ['failed-source-frozen']],
-  'migrate.measured': [['2026-12-22', '26 s'], ['2026-12-22', '19 s'], ['2026-12-22', '28 s'], ['2026-12-23', '5 min 24 s']],
+  'migrate.measured': [['2026-12-22', '26 s'], ['2026-12-22', '19 s'], ['2026-12-22', '28 s'], ['2026-12-23', '5 min 24 s'], ['2026-12-25', '46 s'], ['2026-12-25', '82 s'], ['2026-12-25', '1 min 56 s']],
 };

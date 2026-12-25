@@ -36,7 +36,13 @@ func (docker) NamePrefix() string { return "docker" }
 // IdentityKind is the one of every PostgreSQL target: the schema is the same.
 func (docker) IdentityKind() string { return "aws" }
 
-func (docker) Caps() model.CapSet { return aws{}.Caps() }
+// Caps are those of a PostgreSQL target on AWS: the database and the entry
+// are the same. What stands around them differs.
+func (docker) Caps() model.CapSet {
+	set := aws{}.Caps()
+	set.Native = map[string]string{"auth": "your SMTP server", "collection": "your PostgreSQL", "storage": "a directory of the Docker machine", "site": "container image", "api": "container"}
+	return set
+}
 
 func (docker) Real(c Credentials) bool { return c.Lookup("", KeyPGURL) != "" }
 
@@ -173,6 +179,21 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 	if err := os.WriteFile(filepath.Join(work, "entry"), bin, 0o755); err != nil {
 		return "", err
 	}
+	if dir, ok := strings.CutPrefix(t.Files, filesDir+":"); ok {
+		// The files stay on this machine, where a migration reads them, and
+		// outlive the container. It runs as whoever runs nshc, so both can.
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(s.Dir, dir)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return "", err
+		}
+		run = append(run, "--mount", "type=bind,source="+abs+",target=/files")
+		if uid := os.Getuid(); uid >= 0 {
+			run = append(run, "--user", fmt.Sprintf("%d:%d", uid, os.Getgid()))
+		}
+	}
 	vars := map[string]string{"NSHC_APP_NAME": s.Slug, "NSHC_ADDR": "0.0.0.0:" + entryPort}
 	if q := dsn.Query(); q.Get("sslrootcert") != "" {
 		ca, err := os.ReadFile(q.Get("sslrootcert"))
@@ -201,6 +222,9 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 		return "", err
 	}
 
+	if t.Files != "" {
+		vars["NSHC_FILES"] = filesDir + ":/files"
+	}
 	model, _ := json.Marshal(s.App)
 	vars["NSHC_MODEL"], vars["NSHC_DATABASE_URL"] = string(model), dsn.String()
 	if from := s.Creds.Lookup(t.Name, KeyMailFrom); from != "" {

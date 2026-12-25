@@ -1,10 +1,11 @@
 package migrate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 
 	"nshc/internal/backend"
 )
@@ -65,12 +66,7 @@ func (e *Env) probe(ctx context.Context, tb backend.Backend, expected *backend.S
 		return n, nil
 	}
 	coll := e.P.App.Collections[0]
-	sample := map[string]any{}
-	for _, f := range coll.Fields {
-		if f.Type == "string" {
-			sample[f.Name] = "nshc probe"
-		}
-	}
+	sample := coll.Sample("nshc probe")
 	check := func(name string, ok bool, detail string) error {
 		if !ok {
 			return fmt.Errorf("%s: %s", name, detail)
@@ -136,13 +132,9 @@ func (e *Env) probe(ctx context.Context, tb backend.Backend, expected *backend.S
 			for _, r := range got {
 				gotIDs = append(gotIDs, r.ID)
 			}
-			for _, r := range expected.Data[c.Name] {
-				if r.OwnerID == u.ID {
-					wantIDs = append(wantIDs, r.ID)
-				}
+			for _, r := range firstPage(expected.Data[c.Name], u.ID) {
+				wantIDs = append(wantIDs, r.ID)
 			}
-			sort.Strings(gotIDs)
-			sort.Strings(wantIDs)
 			if err := check(u.Email+" reads exactly own "+c.Name, lerr == nil && fmt.Sprint(gotIDs) == fmt.Sprint(wantIDs),
 				fmt.Sprintf("%s, got %d want %d", apiCode(lerr), len(gotIDs), len(wantIDs))); err != nil {
 				return n, err
@@ -157,6 +149,21 @@ func (e *Env) probe(ctx context.Context, tb backend.Backend, expected *backend.S
 		}
 	}
 	return n, nil
+}
+
+// firstPage is what List answers for one member: their oldest records, one
+// page of them. Every record was compared before the probe (Compare).
+func firstPage(all []backend.Record, owner string) []backend.Record {
+	var own []backend.Record
+	for _, r := range all {
+		if r.OwnerID == owner {
+			own = append(own, r)
+		}
+	}
+	slices.SortFunc(own, func(a, b backend.Record) int {
+		return cmp.Or(cmp.Compare(a.CreatedAt, b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return own[:min(len(own), backend.PageSize)]
 }
 
 // checkOldEnd confirms the retained source answers writes with 409 moved.
@@ -182,12 +189,7 @@ func (e *Env) checkOldEnd(ctx context.Context, sb backend.Backend, kind string, 
 			continue
 		}
 		id := &backend.Identity{Provider: kind, Subject: i.Subject, Email: email, EmailVerified: true}
-		sample := map[string]any{}
-		for _, f := range e.P.App.Collections[0].Fields {
-			if f.Type == "string" {
-				sample[f.Name] = "after switch"
-			}
-		}
+		sample := e.P.App.Collections[0].Sample("after switch")
 		_, err := sb.API().Create(ctx, id, e.P.App.Collections[0].Name, sample, "old-end-check")
 		if apiCode(err) != "moved" {
 			return fmt.Errorf("old end answered %s, want moved", apiCode(err))

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,9 +35,9 @@ const (
 	KeyCFToken       = "CLOUDFLARE_API_TOKEN"  // Cloudflare API token
 	KeyCFAccount     = "CLOUDFLARE_ACCOUNT_ID" // Cloudflare account
 	KeyCFAPI         = "NSHC_D1_API"           // API origin override (tests)
-	KeyPGURL         = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws targets
+	KeyPGURL         = "NSHC_PG_URL"           // admin URL of the PostgreSQL server for aws/postgres and docker targets
 	KeyMailFrom      = "NSHC_MAIL_FROM"        // sender of sign-in codes, on a domain the cloud may send from
-	KeyAWSRemote     = "NSHC_AWS_REMOTE"       // "1": aws targets are an RDS database and a Lambda, made with the aws CLI
+	KeyAWSRemote     = "NSHC_AWS_REMOTE"       // "1": aws targets are in the account of the aws CLI: a database and a Lambda
 	KeyAWSRegion     = "NSHC_AWS_REGION"       // their region; default: the aws CLI's own
 	KeyMailRegion    = "NSHC_MAIL_REGION"      // region of the SES sender, when it is not the target's
 	KeySMTPURL       = "NSHC_SMTP_URL"         // docker targets: where sign-in codes are sent, smtp[s]://user:password@host:port
@@ -83,7 +84,8 @@ var ErrNotBuiltIn = errors.New("not built into this adapter")
 
 // Provider is the adapter of one kind of target.
 type Provider interface {
-	// Kind is the value of --target and of Target.Kind.
+	// Kind is the value of Target.Kind: a platform, or a platform and a
+	// database on it (see Resolve for what --target takes).
 	Kind() string
 	// NamePrefix starts the names of this kind's targets (prefix-NN).
 	NamePrefix() string
@@ -148,7 +150,7 @@ func Get(kind string) (Provider, error) {
 	if p, ok := registry[kind]; ok {
 		return p, nil
 	}
-	return nil, fmt.Errorf("unknown target kind %q (known: %s)", kind, strings.Join(Kinds(), ", "))
+	return nil, fmt.Errorf("unknown target kind %q (known: %s)", kind, strings.Join(Written(), ", "))
 }
 
 // Check lists what app needs that the given kinds cannot do.
@@ -169,7 +171,24 @@ func Check(app *model.App, kinds []string) ([]model.Blocker, error) {
 
 // preferred is the order a first deploy without --target tries the kinds in:
 // the cheapest to run first. Kinds registered beyond these follow, sorted.
-var preferred = []string{"cf", "aws", "docker"}
+var preferred = []string{"cf", backend.DynamoKind, kindPostgres, "docker"}
+
+// Order lists the registered kinds in order of preference, then the rest,
+// sorted.
+func Order() []string {
+	var order []string
+	for _, k := range preferred {
+		if _, ok := registry[k]; ok {
+			order = append(order, k)
+		}
+	}
+	for _, k := range Kinds() {
+		if !slices.Contains(order, k) {
+			order = append(order, k)
+		}
+	}
+	return order
+}
 
 // Default picks the kind for a first deploy that names none: the first, in
 // order of preference, that can run everything app declares. So cloud.ts
@@ -177,20 +196,7 @@ var preferred = []string{"cf", "aws", "docker"}
 // on a kind without row-level security. passed lists the kinds it skipped,
 // with the reason for each.
 func Default(app *model.App) (kind string, passed []model.Blocker, err error) {
-	order := append([]string{}, preferred...)
-	for _, k := range Kinds() {
-		known := false
-		for _, o := range order {
-			known = known || o == k
-		}
-		if !known {
-			order = append(order, k)
-		}
-	}
-	for _, k := range order {
-		if _, ok := registry[k]; !ok {
-			continue
-		}
+	for _, k := range Order() {
 		bl, err := Check(app, []string{k})
 		if err != nil {
 			return "", nil, err

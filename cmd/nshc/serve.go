@@ -73,6 +73,16 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 	defer b.Close()
 	// A web build under `nsh dev` is a page of another port of this machine.
 	o := entry.Options{DevCode: *dev, StartFloor: entry.DefaultStartFloor, Origins: e.P.App.Origins, DevOrigins: true}
+	if o.Storages = e.P.App.Storages(); len(o.Storages) > 0 {
+		store, err := e.Files(ctx, t)
+		if err != nil {
+			return err
+		}
+		if store == nil {
+			return fmt.Errorf("%s was deployed before cloud.ts had a storage; run `nshc deploy` first", t.Name)
+		}
+		o.Files = store
+	}
 	if *dev == "" {
 		// No mail service locally: the code is printed where the operator sees it.
 		o.Mail = func(_ context.Context, to, code string) error {

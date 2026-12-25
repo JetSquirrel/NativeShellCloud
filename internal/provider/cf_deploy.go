@@ -57,6 +57,9 @@ func (p cf) DeployEntry(ctx context.Context, s *Project, t *project.Target) (str
 		conf["send_email"] = []map[string]string{{"name": "EMAIL"}}
 	}
 	conf["vars"] = vars
+	if bucket, ok := strings.CutPrefix(t.Files, filesR2+":"); ok {
+		conf["r2_buckets"] = []map[string]string{{"binding": "FILES", "bucket_name": bucket}}
+	}
 	if s.SiteDir != "" {
 		// Cloudflare would serve dot files too. The upload is a copy without
 		// them, so both clouds serve the same set (project.SiteDigest).

@@ -12,7 +12,8 @@ import (
 
 func init() { Register(aws{}) }
 
-// aws is a PostgreSQL database with row-level security behind the Go entry
+// aws is AWS with the collections in PostgreSQL (--target aws/postgres): a
+// database with row-level security behind the Go entry
 // function. By default the server is the local nshc-pg container. With
 // NSHC_PG_URL it is the operator's server. With NSHC_AWS_REMOTE=1 nshc makes
 // the cloud resources itself (aws_deploy.go): an RDS instance for the
@@ -24,10 +25,20 @@ func (aws) NamePrefix() string   { return "aws" }
 func (aws) IdentityKind() string { return "aws" }
 
 func (aws) Caps() model.CapSet {
-	return model.CapSet{Caps: []string{model.CapEmailOTP, model.CapOwnerApp, model.CapOwnerRLS, model.CapString, model.CapBoolean, model.CapSite}}
+	return model.CapSet{
+		Caps:   []string{model.CapEmailOTP, model.CapOwnerApp, model.CapOwnerRLS, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
+		Native: map[string]string{"auth": "SES", "collection": "RDS PostgreSQL", "storage": "S3", "site": "Lambda package", "api": "Lambda"},
+	}
 }
 
 func (aws) remote(c Credentials) bool { return c.Lookup("", KeyAWSRemote) == "1" }
+
+func (p aws) filesIn(c Credentials) string {
+	if p.remote(c) {
+		return filesS3
+	}
+	return filesDir
+}
 
 func (p aws) Real(c Credentials) bool { return p.remote(c) || c.Lookup("", KeyPGURL) != "" }
 

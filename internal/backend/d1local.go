@@ -477,6 +477,10 @@ func (d *D1Local) coll(name string) (*model.Collection, error) {
 }
 
 func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return d.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (d *D1Local) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {
 		return nil, err
@@ -485,7 +489,7 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).List, u.id, 500)
+	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).ListAfter, u.id, after.CreatedAt, after.ID, PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -500,6 +504,23 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func (d *D1Local) Get(ctx context.Context, id *Identity, coll, recID string) (Record, error) {
+	c, err := d.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	u, err := d.member(ctx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	r, err := scanD1(c, d.db.QueryRowContext(ctx, gen.CFQueries(c).ByID, u.id, recID), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
+	r.OwnerID = u.id
+	return r, err
 }
 
 func (d *D1Local) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {

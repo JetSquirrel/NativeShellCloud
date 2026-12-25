@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"nshc/internal/backend"
+	"nshc/internal/files"
 	"nshc/internal/project"
 	"nshc/internal/provider"
 )
@@ -137,7 +138,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		return fmt.Errorf("migration %s is at phase %q; run `nshc migrate --abort` or inspect with `nshc status`", m.ID, m.Phase)
 	}
 	if o.To == src.Kind {
-		return fmt.Errorf("%s is already on %s; same-provider moves are not in the POC", src.Name, o.To)
+		return fmt.Errorf("%s is already on %s; same-provider moves are not in the POC", src.Name, provider.Spelling(o.To))
 	}
 
 	// ---------- Plan (read-only) ----------
@@ -186,16 +187,23 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	if d, err := sb.PlanMembers(ctx, e.P.Members.Emails()); err != nil {
 		return err
 	} else if !d.Empty() {
-		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", e.P.Members.Emails(), src.Name, src.Kind))
+		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", e.P.Members.Emails(), src.Name, provider.Spelling(src.Kind)))
 	}
 	pre, err := sb.Export(ctx)
 	if err != nil {
 		return err
 	}
 	links := planIdentities(pre, prov.IdentityKind())
-	e.row("Identities", "%d active member(s) · same mailbox signs in on %s", len(links), o.To)
+	e.row("Identities", "%d active member(s) · same mailbox signs in on %s", len(links), provider.Spelling(o.To))
 	size := len(mustJSON(pre))
 	e.row("Data", "%d records · %d users · ~%d KB", pre.Count(), len(pre.Users), size/1024+1)
+	if why := e.filesUnreachable(o.To); why != "" {
+		blockers = append(blockers, why)
+	}
+	want, bytes := wantFiles(e.P.App, pre)
+	if len(want) > 0 {
+		e.row("Files", "%d · %s · copied through this machine, most of it before the write lock", len(want), bytesText(bytes))
+	}
 	blockers = append(blockers, prov.PlanBlockers(size)...)
 	if len(blockers) > 0 {
 		for _, b := range blockers {
@@ -243,6 +251,34 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		return e.fail(ctx, sb, tb, fmt.Errorf("prepare %s: %w", t.Name, err))
 	}
 	e.printf("✓ Prepared %s · business writes closed (import)\n", t.Name)
+
+	// ---------- Files: a place for them, and most of them, while the source still takes writes ----------
+	var srcFiles, tgtFiles files.Store
+	if len(e.P.App.Storages()) > 0 {
+		if srcFiles, err = e.Files(ctx, src); err == nil && srcFiles == nil {
+			err = fmt.Errorf("%s has no place for files on record; run `nshc deploy --target %s` first", src.Name, provider.Spelling(src.Kind))
+		}
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		if err := provider.EnsureFiles(ctx, e.site(), tgt); err != nil {
+			return e.fail(ctx, sb, tb, fmt.Errorf("a place for the files of %s: %w", t.Name, err))
+		}
+		if err := e.save(); err != nil {
+			return err
+		}
+		if tgtFiles, err = e.Files(ctx, tgt); err == nil {
+			err = provider.ProveFiles(ctx, e.site(), tgtFiles, backend.NewUUID())
+		}
+		if err != nil {
+			return e.fail(ctx, sb, tb, fmt.Errorf("files of %s: %w", t.Name, err))
+		}
+		n, err := copyFiles(ctx, srcFiles, tgtFiles, want, true)
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		e.row("Files", "%d copied · %s still writable", n, src.Name)
+	}
 
 	// ---------- Entry: deployed and answering while the source still takes writes ----------
 	// The operator's command comes first; without one the adapter deploys the
@@ -313,6 +349,15 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		}
 	}
 	e.row("Snapshot", "%d records · %d owners", snap.Count(), len(owners))
+
+	if tgtFiles != nil {
+		want, bytes := wantFiles(e.P.App, snap)
+		n, err := settleFiles(ctx, srcFiles, tgtFiles, want)
+		if err != nil {
+			return e.fail(ctx, sb, tb, err)
+		}
+		e.row("Files", "%d · %s · each compared by size and SHA-256 as it was copied, %d since the write lock", len(want), bytesText(bytes), n)
+	}
 
 	// ---------- Verify ----------
 	if err := save("verify"); err != nil {
@@ -502,7 +547,7 @@ func (e *Env) Abort(ctx context.Context) error {
 		}
 		e.printf("The switch had already happened: %s is moved and %s is open.\n", src.Name, tgt.Name)
 		e.row("Active", "%-9s %s  (local state repaired; nothing was rolled back)", tgt.Name, tgt.URL())
-		e.printf("To go back to %s, run `nshc migrate --to %s`.\n", e.label(src.Kind), src.Kind)
+		e.printf("To go back to %s, run `nshc migrate --to %s`.\n", e.label(src.Kind), provider.Spelling(src.Kind))
 		return nil
 	}
 	return e.fail(ctx, sb, tb, errors.New("aborted by user"))
@@ -582,10 +627,10 @@ func Compare(want, got *backend.Snapshot) []string {
 	if want.ModelDigest != got.ModelDigest {
 		d = append(d, "model digest differs")
 	}
-	if !reflect.DeepEqual(norm(want.Users), norm(got.Users)) {
+	if !sameRows(want.Users, got.Users) {
 		d = append(d, "app users differ")
 	}
-	if !reflect.DeepEqual(norm(want.Identities), norm(got.Identities)) {
+	if !sameRows(want.Identities, got.Identities) {
 		d = append(d, "identity mappings differ")
 	}
 	for coll, ws := range want.Data {
@@ -617,7 +662,13 @@ func Compare(want, got *backend.Snapshot) []string {
 	return d
 }
 
-// norm round-trips through JSON so int/float and nil/empty differences vanish.
+// sameRows compares two lists. No rows are the same whether a backend reads
+// them as nil or as an empty list.
+func sameRows[T any](a, b []T) bool {
+	return len(a) == 0 && len(b) == 0 || reflect.DeepEqual(norm(a), norm(b))
+}
+
+// norm round-trips through JSON so int/float differences vanish.
 func norm(v any) any {
 	var out any
 	_ = json.Unmarshal([]byte(mustJSON(v)), &out)

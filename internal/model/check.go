@@ -10,6 +10,7 @@ const (
 	CapEmailOTP = "auth.email_otp"
 	CapOwnerApp = "data.owner.app"      // isolation enforced by a trusted API layer
 	CapOwnerRLS = "data.owner.database" // isolation enforced by the database (RLS)
+	CapStorage  = "storage.files"       // files of an owner, beside the records
 	CapSite     = "hosting.static"      // the entry serves a directory of files outside /api
 	CapString   = "field.string"
 	CapBoolean  = "field.boolean"
@@ -21,6 +22,9 @@ const (
 type CapSet struct {
 	Caps []string
 	Why  map[string]string // capability it lacks -> why
+	// Native names, for each of Services, the product that is behind it on
+	// this kind of target.
+	Native map[string]string
 }
 
 // Blocker is one missing capability, with the cloud.ts location needing it.
@@ -45,6 +49,11 @@ func (a *App) Required() map[string]string {
 		req[CapSite] = fmt.Sprintf("site.static('%s')", a.Site.Dir)
 	}
 	for _, c := range a.Collections {
+		if c.Storage != nil {
+			// Its records use what every collection uses.
+			req[CapStorage] = fmt.Sprintf("%s: storage() at cloud.ts:%s", c.Name, c.Pos)
+			continue
+		}
 		if c.Enforce == "database" {
 			req[CapOwnerRLS] = fmt.Sprintf("%s.owner({ enforce: 'database' }) at cloud.ts:%s", c.Name, c.Pos)
 		} else if _, ok := req[CapOwnerApp]; !ok {
