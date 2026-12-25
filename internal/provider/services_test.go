@@ -95,12 +95,20 @@ export default app({
 	}
 }
 
-func TestServicesDocumentIsCurrent(t *testing.T) {
-	got, err := os.ReadFile("../../docs/services.md")
+func TestServicesDocumentsAreCurrent(t *testing.T) {
+	asJSON, err := ServicesJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != ServicesMarkdown() {
-		t.Error("docs/services.md differs from the adapters' capability sets: run `make services`")
+	for path, want := range map[string]string{
+		"../../docs/services.md":      ServicesMarkdown(),
+		"../../website/services.json": asJSON,
+	} {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Error(err)
+		} else if string(got) != want {
+			t.Errorf("%s differs from the adapters' capability sets: run `make services`", path)
+		}
 	}
 }

@@ -418,11 +418,11 @@ func cmdServices(args []string) error {
 	}
 	switch {
 	case *asJSON:
-		b, err := json.MarshalIndent(provider.Services(), "", "  ")
+		out, err := provider.ServicesJSON()
 		if err != nil {
 			return err
 		}
-		fmt.Println(string(b))
+		fmt.Print(out)
 	case *md:
 		fmt.Print(provider.ServicesMarkdown())
 	default:

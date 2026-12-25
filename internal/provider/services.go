@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -163,6 +164,13 @@ func databases(code func(string) string) []string {
 			code(p), first, second, first, code(KeyPGURL), code("--target "+Spelling(kinds[0])), code("--target "+Spelling(kinds[1]))))
 	}
 	return out
+}
+
+// ServicesJSON is Services as the file website/services.json, from which the
+// site's docs take the product behind each feature.
+func ServicesJSON() (string, error) {
+	b, err := json.MarshalIndent(Services(), "", "  ")
+	return string(b) + "\n", err
 }
 
 // ServicesText is Services as a table for a terminal.

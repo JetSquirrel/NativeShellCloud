@@ -35,6 +35,8 @@ site:
 	node website/build.mjs
 	python3 -m http.server 4322 --directory website/dist
 
-# docs/services.md, from the adapters' capability sets. A test fails when it is stale.
+# docs/services.md, and the same for the website's docs, from the adapters' capability sets.
+# A test fails when either is stale.
 services:
 	go run ./cmd/nshc services --markdown > docs/services.md
+	go run ./cmd/nshc services --json > website/services.json
