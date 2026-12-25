@@ -794,5 +794,5 @@ export const REF = {
   // migration
   'migrate.phases': [['Plan', ''], ['Prepare', 'prepare'], ['Entry', 'prepare'], ['Freeze', 'freeze'], ['Copy', 'copy'], ['Verify', 'verify'], ['Switch', 'switching → switched'], ['Retain', 'done']],
   'migrate.status': [['active'], ['retained'], ['isolated'], ['destroyed'], ['aborted'], ['failed-source-frozen']],
-  'migrate.measured': [['2026-12-22', '26 s'], ['2026-12-22', '19 s'], ['2026-12-22', '28 s'], ['2026-12-23', '5 min 24 s']],
+  'migrate.measured': [['2026-12-22', '26 s'], ['2026-12-22', '19 s'], ['2026-12-22', '28 s'], ['2026-12-23', '5 min 24 s'], ['2026-12-25', '46 s'], ['2026-12-25', '82 s'], ['2026-12-25', '1 min 56 s']],
 };
