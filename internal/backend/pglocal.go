@@ -629,6 +629,10 @@ func (p *PGLocal) coll(name string) (*model.Collection, error) {
 }
 
 func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return p.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (p *PGLocal) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := p.coll(coll)
 	if err != nil {
 		return nil, err
@@ -641,7 +645,11 @@ func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record
 			}
 		}
 		// No owner filter here on purpose: RLS is the only thing scoping rows.
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q ORDER BY created_at, id LIMIT 500`, p.cols(c), c.Name))
+		where, args := "", []any{}
+		if after != (Cursor{}) {
+			where, args = "WHERE (created_at, id) > ($1, $2::uuid)", []any{time.UnixMilli(after.CreatedAt), after.ID}
+		}
+		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q %s ORDER BY created_at, id LIMIT %d`, p.cols(c), c.Name, where, PageSize), args...)
 		if err != nil {
 			return err
 		}

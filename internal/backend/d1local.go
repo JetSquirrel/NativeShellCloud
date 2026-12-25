@@ -477,6 +477,10 @@ func (d *D1Local) coll(name string) (*model.Collection, error) {
 }
 
 func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return d.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (d *D1Local) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {
 		return nil, err
@@ -485,7 +489,7 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).List, u.id, 500)
+	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).ListAfter, u.id, after.CreatedAt, after.ID, PageSize)
 	if err != nil {
 		return nil, err
 	}

@@ -389,38 +389,38 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			}
 			limit = min(n, 500)
 		}
-		var afterTS int64
-		afterID := ""
+		var from backend.Cursor
 		if after := q.Get("after"); after != "" {
 			ts, aid, ok := strings.Cut(after, "_")
 			if !ok || !tsRe.MatchString(ts) || len(aid) != 36 {
 				writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "after must be <created_at>_<id>"})
 				return
 			}
-			afterTS, _ = strconv.ParseInt(ts, 10, 64)
-			afterID = aid
+			from.CreatedAt, _ = strconv.ParseInt(ts, 10, 64)
+			from.ID = aid
 		}
-		rs, err := api.List(ctx, id, coll)
-		if err != nil {
-			failErr(w, err)
-			return
-		}
-		// The backend returns the owner's rows in (created_at, id) order.
+		// The backend returns the owner's rows in (created_at, id) order, a
+		// page at a time. Files that are not ready are not listed and do not
+		// count, so one answer may take more than one page.
 		items := []map[string]any{}
-		for _, rec := range rs {
-			if afterID != "" && (rec.CreatedAt < afterTS || (rec.CreatedAt == afterTS && rec.ID <= afterID)) {
-				continue
+		for more := true; more && len(items) < limit; {
+			rs, err := api.ListAfter(ctx, id, coll, from)
+			if err != nil {
+				failErr(w, err)
+				return
 			}
-			if len(items) == limit {
-				break
-			}
-			if h.storage(coll) != nil {
-				if rec.Fields["ready"] == true {
+			more = len(rs) == backend.PageSize
+			for _, rec := range rs {
+				from = backend.Cursor{CreatedAt: rec.CreatedAt, ID: rec.ID}
+				if h.storage(coll) == nil {
+					items = append(items, public(rec))
+				} else if rec.Fields["ready"] == true {
 					items = append(items, publicFile(rec))
 				}
-				continue
+				if len(items) == limit {
+					break
+				}
 			}
-			items = append(items, public(rec))
 		}
 		writeJSON(w, 200, map[string]any{"items": items})
 	case r.Method == http.MethodPost && len(parts) == 2:

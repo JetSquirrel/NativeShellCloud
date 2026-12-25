@@ -142,10 +142,22 @@ func apiErr(status int, code, detail string) *APIError {
 	return &APIError{Status: status, Code: code, Detail: detail}
 }
 
+// Cursor is a place in the order of List: that of a record.
+type Cursor struct {
+	CreatedAt int64
+	ID        string
+}
+
+// PageSize is the most records one List answers, oldest first.
+const PageSize = 500
+
 // API is the end-user surface: what a host can do with a session.
 type API interface {
 	SignIn(ctx context.Context, id *Identity) error
+	// List returns the caller's oldest records, one page (PageSize) at most.
 	List(ctx context.Context, id *Identity, coll string) ([]Record, error)
+	// ListAfter is List from a cursor on, the record there not included.
+	ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error)
 	// Get returns one record of the caller's, or 404 not_found_or_forbidden.
 	Get(ctx context.Context, id *Identity, coll, recID string) (Record, error)
 	Create(ctx context.Context, id *Identity, coll string, fields map[string]any, requestID string) (Record, error)

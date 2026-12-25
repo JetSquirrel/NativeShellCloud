@@ -199,6 +199,11 @@ func (d *Dynamo) get(ctx context.Context, pk, sk string) (item, error) {
 // query returns the items of one partition in key order, or in the order of
 // index when one is named; limit 0 means all of them.
 func (d *Dynamo) query(ctx context.Context, pk, index string, limit int) ([]item, error) {
+	return d.queryAfter(ctx, pk, index, "", limit)
+}
+
+// queryAfter is query from a sort key of the index on, that key not included.
+func (d *Dynamo) queryAfter(ctx context.Context, pk, index, after string, limit int) ([]item, error) {
 	in := &dynamodb.QueryInput{
 		TableName: &d.table, ConsistentRead: aws.Bool(true),
 		KeyConditionExpression:    aws.String("pk = :pk"),
@@ -206,6 +211,10 @@ func (d *Dynamo) query(ctx context.Context, pk, index string, limit int) ([]item
 	}
 	if index != "" {
 		in.IndexName = aws.String(index)
+	}
+	if after != "" {
+		in.KeyConditionExpression = aws.String("pk = :pk AND " + index + " > :after")
+		in.ExpressionAttributeValues[":after"] = avS(after)
 	}
 	var out []item
 	for {
@@ -891,6 +900,10 @@ func (d *Dynamo) coll(name string) (*model.Collection, error) {
 }
 
 func (d *Dynamo) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return d.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (d *Dynamo) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {
 		return nil, err
@@ -900,7 +913,7 @@ func (d *Dynamo) List(ctx context.Context, id *Identity, coll string) ([]Record,
 		return nil, err
 	}
 	// The partition is the owner's: no other caller's records can be in it.
-	its, err := d.query(ctx, recPK(c.Name, u.ID), ordIndex, 500)
+	its, err := d.queryAfter(ctx, recPK(c.Name, u.ID), ordIndex, ord(after.CreatedAt, after.ID), PageSize)
 	if err != nil {
 		return nil, err
 	}
