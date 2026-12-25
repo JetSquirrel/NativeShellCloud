@@ -1,6 +1,6 @@
 # Native Shell Cloud website
 
-The home page, the deploy guide (`guide/`) and the docs (`docs/` and six pages under it), each in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
+The home page, the product pages (`deploy/`, `farm/`, `watch/`) and the docs (`docs/` and the pages under it), each in English (`/`) and Chinese (`/zh-CN/`). Static output, no dependencies.
 
 ```sh
 node build.mjs      # writes dist/
@@ -12,6 +12,7 @@ make -C .. site     # builds, then serves http://localhost:4322
 | `build.mjs` | The page templates, the measured data and the code samples; writes `dist/` |
 | `docs.mjs` | What the docs show that is not prose: commands, code, output as printed, and the code columns of tables |
 | `copy/en.json`, `copy/zh-CN.json` | Every word on the page. Same keys in both, or the build fails |
+| `services.json` | What `cloud.ts` declares and the service behind it on each cloud. Written by `make services` from the lists `nshc deploy` decides by; a Go test fails when it is stale |
 | `assets/site.css` | Tokens and styles |
 | `assets/site.js` | Theme switch, copy button, the timeline's readout, the narrow screen's menu, the docs sidebar's marker. The page reads without it |
 | `cloud.ts`, `cloud.members.json` | The site as an nshc project; `cloud/history/` is the model history nshc writes |
@@ -20,12 +21,33 @@ make -C .. site     # builds, then serves http://localhost:4322
 
 ## The docs
 
-`docs/` is an index and six pages: `start/`, `cloud-ts/`, `client/`, `cli/`, `protocol/`, `migration/` (`PAGES` in
-`docs.mjs` is the order). The words are under `docs` in the two copy files; a page is a list of sections, and a
-section a list of blocks (`docBlock` in `build.mjs` names the kinds). A `code` or `ref` block points by key into
-`docs.mjs`, so a command, an output or a flag is written once for both languages. The build fails when the two
-languages differ in section ids, samples or tables, when a table's words and code rows differ in number, or when
-a link names a page that does not exist.
+The docs are laid out like a cloud's own documentation: **one document for each service, and a service only in its own
+document**. `docs/` is the catalogue, the services by category. A document is a directory with a sidebar of its own:
+
+| Page | What it holds |
+|---|---|
+| `docs/<service>/` | "What is ...?": what it does, what it is on each cloud, related services |
+| `start/` | Getting started |
+| pages of its own | One task each: `auth/members/`, `data/databases/`, `deploy/aws/` |
+| `reference/` | Everything of this service in one place: `cloud.ts`, client calls, HTTP routes, commands |
+| `limits/` | Sizes, and what it does not do |
+
+`CATEGORIES` and `GUIDES` in `docs.mjs` are the order, also of the sidebars. Something new about a service goes in that
+service's document, and other documents link to it. Only what several services share is in `protocol/` (error codes,
+write states), `cloud-ts/` (the syntax), `client/` and `cli/` (the list of all commands). The table of every service on
+every cloud is `start/services/`.
+
+The words are under `docs` in the two copy files; a page is a list of sections, and a section a list of blocks
+(`docBlock` in `build.mjs` names the kinds). A `code` or `ref` block points by key into `docs.mjs`, so a command, an
+output or a flag is written once for both languages. The build fails when the two languages differ in section ids,
+samples or tables, when a table's words and code rows differ in number, or when a link names a page or a section that
+does not exist. `guide/`, the deploy guide until 2026-12-25, leads to `docs/deploy/`.
+
+- The features are called Auth, Data, Storage and Hosting. Do not borrow the words nsh.dev has for its UI parts
+  (elements, primitives, base): these are not UI.
+- The product names come from `services.json`, never from the copy; `docs.products` only translates them. When nshc
+  learns a new service, the build fails until `FEATURES` in `docs.mjs` names a page about it.
+- The row "Run for real" and the list "What was run for real" say what ran on a real account. Take it from `docs/verification.md`.
 
 - A command in `docs.mjs` was run on local stand-ins as written, and an output is as printed. When nshc changes,
   run it again and paste what comes back. `docs/verification.md` says what was run.
@@ -57,7 +79,7 @@ read as one family:
   scale for every band.
 - Beside a longer list, the code or the demo stays in view (sticky) on a wide, tall window.
 - Small text uses `--faint`, which keeps 4.5:1 on every ground. Do not lighten it.
-- In the words of the home page and the guide, a flag is set as code by `say()` in `build.mjs`.
+- In the words of the home page and the product pages, a flag is set as code by `say()` in `build.mjs`.
 - **Show the real thing.** The hero is the record of a real migration: one cell for each write sent during the
   Cloudflare to AWS run of 2026-12-22, coloured by the answer it got. The data is `PROBE` in `build.mjs`, taken from
   that run's log. Replace it only with another measured run.

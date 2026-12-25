@@ -174,7 +174,7 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 |---|---|
 | [docs/rfc.md](docs/rfc.md) | The design (RFC 0.5, Chinese): project files, identity, data format, the migration protocol, milestones |
 | [docs/protocol.md](docs/protocol.md) | The HTTP protocol both entries speak |
-| [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's guide page is the short form |
+| [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's Deploy document is the short form |
 | [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
 | [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
 | [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |

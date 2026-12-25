@@ -3,16 +3,21 @@
 //
 // Words live in copy/<lang>.json, with the same keys in both. Numbers,
 // commands and code stay in this file, the same in every language.
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { CODE as DOC_CODE, FARM_OUT, PAGES as DOC_PAGES, REF as DOC_REF } from './docs.mjs';
+import { CATEGORIES, CODE as DOC_CODE, FARM_OUT, FARM_TEST, FEATURES, PAGES as DOC_PAGES, REF as DOC_REF, pagesOf } from './docs.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Escaped words in which a flag, with the command before it and the target after it, is set
 // as code: `--target`, `nshc migrate --to aws`. It never breaks at its dashes.
-const say = (s) => esc(s).replace(/(?:nshc [a-z]+ (?:[a-z]+-\d+ )?)?--[a-z][a-z-]*(?: (?:cf|aws|docker)\b)?/g, '<code class="flag">$&</code>');
+const say = (s) => esc(s).replace(/(?:nshc [a-z]+ (?:[a-z]+-\d+ )?)?--[a-z][a-z-]*(?: (?:cf|aws(?:\/[a-z]+)?|docker)\b)?/g, '<code class="flag">$&</code>');
+
+// What cloud.ts declares and the service behind it on each cloud, written by
+// `make services` from the lists nshc deploy decides by.
+const SERVICES = JSON.parse(await readFile(here('services.json'), 'utf8'));
+for (const s of SERVICES) if (!DOC_PAGES.includes(FEATURES[s.name])) throw new Error(`docs: no page about ${s.name} (FEATURES in docs.mjs)`);
 
 // ---- measured data -------------------------------------------------------
 // One write a second to the fixed address during the Cloudflare -> AWS run of
@@ -35,7 +40,7 @@ nshc dev                       # run it on this machine
 
 # deploy it: nshc alone lets cloud.ts pick, or say where
 nshc deploy --target cf        # Worker + D1
-nshc deploy --target aws       # Lambda + RDS PostgreSQL
+nshc deploy --target aws       # Lambda + DynamoDB
 nshc deploy --target docker    # a container + your PostgreSQL
 
 # later, move the users and the data
@@ -185,7 +190,7 @@ function targets(c) {
   return `
       <figure class="tree rise" style="--i:3" data-tree data-live="${esc(t.live)}">
         <div class="tree__stage">
-          <div class="tree__labels" aria-hidden="true">${label(74, 'aws', 'AWS', 'Lambda · PostgreSQL')}${label(210, 'cf', 'Cloudflare', 'Worker · D1')}${label(346, 'docker', 'Docker', t.dockerSub)}${label(486, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned)}
+          <div class="tree__labels" aria-hidden="true">${label(74, 'aws', 'AWS', 'Lambda · DynamoDB')}${label(210, 'cf', 'Cloudflare', 'Worker · D1')}${label(346, 'docker', 'Docker', t.dockerSub)}${label(486, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned)}
             <span class="tree__tag tree__tag--bar">${esc(t.bar)}</span>
             <span class="tree__tag tree__tag--cli">nshc deploy</span>
             <span class="tree__tag tree__tag--file">cloud.ts</span>
@@ -198,7 +203,7 @@ function targets(c) {
           <path class="tree__branch" data-cloud="aws" d="M280 262H112a30 30 0 0 1-30-30V148"/>
           <path class="tree__branch" data-cloud="cf" d="M214 262V148"/>
           <path class="tree__branch" data-cloud="docker" d="M280 262H316a30 30 0 0 0 30-30V148"/>
-          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(82, 'aws', 'AWS', 'Lambda · PostgreSQL')}${card(214, 'cf', 'Cloudflare', 'Worker · D1')}${card(346, 'docker', 'Docker', t.dockerSub)}${card(478, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned, true)}
+          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(82, 'aws', 'AWS', 'Lambda · DynamoDB')}${card(214, 'cf', 'Cloudflare', 'Worker · D1')}${card(346, 'docker', 'Docker', t.dockerSub)}${card(478, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned, true)}
           <text class="tree__bar" x="148" y="290">${esc(t.bar)}</text>
           <rect class="tree__root" x="212" y="346" width="136" height="50" rx="25"/>
           <text class="tree__cli" x="280" y="378">nshc deploy</text>
@@ -275,9 +280,8 @@ const table = (cols, rows, strongLast = false) => `
 // Loaded without blocking: where Google's font server is slow or blocked, the page shows in the system font.
 const BARS = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 7h14M3 13h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
-// The frame every page shares. path is '' for the home page, 'guide/' for the
-// guide and 'docs/' or 'docs/<page>/' for the docs, any number of directories
-// deep; links are relative, so the site works under any address.
+// The frame every page shares. path is '' for the home page, and 'docs/' or
+// 'docs/<page>/' for the docs, any number of directories deep; links are relative, so the site works under any address.
 // One entry of the top navigation that opens a panel as wide as the page:
 // columns of [heading, [[href, label, current?], ...]].
 const CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -297,6 +301,8 @@ function drop(label, cols, here = false) {
       </details>`;
 }
 
+const BACKEND = CATEGORIES.find(([key]) => key === 'backend')[1];
+
 function frame(c, lang, path, title, description, main) {
   const zh = lang === 'zh-CN';
   const depth = path.split('/').filter(Boolean).length;
@@ -306,7 +312,7 @@ function frame(c, lang, path, title, description, main) {
   const at = path ? home : '';
   const other = up + (zh ? '' : 'zh-CN/') + path;
   const current = (s) => (section === s ? ' aria-current="page"' : '');
-  const inDocs = section === 'docs' || section === 'guide';
+  const inDocs = section === 'docs';
   const products = PRODUCTS.map((k) => `
       <a href="${at}${k}/"${current(k)}>${esc(c.products[k].name)}</a>`).join('');
   return `<!doctype html>
@@ -334,10 +340,11 @@ function frame(c, lang, path, title, description, main) {
     ${inDocs ? `<a class="brand__sub" href="${at}docs/">${esc(c.docs.nav)}</a>` : ''}
     ${inDocs ? '' : `<nav class="site-nav__links" aria-label="Native Shell Cloud">${drop(c.menu.products, [
         [c.menu.products, PRODUCTS.map((k) => [`${at}${k}/`, c.products[k].name, section === k])],
-        [c.menu.platform, [[`${at}guide/`, c.menu.multicloud], [`${at}docs/migration/`, c.nav.migration], [`${at}docs/protocol/`, c.docs.pages.protocol.nav]]],
+        [c.menu.platform, [[`${at}docs/deploy/`, c.menu.multicloud], [`${at}docs/migration/`, c.nav.migration], [`${at}docs/protocol/`, c.docs.guides.protocol[0]]]],
         [c.menu.tools, [[`${at}docs/cli/`, c.menu.cli], [`${at}docs/client/`, c.menu.client], [`${at}docs/cloud-ts/`, 'cloud.ts'], ['https://nsh.dev', c.nav.nsh]]],
       ], PRODUCTS.includes(section))}${drop(c.menu.resources, [
-        [c.docs.nav, [[`${at}docs/`, c.docs.overview], [`${at}docs/start/`, c.docs.pages.start.nav]]],
+        [c.menu.build, [...BACKEND.map((g) => [`${at}docs/${g}/`, c.docs.guides[g][0]]), [`${at}docs/start/services/`, c.docs.pages['start/services'].h1]]],
+        [c.docs.nav, [[`${at}docs/`, c.docs.overview], [`${at}docs/start/`, c.docs.guides.start[0]]]],
         [c.menu.project, [[`${GITHUB}/blob/main/docs/verification.md`, c.menu.record], [GITHUB, 'GitHub']]],
       ])}
       <a href="${at}#demo">${esc(c.nav.demo)}</a>
@@ -354,7 +361,7 @@ function frame(c, lang, path, title, description, main) {
           <a href="${at}#migration">${esc(c.nav.migration)}</a>
           <a href="${at}#security">${esc(c.nav.security)}</a>
           <a class="is-first" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
-          <a href="${at}guide/"${current('guide')}>${esc(c.nav.guide)}</a>
+          <a href="${at}docs/deploy/">${esc(c.nav.guide)}</a>
           <a class="is-first" href="${GITHUB}">GitHub</a>
           <a href="${other}" lang="${zh ? 'en' : 'zh-CN'}">${esc(c.nav.otherLang)}</a>
         </nav>
@@ -381,9 +388,8 @@ function frame(c, lang, path, title, description, main) {
     </nav>
     <nav aria-label="${esc(c.footer.cols[1])}">
       <h2>${esc(c.footer.cols[1])}</h2>
-      <a href="${at}docs/">${esc(c.docs.overview)}</a>${DOC_PAGES.map((p) => `
-      <a href="${at}docs/${p}/">${esc(c.docs.pages[p].nav)}</a>`).join('')}
-      <a href="${at}guide/">${esc(c.nav.guide)}</a>
+      <a href="${at}docs/">${esc(c.docs.overview)}</a>${['start', 'deploy', 'migration', 'cloud-ts', 'client', 'cli', 'protocol'].map((g) => `
+      <a href="${at}docs/${g}/">${esc(c.docs.guides[g][0])}</a>`).join('')}
     </nav>
     <nav aria-label="${esc(c.footer.cols[2])}">
       <h2>${esc(c.footer.cols[2])}</h2>
@@ -407,30 +413,7 @@ function frame(c, lang, path, title, description, main) {
 `;
 }
 
-// ---- the guide: one section per target ------------------------------------
-const GUIDE_LOCAL = `make build                # nshc with the entry function inside
-bin/nshc init todo --owner you@example.com
-cd todo
-../bin/nshc deploy --target cf
-../bin/nshc serve --dev-code 123456
-
-# in another terminal
-bin/nshc conformance http://127.0.0.1:8787 --email you@example.com --code 123456 --write`;
-
-const GUIDE_CMD = {
-  cloudflare: `export CLOUDFLARE_API_TOKEN=...
-export CLOUDFLARE_ACCOUNT_ID=...
-
-NSHC_CF_REMOTE=1 NSHC_MAIL_FROM=login@example.com nshc deploy --target cf`,
-  aws: `NSHC_AWS_REMOTE=1 NSHC_AWS_REGION=ap-east-1 \\
-  NSHC_MAIL_FROM=login@example.com nshc deploy --target aws`,
-  docker: `export NSHC_PG_URL=postgres://admin:...@db.example.com:5432/postgres
-export NSHC_SMTP_URL=smtp://user:...@mail.example.com:587
-
-NSHC_MAIL_FROM=login@example.com nshc deploy --target docker`,
-};
-
-const GUIDE_MOVE = `nshc migrate --to aws --dry-run
+const MOVE_CMD = `nshc migrate --to aws --dry-run
 nshc migrate --to aws
 nshc status
 
@@ -442,81 +425,17 @@ const rowList = (rows) => `
             <li><b>${esc(k)}</b><span>${say(v)}</span></li>`).join('')}
           </ul>`;
 
-function guide(c, lang) {
-  const g = c.guide;
-  const band = (id, tinted, target, title, lead, rows, code) => `
-  <section class="band${tinted ? ' band--tinted' : ''}" id="${id}">
-    <div class="band__inner beside">
-      <div class="beside__say">
-        <h2>${esc(title)}</h2>${target ? `
-        <p class="beside__target"><code>--target ${target}</code></p>` : ''}
-        <p class="lead">${esc(lead)}</p>
-      </div>
-      <div class="stack">${codePanel('Terminal', code, 'sh', c, true)}${rowList(rows)}
-      </div>
-    </div>
-  </section>`;
-  const main = `
-  <section class="hero hero--page">
-    <div class="band__inner">
-      <h1>${esc(g.h1)}</h1>
-      <p class="hero__lead">${esc(g.lead)}</p>
-      <nav class="toc" aria-label="${esc(g.onPage)}">
-        <a href="#local">${esc(g.local.title)}</a>${g.targets.map((t) => `
-        <a href="#${t.id}">${esc(t.name)}</a>`).join('')}
-        <a href="#move">${esc(g.move.title)}</a>
-        <a href="#caveats">${esc(g.caveats.title)}</a>
-      </nav>
-    </div>
-  </section>
-${band('local', true, '', g.local.title, g.local.lead, g.local.rows, GUIDE_LOCAL)}
-${g.targets.map((t, i) => band(t.id, i % 2 === 1, t.id === 'cloudflare' ? 'cf' : t.id, t.name, t.lead, t.rows, GUIDE_CMD[t.id])).join('\n')}
-${band('move', false, '', g.move.title, g.move.lead, g.move.rows, GUIDE_MOVE)}
-
-  <section class="band band--tinted" id="caveats">
-    <div class="band__inner beside">
-      <div class="beside__say"><h2>${esc(g.caveats.title)}</h2></div>
-      <div>
-        <ul class="points points--open">${g.caveats.items.map((p) => `
-          <li>${say(p)}</li>`).join('')}
-        </ul>
-        <p class="note">${esc(g.caveats.more)}</p>
-      </div>
-    </div>
-  </section>
-`;
-  return frame(c, lang, 'guide/', g.title, g.description, main);
-}
-
 // ---- the products: deploy/, farm/, watch/ ---------------------------------
 // The words are c.products[key] (copy/<lang>.json). A section may have a panel
 // here, by its position: [file, code, language].
 const PRODUCTS = ['deploy', 'farm', 'watch'];
-// The first test of the Todo app the farm runs were made with, shortened.
-const FARM_TEST = `import { expect, open, test } from "nsh/test";
-
-test("signs in with an email code, then adds a todo", async () => {
-  const app = await open("./App.tsx", { network: "live" });
-  await app.type("email", "a@example.com");
-  await app.press("send-code");
-  await app.waitFor("code");
-  await app.type("code", "123456");
-  await app.press("sign-in");
-  await app.waitFor("who");
-  expect(app.texts()).toContain("a@example.com");
-
-  await app.type("title", "Ship the first NSH app");
-  await app.press("add");
-  await app.waitFor("id:toggle:Ship the first NSH app");
-  expect(app.texts()).toContain("☐");
-});`;
 const PRODUCT_CODE = {
   deploy: [
     ['cloud.ts', CLOUD_TS, 'ts'],
     ['Terminal', `nshc deploy --target cf        # a Worker and D1
-nshc deploy --target aws       # a Lambda and RDS PostgreSQL
+nshc deploy --target aws       # a Lambda and DynamoDB
 nshc deploy --target docker    # a container and any PostgreSQL`, 'sh'],
-    ['Terminal', GUIDE_MOVE, 'sh'],
+    ['Terminal', MOVE_CMD, 'sh'],
     ['Terminal', `nshc init todo --owner you@example.com
 cd todo
 nshc dev                       # http://127.0.0.1:8787, code 123456`, 'sh'],
@@ -528,17 +447,21 @@ nshc dev                       # http://127.0.0.1:8787, code 123456`, 'sh'],
 nshc farm --on headless,web,tui,macos    # the devices this machine has
 NSHC_AWS_REMOTE=1 nshc farm --on linux,windows,android`, 'sh'],
   ],
-  watch: [],
+  watch: [
+    ['Terminal', DOC_CODE['watch.out'][2], 'log'],
+    ['Terminal', DOC_CODE['watch.cloud'][2], 'sh'],
+    ['Terminal', `nshc dev --watch                 # serve the app, record requests and checks
+nshc watch dashboard | pbcopy    # the dashboard, to paste into GrepDash`, 'sh'],
+  ],
 };
 const PRODUCT_LINKS = {
-  deploy: [['docs/start/', (c) => c.start], ['guide/', (c) => c.nav.guide]],
-  farm: [['docs/cli/#farm', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
-  watch: [['docs/cli/#status', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
+  deploy: [['docs/start/', (c) => c.start], ['docs/deploy/', (c) => c.nav.guide]],
+  farm: [['docs/farm/', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
+  watch: [['docs/watch/', (c) => c.products.docs], ['docs/start/', (c) => c.start]],
 };
 
 function product(c, lang, key) {
   const p = c.products[key];
-  const planned = key === 'watch';
   const band = (s, i) => {
     const code = PRODUCT_CODE[key][i];
     const bars = PRODUCT_BARS[key]?.[i];
@@ -560,7 +483,7 @@ function product(c, lang, key) {
     <div class="band__inner">
       <div class="hero__split">
       <div>
-      <p class="product__kicker"><b>${esc(p.name)}</b><span class="tag${planned ? ' tag--planned' : ''}">${esc(p.status)}</span></p>
+      <p class="product__kicker"><b>${esc(p.name)}</b><span class="tag">${esc(p.status)}</span></p>
       <h1>${esc(p.h1)}</h1>
       <p class="hero__lead">${say(p.lead)}</p>
       <div class="hero__actions">${PRODUCT_LINKS[key].map(([href, label], i) => `
@@ -627,30 +550,36 @@ function productCard(c, key, at) {
   const p = c.products[key];
   return `
         <a class="product" href="${at}${key}/">
-          <span class="product__top"><b>${esc(p.name)}</b><span class="tag${key === 'watch' ? ' tag--planned' : ''}">${esc(p.status)}</span></span>
+          <span class="product__top"><b>${esc(p.name)}</b><span class="tag">${esc(p.status)}</span></span>
           <span class="product__line">${esc(p.line)}</span>
           <span class="product__more">${esc(c.products.more)} →</span>
         </a>`;
 }
 
-// ---- the docs: docs/ and docs/<page>/ --------------------------------------
+// ---- the docs: docs/, docs/<document>/ and docs/<document>/<page>/ ---------
 // The words are c.docs (copy/<lang>.json); code, output and the code columns
 // of tables are in docs.mjs. A page is sections of blocks:
 //   ['p', text] ['h', text] ['note', text] ['list', items] ['steps', items]
 //   ['code', key]                  a panel from DOC_CODE
 //   ['table', cols, rows]          words only
 //   ['ref', key, cols, rows]       code cells from DOC_REF[key], then the words
-// Text may hold `code`, **strong** and [links](doc:cli#env | guide: | home:#status | repo:docs/x.md | #id).
-function rich(s, home, docs) {
+//   ['map']                        every feature, and the service behind it on each cloud
+//   ['clouds', service, rows]      one service of services.json, a column a cloud; the first row is the product
+// Text may hold `code`, **strong** and [links](doc:deploy/reference#env | home:#status | repo:docs/x.md | https://... | #id).
+function rich(s, home, docs, here) {
   const href = (to) => {
-    if (to.startsWith('#')) return to;
+    if (to.startsWith('#')) {
+      if (!sectionIds[here]?.includes(to.slice(1))) throw new Error(`docs: ${here} links to its section ${to}, which it does not have`);
+      return to;
+    }
+    if (to.startsWith('https://')) return to;
     const [kind, rest] = [to.slice(0, to.indexOf(':')), to.slice(to.indexOf(':') + 1)];
     if (kind === 'doc') {
       const [slug, frag] = rest.split('#');
       if (!DOC_PAGES.includes(slug)) throw new Error(`docs: link to unknown page ${to}`);
+      if (frag && !sectionIds[slug].includes(frag)) throw new Error(`docs: link to unknown section ${to}`);
       return `${docs}${slug}/${frag ? '#' + frag : ''}`;
     }
-    if (kind === 'guide') return `${home}guide/${rest}`;
     if (kind === 'home') return `${home}${rest}`;
     if (kind === 'repo') return `${GITHUB}/blob/main/${rest}`;
     throw new Error(`docs: unknown link ${to}`);
@@ -659,6 +588,30 @@ function rich(s, home, docs) {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, to) => `<a href="${href(to)}">${text}</a>`);
+}
+
+// The products behind a service on one cloud, in the page's language.
+function productsOn(on, c) {
+  return on.native.map((name) => {
+    if (!c.docs.products[name]) throw new Error(`docs: docs.products has no name for "${name}"`);
+    return `<b>${esc(c.docs.products[name])}</b>`;
+  }).join(` ${esc(c.docs.or)} `);
+}
+
+function featureMap(c, r) {
+  const m = c.docs.map;
+  return `
+        <div class="table-wrap">
+          <table class="map">
+            <thead><tr>${m.cols.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>
+            <tbody>${SERVICES.map((s) => {
+              const [title, what] = c.docs.features[s.name];
+              return `
+              <tr><td>${r(`[${title}](doc:${FEATURES[s.name]})`)}<span>${esc(what)}</span>${s.declared === 'generated' ? `<small>${esc(m.generated)}</small>` : `<code>${esc(s.declared)}</code>`}</td>${s.on.map((on, i) => `<td data-th="${esc(m.cols[i + 1])}">${productsOn(on, c)}</td>`).join('')}</tr>`;
+            }).join('')}
+            </tbody>
+          </table>
+        </div>`;
 }
 
 function docBlock(block, c, r) {
@@ -692,6 +645,13 @@ function docBlock(block, c, r) {
       return codePanel(c.docs.labels[file] ?? file, text, lang, c, copy);
     }
     case 'table': return tableOf(a, b.map((cells) => cells.map(r)));
+    case 'map': return featureMap(c, r);
+    case 'clouds': {
+      const { on } = SERVICES.find((s) => s.name === a);
+      if (b.some((row) => row.length !== on.length + 1)) throw new Error(`docs: a row about ${a} does not have a cell for each cloud`);
+      const rows = [[esc(c.docs.map.row), ...on.map((x) => productsOn(x, c))], ...b.map((cells) => cells.map(r))];
+      return tableOf(['', ...c.docs.map.cols.slice(1)], rows).replace('<table>', '<table class="clouds">');
+    }
     case 'ref': {
       const codes = DOC_REF[a];
       if (!codes || codes.length !== d.length) throw new Error(`docs: table ${a} has ${codes?.length} code rows and ${d.length} rows of words`);
@@ -702,66 +662,78 @@ function docBlock(block, c, r) {
   throw new Error(`docs: unknown block ${kind}`);
 }
 
-// slug is one of DOC_PAGES, or '' for the index.
+// Plain text of a line that may hold code and links, for <meta>.
+const plain = (s) => s.replace(/`([^`]+)`/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1');
+
+// slug is one of DOC_PAGES, or '' for the index. The index is the catalogue of
+// services; a page has the sidebar of its own document and of no other.
 function docPage(c, lang, slug) {
   const d = c.docs;
-  const path = slug ? `docs/${slug}/` : 'docs/';
-  const base = slug ? '../' : './';
-  const home = slug ? '../../' : '../';
-  const r = (s) => rich(s, home, base);
-  const pg = slug ? d.pages[slug] : d.index;
-  const nav = (label) => `
-      <nav class="docs__nav" aria-label="${esc(label)}">
-        <ul>
-          <li><a href="${base}"${slug ? '' : ' aria-current="page"'}>${esc(d.overview)}</a></li>${DOC_PAGES.map((s) => `
-          <li><a href="${base}${s}/"${s === slug ? ' aria-current="page"' : ''}>${esc(d.pages[s].nav)}</a>${s === slug ? `
-            <ul>${pg.sections.map((x) => `<li><a href="#${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}</li>`).join('')}
-          <li class="docs__nav-more"><a href="${home}guide/">${esc(d.guide[0])}</a></li>
-        </ul>
-      </nav>`;
-  let body;
-  if (slug) {
-    const i = DOC_PAGES.indexOf(slug);
-    const prev = i > 0 ? DOC_PAGES[i - 1] : '';
-    const next = DOC_PAGES[i + 1];
-    body = `${pg.sections.map((s) => `
-      <section id="${s.id}">
-        <h2><a href="#${s.id}">${esc(s.title)}</a></h2>${s.blocks.map((b) => docBlock(b, c, r)).join('')}
-      </section>`).join('')}
-      <nav class="docs__pager" aria-label="${esc(d.prev)} / ${esc(d.next)}">
-        <a href="${prev ? `${base}${prev}/` : base}"><small>← ${esc(d.prev)}</small><b>${esc(prev ? d.pages[prev].nav : d.overview)}</b></a>${next ? `
-        <a class="is-next" href="${base}${next}/"><small>${esc(d.next)} →</small><b>${esc(d.pages[next].nav)}</b></a>` : `
-        <a class="is-next" href="${home}guide/"><small>${esc(d.next)} →</small><b>${esc(d.guide[0])}</b></a>`}
-      </nav>`;
-  } else {
-    body = `
+  const guide = slug.split('/')[0];
+  const base = '../'.repeat(slug.split('/').filter(Boolean).length) || './';
+  const home = base === './' ? '../' : `../${base}`;
+  const r = (s) => rich(s, home, base, slug);
+  const catalogue = () => CATEGORIES.map(([key, guides]) => `
       <section>
-        <h2>${esc(pg.pagesTitle)}</h2>
-        <div class="docs__index">${DOC_PAGES.map((s) => `
-          <a href="${s}/"><b>${esc(d.pages[s].nav)}</b><span>${esc(d.pages[s].summary)}</span></a>`).join('')}
-          <a href="${home}guide/"><b>${esc(d.guide[0])}</b><span>${esc(d.guide[1])}</span></a>
+        <h2>${esc(d.categories[key])}</h2>
+        <div class="docs__index">${guides.map((g) => `
+          <a href="${g}/"><b>${esc(d.guides[g][0])}</b><span>${r(d.guides[g][1])}</span></a>`).join('')}${key === 'begin' ? `
+          <a href="start/services/"><b>${esc(d.pages['start/services'].h1)}</b><span>${r(d.index.services)}</span></a>` : ''}
         </div>
-      </section>
-      <section>
-        <h2>${esc(pg.statusTitle)}</h2>
-        <ul>${pg.status.map((x) => `<li>${r(x)}</li>`).join('')}</ul>
-      </section>`;
-  }
-  const main = `
-  <div class="docs">
-    <aside class="docs__side">
-      <p class="docs__side-title">${esc(d.sidebar)}</p>${nav(d.sidebar)}
-    </aside>
+      </section>`).join('');
+  if (!slug) {
+    const main = `
+  <div class="docs docs--index">
     <article class="docs__main">
-      <details class="docs__menu">
-        <summary><span>${esc(d.menu)}</span><b>${esc(slug ? pg.nav : d.overview)}</b></summary>${nav(d.menu)}
-      </details>
-      <h1>${esc(pg.h1)}</h1>
-      <p class="docs__lead">${r(pg.lead)}</p>${body}
+      <h1>${esc(d.index.h1)}</h1>
+      <p class="docs__lead">${r(d.index.lead)}</p>${catalogue()}
+      <section>
+        <h2>${esc(d.index.statusTitle)}</h2>
+        <ul>${d.index.status.map((x) => `<li>${r(x)}</li>`).join('')}</ul>
+      </section>
     </article>
   </div>
 `;
-  return frame(c, lang, path, pg.title, pg.description, main);
+    return frame(c, lang, 'docs/', d.index.title, d.index.description, main);
+  }
+  const pg = d.pages[slug];
+  const pages = pagesOf(guide);
+  const name = d.guides[guide][0];
+  const category = d.categories[CATEGORIES.find(([, guides]) => guides.includes(guide))[0]];
+  const nav = `
+      <nav class="docs__nav" aria-label="${esc(name)}">
+        <p>${esc(name)}</p>
+        <ul>${pages.map((s) => `
+          <li><a href="${base}${s}/"${s === slug ? ' aria-current="page"' : ''}>${esc(d.pages[s].h1)}</a>${s === slug && pg.sections.length > 1 ? `
+            <ul>${pg.sections.map((x) => `<li><a href="#${x.id}">${esc(x.title)}</a></li>`).join('')}</ul>` : ''}</li>`).join('')}
+        </ul>
+      </nav>`;
+  const i = pages.indexOf(slug);
+  const [prev, next] = [pages[i - 1], pages[i + 1]];
+  const main = `
+  <div class="docs">
+    <aside class="docs__side">
+      <a class="docs__all" href="${base}">← ${esc(d.all)}</a>${nav}
+    </aside>
+    <article class="docs__main">
+      <details class="docs__menu">
+        <summary><span>${esc(name)}</span><b>${esc(pg.h1)}</b></summary>${nav}
+      </details>
+      <nav class="docs__crumbs" aria-label="${esc(d.crumbs)}"><a href="${base}">${esc(d.nav)}</a><span>${esc(category)}</span>${slug === guide ? `<span>${esc(name)}</span>` : `<a href="${base}${guide}/">${esc(name)}</a>`}</nav>
+      <h1>${esc(pg.h1)}</h1>
+      <p class="docs__lead">${r(pg.lead)}</p>${pg.sections.map((s) => `
+      <section id="${s.id}">
+        <h2><a href="#${s.id}">${esc(s.title)}</a></h2>${s.blocks.map((b) => docBlock(b, c, r)).join('')}
+      </section>`).join('')}
+      <nav class="docs__pager" aria-label="${esc(d.prev)} / ${esc(d.next)}">${prev ? `
+        <a href="${base}${prev}/"><small>← ${esc(d.prev)}</small><b>${esc(d.pages[prev].h1)}</b></a>` : ''}${next ? `
+        <a class="is-next" href="${base}${next}/"><small>${esc(d.next)} →</small><b>${esc(d.pages[next].h1)}</b></a>` : `
+        <a class="is-next" href="${base}"><small>${esc(d.next)} →</small><b>${esc(d.all)}</b></a>`}
+      </nav>
+    </article>
+  </div>
+`;
+  return frame(c, lang, `docs/${slug}/`, `${pg.h1} · ${name} — Native Shell Cloud`, plain(pg.lead), main);
 }
 
 // The docs of both languages must have the same sections, samples and tables.
@@ -802,7 +774,7 @@ function page(c, lang) {
     <div class="band__inner">
       <div class="head">
         <h2>${esc(c.numbers.title)}</h2>
-        <p>${esc(c.numbers.lead)} <a href="docs/migration/#measured">${esc(c.numbers.more)}</a></p>
+        <p>${esc(c.numbers.lead)} <a href="docs/migration/limits/">${esc(c.numbers.more)}</a></p>
       </div>
       <dl class="numbers__row">${c.numbers.items.map(([n, unit, what]) => `
         <div><dt>${esc(what)}</dt><dd>${esc(n)}<small>${esc(unit)}</small></dd></div>`).join('')}
@@ -821,9 +793,9 @@ function page(c, lang) {
           <p class="pillar__say">${say(c.cmd.lead)}</p>
           <p class="pillar__label">${esc(c.pillar.targets)}</p>
           <ul class="pillar__list">${c.cmd.rows.map((r) => `
-            <li><b>${esc(r[0])}</b><span>${esc(r[1])}</span><small>${esc(r[2])}</small></li>`).join('')}
+            <li><b>${esc(r[0])}</b><span>${say(r[1])}</span><small>${esc(r[2])}</small></li>`).join('')}
           </ul>
-          <p class="pillar__more"><a href="guide/">${esc(c.cmd.more)} →</a><a href="docs/cli/">${esc(c.docs.pages.cli.nav)} →</a></p>
+          <p class="pillar__more"><a href="docs/deploy/">${esc(c.cmd.more)} →</a><a href="docs/cli/">${esc(c.docs.guides.cli[0])} →</a></p>
         </aside>
       </div>
       <div class="pillar__below">
@@ -841,6 +813,7 @@ function page(c, lang) {
           </div>
         </div>${table(c.clouds.cols, c.clouds.rows)}
         <p class="note">${esc(c.clouds.note)}</p>
+        <p class="pillar__more"><a href="docs/start/services/">${esc(c.clouds.more)} →</a></p>
       </div>
     </div>
   </section>
@@ -861,7 +834,7 @@ function page(c, lang) {
           <ul class="pillar__list">${c.project.files.map(([f, d]) => `
             <li><b><code>${esc(f)}</code></b><span>${esc(d)}</span></li>`).join('')}
           </ul>
-          <p class="pillar__more"><a href="docs/cloud-ts/">${esc(c.docs.pages['cloud-ts'].nav)} →</a><a href="docs/client/">${esc(c.docs.pages.client.nav)} →</a></p>
+          <p class="pillar__more"><a href="docs/cloud-ts/">${esc(c.docs.guides['cloud-ts'][0])} →</a><a href="docs/client/">${esc(c.docs.guides.client[0])} →</a></p>
         </aside>
       </div>
     </div>
@@ -882,7 +855,7 @@ ${demo(c).replace('band band--tinted', 'band')}
           <ol class="pillar__list pillar__list--steps">${c.migrate.steps.map((s) => `
             <li><b>${esc(s.title)}</b><span>${esc(s.body)}</span></li>`).join('')}
           </ol>
-          <p class="pillar__more"><a href="docs/migration/">${esc(c.docs.pages.migration.nav)} →</a></p>
+          <p class="pillar__more"><a href="docs/migration/">${esc(c.docs.guides.migration[0])} →</a></p>
         </aside>
       </div>
     </div>
@@ -901,7 +874,7 @@ ${demo(c).replace('band band--tinted', 'band')}
           <ul class="pillar__list">${c.security.cards.map((s) => `
             <li><b>${esc(s.title)}</b><span>${esc(s.body)}</span></li>`).join('')}
           </ul>
-          <p class="pillar__more"><a href="docs/protocol/">${esc(c.docs.pages.protocol.nav)} →</a></p>
+          <p class="pillar__more"><a href="docs/protocol/">${esc(c.docs.guides.protocol[0])} →</a></p>
         </aside>
       </div>${probe(c)}
     </div>
@@ -962,23 +935,43 @@ if (JSON.stringify(shape(copy.en)) !== JSON.stringify(shape(copy['zh-CN']))) {
   process.exit(1);
 }
 
+for (const lang of ['en', 'zh-CN']) {
+  const { guides, categories, pages } = copy[lang].docs;
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  if (!same(Object.keys(pages), DOC_PAGES) || !same(Object.keys(guides), CATEGORIES.flatMap(([, g]) => g)) || !same(Object.keys(categories), CATEGORIES.map(([k]) => k))) {
+    console.error(`docs: the pages, documents or categories in copy/${lang}.json are not those of docs.mjs`);
+    process.exit(1);
+  }
+}
+if (JSON.stringify(docOutline(copy.en)) !== JSON.stringify(docOutline(copy['zh-CN']))) {
+  console.error('the docs in copy/en.json and copy/zh-CN.json differ in section ids, code samples or tables');
+  process.exit(1);
+}
+const sectionIds = Object.fromEntries(DOC_PAGES.map((s) => [s, copy.en.docs.pages[s].sections.map((x) => x.id)]));
+
+await rm(here('dist/docs/'), { recursive: true, force: true });
+await rm(here('dist/zh-CN/docs/'), { recursive: true, force: true });
 await mkdir(here('dist/zh-CN/'), { recursive: true });
 await cp(here('assets/'), here('dist/assets/'), { recursive: true });
 await writeFile(here('dist/index.html'), page(copy.en, 'en'));
 await writeFile(here('dist/zh-CN/index.html'), page(copy['zh-CN'], 'zh-CN'));
 await mkdir(here('dist/guide/'), { recursive: true });
 await mkdir(here('dist/zh-CN/guide/'), { recursive: true });
-await writeFile(here('dist/guide/index.html'), guide(copy.en, 'en'));
-await writeFile(here('dist/zh-CN/guide/index.html'), guide(copy['zh-CN'], 'zh-CN'));
+// The deploy guide was a page of its own once. Its address leads to the Deploy document.
+for (const root of ['dist/', 'dist/zh-CN/']) {
+  await writeFile(here(`${root}guide/index.html`), `<!doctype html>
+<meta charset="utf-8">
+<title>Native Shell Cloud</title>
+<meta http-equiv="refresh" content="0; url=../docs/deploy/">
+<link rel="canonical" href="../docs/deploy/">
+<a href="../docs/deploy/">Deploy</a>
+`);
+}
 for (const [lang, root] of [['en', 'dist/'], ['zh-CN', 'dist/zh-CN/']]) {
   for (const key of PRODUCTS) {
     await mkdir(here(`${root}${key}/`), { recursive: true });
     await writeFile(here(`${root}${key}/index.html`), product(copy[lang], lang, key));
   }
-}
-if (JSON.stringify(docOutline(copy.en)) !== JSON.stringify(docOutline(copy['zh-CN']))) {
-  console.error('the docs in copy/en.json and copy/zh-CN.json differ in section ids, code samples or tables');
-  process.exit(1);
 }
 for (const [lang, root] of [['en', 'dist/'], ['zh-CN', 'dist/zh-CN/']]) {
   for (const slug of ['', ...DOC_PAGES]) {
