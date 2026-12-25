@@ -26,7 +26,7 @@ func (cf) IdentityKind() string { return "cf" }
 
 func (cf) Caps() model.CapSet {
 	return model.CapSet{
-		Caps: []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
+		Caps: []string{model.CapEmailOTP, model.CapSignup, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
 		Why: map[string]string{
 			model.CapOwnerRLS: "D1 has no row-level security; isolation on CF is enforced by the generated Worker only",
 		},

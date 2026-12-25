@@ -238,8 +238,13 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 			e.row("Write end", "%s  · not touched", w.Name)
 		}
 	}
-	e.row("Allow", "%s", strings.Join(e.P.Members.Emails(), ", "))
-	e.row("Access", "members only · owner-scoped records")
+	if e.P.App.OpenSignup() {
+		e.row("Allow", "anyone who receives mail at an address (signup: 'open') · %s invited", strings.Join(e.P.Members.Emails(), ", "))
+		e.row("Access", "signed-in people only · owner-scoped records")
+	} else {
+		e.row("Allow", "%s", strings.Join(e.P.Members.Emails(), ", "))
+		e.row("Access", "members only · owner-scoped records")
+	}
 	if e.P.App.Site != nil {
 		e.row("Site", "%s · %d files · sha256:%s · public", e.P.App.Site.Dir, siteFiles, siteDigest[:12])
 	}

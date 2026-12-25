@@ -317,7 +317,13 @@ func (d *D1Local) PlanMembers(ctx context.Context, emails []string) (MemberDiff,
 	if err != nil {
 		return MemberDiff{}, err
 	}
-	return diffMembers(emails, us), nil
+	diff := diffMembers(emails, us)
+	if d.app.OpenSignup() {
+		// Whoever signed up is a member without being in the file, so the
+		// file says who is invited and not who has to go.
+		diff.Disable = nil
+	}
+	return diff, nil
 }
 
 func (d *D1Local) ApplyMembers(ctx context.Context, m MemberDiff) error {
@@ -446,6 +452,11 @@ func (d *D1Local) SignIn(ctx context.Context, id *Identity) error {
 			return err
 		}
 		defer tx.Rollback()
+		if d.app.OpenSignup() {
+			if _, err := tx.ExecContext(ctx, q.SignUp, NewUUID(), strings.ToLower(id.Email), NowMS()); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, q.BindIdentity, id.Subject, strings.ToLower(id.Email), NowMS()); err != nil {
 			return err
 		}

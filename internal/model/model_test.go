@@ -101,6 +101,41 @@ func TestNormalizeMatchesJSTrim(t *testing.T) {
 	}
 }
 
+func TestSignup(t *testing.T) {
+	parse := func(auth string) (*App, error) {
+		return Parse("cloud.ts", strings.Replace(todoTS, "auth.emailOTP()", auth, 1))
+	}
+	members, err := parse("auth.emailOTP()")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := parse("auth.emailOTP({ signup: 'members' })")
+	if err != nil || same.OpenSignup() || members.OpenSignup() {
+		t.Fatalf("members is the default: %v", err)
+	}
+	open, err := parse("auth.emailOTP({ signup: 'open' })")
+	if err != nil || !open.OpenSignup() {
+		t.Fatalf("signup open: %v", err)
+	}
+	if open.Digest() != members.Digest() {
+		t.Error("who may join is not part of the data model: the digest must not change")
+	}
+	if _, ok := members.Required()[CapSignup]; ok {
+		t.Error("a members-only app must not ask for the sign-up capability")
+	}
+	bl, err := open.Check([]string{"no"}, func(string) (CapSet, bool) {
+		return CapSet{Caps: []string{CapEmailOTP, CapOwnerApp, CapString, CapBoolean}}, true
+	})
+	if err != nil || len(bl) != 1 || bl[0].Cap != CapSignup {
+		t.Errorf("blockers: %v %v", bl, err)
+	}
+	for _, bad := range []string{"auth.emailOTP({ signup: 'everyone' })", "auth.emailOTP({ signup: true })", "auth.emailOTP({ open: 'open' })", "auth.emailOTP('open')", "auth.emailOTP({}, {})"} {
+		if _, err := parse(bad); err == nil {
+			t.Errorf("%s: accepted", bad)
+		}
+	}
+}
+
 func TestReservedCollectionName(t *testing.T) {
 	src := "import { app, auth, collection, field } from 'nsh-cloud'\nexport default app({ auth: auth.emailOTP(), session: collection({ title: field.string().max(10) }).owner() })\n"
 	_, err := Parse("cloud.ts", src)

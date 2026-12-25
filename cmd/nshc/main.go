@@ -640,7 +640,11 @@ func cmdDev(ctx context.Context, dir string, args []string) error {
 	own := e.S.Preview(migrate.DevLabel)
 	fmt.Printf("Local       %s  %s  · as cloud.ts declares it; its data is its own\n", own.Name, e.Label(kind))
 	fmt.Printf("Members     %s\n", strings.Join(e.P.Members.Emails(), ", "))
-	fmt.Printf("Sign-in     code %s, for every member\n", *code)
+	who := "every member"
+	if e.P.App.OpenSignup() {
+		who = "any address"
+	}
+	fmt.Printf("Sign-in     code %s, for %s\n", *code, who)
 	fmt.Printf("Address     http://%s\n", *addr)
 	return cmdServe(ctx, dir, append([]string{"--target", own.Name, "--addr", *addr, "--dev-code", *code}, more...))
 }
