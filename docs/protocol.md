@@ -64,7 +64,7 @@ targets before anything is made. What differs:
 | `DELETE /api/<collection>/<id>` | | `200 {"ok": true}` |
 | `POST /api/session` | | `200 {"ok": true}`: binds the signed-in identity on first use |
 
-- `limit` defaults to 100, at most 500. `after` is `<created_at>_<id>` of the last row seen.
+- `limit` defaults to 100, at most 500. `after` is `<created_at>_<id>` of the last row seen, where `<id>` is a lowercase UUID (anything else is `400 invalid`).
 - `request_id` (1 to 64 characters) makes a create safe to retry: the same id returns the row as it is now. The same
   id with different content is `409 request_conflict`.
 - A record is `{"id", "request_id", "created_at", "updated_at", ...fields}`; `request_id` is the one it was created with. The client cannot set `id`, the owner or the times.
@@ -100,7 +100,7 @@ the entry gives, and the file is listed once the content is there and was checke
   except a PDF, a `Content-Security-Policy` that keeps it from running as a page of the app.
 - While writes are stopped, `ready` and an upload to the entry answer `409` like any write. An upload to another service
   may still arrive, and is not listed.
-- `PATCH` is `405`. A storage of an entry that was given no place for files answers `503 storage_not_configured`.
+- `PATCH` is `405`. A storage of an entry that was given no place for files answers `503 storage_not_configured` (after authentication on member routes; before authentication only on `/api/<storage>/<id>/content`).
 
 ## Other origins
 

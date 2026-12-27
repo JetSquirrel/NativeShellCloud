@@ -84,6 +84,10 @@ func cmdFarm(ctx context.Context, dir string, args []string) error {
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	nshVer, nshFrom, err := resolveNshVersion(ctx, dir)
+	if err != nil {
+		return err
+	}
 	bundle, err := farm.Pack(ctx, dir, e.MembersPath)
 	if err != nil {
 		return err
@@ -91,11 +95,13 @@ func cmdFarm(ctx context.Context, dir string, args []string) error {
 	fmt.Printf("Bundle      %d KB of the app's sources, the same for every device\n", (len(bundle)+1023)/1024)
 	fmt.Printf("Backend     one for each device, next to it: the members of the project, no records, gone after the run\n")
 	fmt.Printf("Sign-in     code %s, for every member\n", *code)
+	if nshVer != "" && nshFrom == ".nsh_version" {
+		fmt.Printf("nsh         v%s (from .nsh_version)\n", nshVer)
+	}
 	for _, d := range devices {
 		fmt.Printf("Device      %-9s %s\n", d, farmPlaceLabel(places[d]))
 	}
 
-	nshVer := nshVersion(ctx)
 	var results []farm.Result
 	for _, d := range devices {
 		if ctx.Err() != nil {

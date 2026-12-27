@@ -3824,7 +3824,8 @@
                 "list",
                 [
                   "A remote machine holds no credentials of the account. It reads the bundle and the runner, and writes its log and its result, through four addresses that work for an hour.",
-                  "The files are in a private bucket, `nshc-farm-<account>-<region>`, made on first use. Everything in it expires after a day.",
+                  "The files are in a private bucket, `nshc-farm-<account>-<region>`, made on first use and verified with `--expected-bucket-owner`. Everything in it expires after a day.",
+                  "Remote hosts install the `nsh` release pinned in `.nsh_version` (in the project or an ancestor up to `.git`, falling back to the local `nsh --version`) directly from GitHub Releases with SHA-256 verification, and verify helper archives (`ubuntu-base`, `patchelf`, Android `cmdline-tools`) against pinned SHA-256 digests.",
                   "The backend listens on the loopback address of the machine next to the device. A phone reaches it through `adb reverse`.",
                   "A run may take 40 minutes. A machine turns itself off a little later whatever happens to the command, and interrupting the command deletes it."
                 ]
@@ -4490,7 +4491,7 @@
               ],
               [
                 "p",
-                "A collection's types are named after it in PascalCase: `todos` gives `Todos`, `audit_notes` gives `AuditNotes`. In the `Create` type booleans are optional and strings are not, including a string that may be empty."
+                "A collection's types are named after it in PascalCase: `todos` gives `Todos`, `audit_notes` gives `AuditNotes`. In the `Create` type, fields with a default — booleans, and strings whose `min` is `0` — are optional (`?`); all other strings are required."
               ],
               [
                 "p",
@@ -4518,11 +4519,11 @@
           },
           {
             "id": "configure",
-            "title": "Another entry at run time",
+            "title": "Another entry or session storage at run time",
             "blocks": [
               [
                 "p",
-                "`configure({ endpoint })` points the client at another entry of the same app. It is for apps whose owners each run their own backend and type its address at sign-in."
+                "`configure({ endpoint?, storage? })` points the client at another entry of the same app (for apps whose owners each run their own backend), or swaps the `SessionStorage` used for session tokens (for example a platform keychain or keystore wrapper, without adding any external dependency to `generated/cloud.ts`)."
               ],
               [
                 "code",
@@ -4532,8 +4533,9 @@
                 "list",
                 [
                   "Give an origin: `https://host` or `https://host:port`. Anything else throws `CloudError` with code `invalid`. `''` goes back to the compiled address.",
+                  "Pass `storage` implementing `SessionStorage` (`getItem`, `setItem`, `removeItem`, sync or async) to store tokens outside `nsh`'s default `Storage`. Leaving either option out keeps its current value.",
                   "Each entry has its own session on the device. A token is only ever sent to the entry that issued it, and going back to an entry finds its session.",
-                  "A call still in flight when the entry changes fails with `unauthenticated`. Its answer is not used.",
+                  "A call still in flight when the entry or storage changes fails with `unauthenticated`. Its answer is not used.",
                   "Over plain `http` the session token can be read on the network. Use it for a machine you are on.",
                   "A web build can only call an entry that lists the page's origin in [origins](doc:protocol/browsers). On every host, nsh lets the app reach only the hosts `nsh.json` allows, so an app whose users type the address has to allow them there."
                 ]
@@ -4900,16 +4902,18 @@
                   ],
                   [
                     "See [Conventions](doc:cli#conventions)."
+                  ],
+                  [
+                    "Record requests and periodic health checks into GreptimeDB for [GrepDash](doc:watch/grepdash)."
+                  ],
+                  [
+                    "GreptimeDB address (`http://localhost:4000` by default, `?db=<name>` to pick a database) or `off`."
                   ]
                 ]
               ],
               [
                 "note",
                 "`dev` makes stand-ins only. When the kind is a real resource in this shell (`NSHC_CF_REMOTE=1`, `NSHC_AWS_REMOTE=1` or `NSHC_PG_URL` set) it stops before creating anything."
-              ],
-              [
-                "p",
-                "`--watch` also records requests and checks for GrepDash: see [Watch](doc:watch/grepdash)."
               ]
             ]
           },
@@ -5002,6 +5006,12 @@
                   ],
                   [
                     "Make every sign-in code these six digits. Without it the code is random and printed to the terminal."
+                  ],
+                  [
+                    "Record requests and periodic health checks into GreptimeDB for [GrepDash](doc:watch/grepdash)."
+                  ],
+                  [
+                    "GreptimeDB address (`http://localhost:4000` by default, `?db=<name>` to pick a database) or `off`."
                   ]
                 ]
               ],
