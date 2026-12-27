@@ -6,9 +6,29 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"nshc/internal/backend"
+	"nshc/internal/model"
 )
+
+func probeSample(c model.Collection, tag string) map[string]any {
+	sample := map[string]any{}
+	for _, f := range c.Fields {
+		if f.Type != "string" {
+			continue
+		}
+		s := tag
+		if len(s) > f.Max {
+			s = s[:f.Max]
+		}
+		if len(s) < f.Min {
+			s += strings.Repeat("a", f.Min-len(s))
+		}
+		sample[f.Name] = s
+	}
+	return sample
+}
 
 func apiCode(err error) string {
 	var ae *backend.APIError

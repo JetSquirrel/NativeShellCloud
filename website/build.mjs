@@ -148,7 +148,7 @@ function timeline(c) {
   let cells = '';
   for (let t = T0; t <= T1; t++) {
     const k = seen.get(t);
-    cells += k ? `<i data-k="${k}" data-t="${t} s" data-say="${esc(c.timeline.says[k])}"></i>` : '<i></i>';
+    cells += k ? `<i tabindex="0" data-k="${k}" data-t="${t} s" data-say="${esc(c.timeline.says[k])}"></i>` : '<i></i>';
   }
   const tick = (t) => `<span style="left:${(((t - T0 + 0.5) / n) * 100).toFixed(2)}%">${t} s</span>`;
   const legend = LEGEND.map(([k, range, code], i) => `

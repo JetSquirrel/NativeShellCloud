@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 
 	"nshc/internal/model"
 )
@@ -539,15 +538,13 @@ func (f FileStore) Save(s *State) error {
 }
 
 // Lock creates <Dir>/.nshc/lock, which holds the owner's process id. A lock
-// whose process is gone is taken over. It covers this machine only, and on
-// Windows, where a process cannot be probed this way, every existing lock
-// counts as abandoned.
+// whose process is gone is taken over. It covers this machine only.
 func (f FileStore) Lock(what string) (func(), error) {
 	if err := os.MkdirAll(filepath.Join(f.Dir, ".nshc"), 0o755); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(f.Dir, ".nshc", "lock")
-	for range 2 {
+	for range 3 {
 		fh, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
 			fmt.Fprintf(fh, "%d %s\n", os.Getpid(), what)
@@ -559,7 +556,10 @@ func (f FileStore) Lock(what string) (func(), error) {
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err
 		}
-		b, _ := os.ReadFile(path)
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			continue
+		}
 		var pid int
 		var held string
 		_, _ = fmt.Sscanf(string(b), "%d %s", &pid, &held)
@@ -572,15 +572,6 @@ func (f FileStore) Lock(what string) (func(), error) {
 		_ = os.Remove(path) // abandoned
 	}
 	return nil, fmt.Errorf("could not take %s", path)
-}
-
-func processAlive(pid int) bool {
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = p.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // LoadState reads the state kept in dir's FileStore.

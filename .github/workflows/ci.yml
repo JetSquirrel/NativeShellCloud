@@ -65,4 +65,4 @@ jobs:
       - name: Round trip on the local stand-ins
         run: make demo
       - name: Website builds
-        run: node website/build.mjs && test -f website/dist/index.html && test -f website/dist/404.html
+        run: node website/build.mjs && test -f website/dist/index.html && test -f website/dist/zh-CN/index.html && test -f website/dist/404.html && test -f website/dist/assets/site.css && test -f website/dist/assets/site.js && test -f website/dist/assets/favicon.svg

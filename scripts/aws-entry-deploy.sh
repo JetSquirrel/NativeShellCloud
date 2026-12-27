@@ -23,14 +23,16 @@ site=$(jq -r '.site.dir // empty' "$proj/generated/model.json")
 if [ -n "$site" ]; then
   [ -f "$proj/$site/index.html" ] || { echo "site directory $proj/$site has no index.html; build the site first" >&2; exit 1; }
   mkdir "$work/site" && cp -R "$proj/$site/." "$work/site/"
-  (cd "$work" && zip -q -r entry.zip site -x 'site/.*' -x 'site/*/.*')
+  (cd "$work" && zip -q -r entry.zip site -x 'site/.*' -x '*/.*')
 fi
 
 # The DSN must verify the server against the bundled CA.
 dsn=$(sed 's#sslrootcert=[^&]*#sslrootcert=/var/task/rds-ca.pem#' "$dsn_file")
+app=$(jq -r '.name // empty' "$proj/nsh.json" 2>/dev/null || true)
+[ -n "$app" ] || app=$(basename "$(cd "$proj" && pwd)")
 jq -n --arg m "$(jq -c . "$proj/generated/model.json")" --arg d "$dsn" \
   --arg f "$mail_from" --arg r "$mail_region" --arg s "$site" \
-  --arg a "$(jq -r .name "$proj/nsh.json" 2>/dev/null || basename "$(cd "$proj" && pwd)")" \
+  --arg a "$app" \
   '{Variables:({NSHC_MODEL:$m,NSHC_DATABASE_URL:$d,NSHC_APP_NAME:$a}
      + (if $s != "" then {NSHC_SITE_DIR:"/var/task/site"} else {} end)
      + (if $f != "" then {NSHC_MAIL_FROM:$f,NSHC_MAIL_REGION:$r} else {} end))}' > "$work/env.json"

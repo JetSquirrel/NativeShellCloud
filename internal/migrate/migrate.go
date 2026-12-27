@@ -411,7 +411,14 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	} else {
 		e.row("Sessions", "%d copied · whoever is signed in stays signed in", n)
 	}
-	if err := sb.SetState(ctx, backend.StateMoved, tgt.URL()); err != nil {
+	movedTo := tgt.Entry
+	if movedTo == "" {
+		movedTo = e.S.Endpoint
+	}
+	if movedTo == "" && !prov.Real(e.Creds) {
+		movedTo = tgt.URL()
+	}
+	if err := sb.SetState(ctx, backend.StateMoved, movedTo); err != nil {
 		return e.fail(ctx, sb, tb, err)
 	}
 	if err := tb.SetState(ctx, backend.StateOpen, ""); err != nil {

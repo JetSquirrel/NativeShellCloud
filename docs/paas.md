@@ -29,7 +29,7 @@
 
 ```sh
 nshc login                              # 登录平台账号，本机只存一个可撤销的令牌
-nshc init todo && cd todo
+nshc init todo --owner you@example.com && cd todo
 nshc deploy --target nsh                # 不需要任何云账号
 # Ready  https://todo-7f3k.nshcloud.app   （域名为占位，未注册）
 

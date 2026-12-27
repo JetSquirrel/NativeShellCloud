@@ -24,6 +24,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -88,7 +89,8 @@ func main() {
 			addr = "127.0.0.1:8787"
 		}
 		log.Printf("nshc-entry listening on %s", addr)
-		log.Fatal(http.ListenAndServe(addr, h))
+		srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+		log.Fatal(srv.ListenAndServe())
 	}
 	lambda.Start(func(ctx context.Context, ev events.LambdaFunctionURLRequest) (events.LambdaFunctionURLResponse, error) {
 		return serve(ctx, h, ev), nil
