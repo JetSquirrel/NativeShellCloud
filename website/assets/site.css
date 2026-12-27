@@ -130,51 +130,13 @@ html[lang^="zh"] p { text-wrap-style: pretty; }
 
 .badge { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 0.8rem; }
 .badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
-.tree { margin: 0; }
-.tree svg { display: block; width: 100%; height: auto; overflow: visible; }
-.tree__branch { fill: none; stroke: url(#branch); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
-.tree__branch--off { stroke: var(--faint); stroke-width: 3; stroke-dasharray: 3 9; }
-.tree__node rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; filter: drop-shadow(0 2px 6px rgb(20 22 30 / 18%)); }
-.tree__node--off rect { fill: none; stroke: var(--faint); stroke-dasharray: 4 6; filter: none; }
-.tree text { text-anchor: middle; fill: var(--foreground); font-family: var(--font-display); }
-.tree__name { font-size: 18px; font-weight: 560; }
-.tree__sub { fill: var(--muted-foreground) !important; font-family: var(--font) !important; font-size: 12px; }
-.tree__node--off text { fill: var(--faint) !important; }
-.tree__plan { fill: var(--muted-foreground) !important; font-family: var(--font) !important; font-size: 11px; }
-.tree__here { display: none; fill: var(--up) !important; font-family: var(--font) !important; font-size: 11px; }
-.tree[data-home="cf"] [data-cloud="cf"] .tree__here, .tree[data-home="aws"] [data-cloud="aws"] .tree__here { display: inline; }
-.tree[data-home="cf"] .tree__node[data-cloud="cf"] rect, .tree[data-home="aws"] .tree__node[data-cloud="aws"] rect { stroke: var(--citrus); stroke-width: 2; }
-.tree__bar { fill: var(--muted-foreground) !important; font-family: var(--font) !important; font-size: 13.5px; }
-.tree__root { fill: var(--foreground); }
-.tree__cli { fill: var(--background) !important; font-family: var(--font-mono) !important; font-size: 15px; font-weight: 500; }
-.tree__file { fill: var(--muted-foreground) !important; font-family: var(--font-mono) !important; font-size: 13.5px; }
-.tree figcaption { margin-top: 0.6rem; color: var(--muted-foreground); font-size: 0.86rem; line-height: 1.5; }
-.tree__live { margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid var(--line); color: var(--muted-foreground); font-size: 0.84rem; }
-.tree__live b { color: var(--foreground); font-weight: 560; }
-/* With WebGL the picture is drawn by assets/hero.js on a canvas behind the hero;
-   the SVG gives way to labels placed in the drawing's units (560 by 470). */
-.hero-gl { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* The canvas assets/hero.js draws a picture on, behind its section. */
+.gl { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .hero__inner { position: relative; z-index: 1; }
-.tree__stage { position: relative; container-type: inline-size; }
-.tree__labels { display: none; }
-.tree--gl .tree__stage { width: calc(100% + 4.5rem); aspect-ratio: 560 / 470; }
-.tree--gl svg, .tree--gl figcaption, .tree--gl .tree__live { display: none; }
-.tree--gl .tree__labels { display: block; position: absolute; inset: 0; }
-.tree__label { position: absolute; top: 22.6%; display: grid; justify-items: center; width: 18cqw; transform: translate(-50%, -50%); line-height: 1.18; text-align: center; }
-.tree__label b { color: var(--foreground); font-family: var(--font-display); font-size: 2.85cqw; font-weight: 600; letter-spacing: -0.01em; }
-.tree__label span { color: var(--muted-foreground); font-size: 1.8cqw; }
-.tree__label b + span { margin-top: 0.35cqw; }
-.tree__label i { margin-top: 0.5cqw; color: var(--faint); font-size: 1.7cqw; font-style: normal; }
-.tree__label em { position: absolute; bottom: calc(100% + 5.2cqw); display: none; color: var(--up); font-size: 2cqw; font-style: normal; font-weight: 560; white-space: nowrap; }
-.tree__label em::before { content: "● "; }
-.tree__label--off b, .tree__label--off span { color: var(--faint); }
-.tree[data-home="cf"] .tree__label[data-cloud="cf"] em, .tree[data-home="aws"] .tree__label[data-cloud="aws"] em { display: block; }
-.tree[data-home="cf"] .tree__label[data-cloud="cf"] b, .tree[data-home="aws"] .tree__label[data-cloud="aws"] b { color: #17181c; }
-.tree[data-home="cf"] .tree__label[data-cloud="cf"] span, .tree[data-home="aws"] .tree__label[data-cloud="aws"] span { color: rgb(23 24 28 / 88%); }
-.tree__tag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
-.tree__tag--bar { left: 26.8%; top: 66.8%; color: var(--muted-foreground); font-size: 2.3cqw; }
-.tree__tag--cli { left: 50%; top: 81.9%; color: var(--foreground); font-family: var(--font-mono); font-size: 2.75cqw; font-weight: 500; }
-.tree__tag--file { left: 54.4%; top: 95.4%; transform: translate(0, -50%); color: var(--muted-foreground); font-family: var(--font-mono); font-size: 2.3cqw; }
+/* The mark. With WebGL the figure only says where the glass goes. */
+.mark { justify-self: center; align-self: center; display: grid; place-items: center; width: 100%; aspect-ratio: 560 / 470; margin: 0; }
+.mark svg { width: 86%; height: auto; }
+.mark--gl svg { visibility: hidden; }
 .hero h1 { margin-top: 1.4rem; font-family: var(--font-display); font-size: clamp(2.9rem, 6.2vw, 5.4rem); font-weight: 560; line-height: 1; letter-spacing: -0.035em; }
 .hero h1 span { display: block; color: var(--citrus); }
 .hero__slogan { margin-top: 1rem; text-wrap: balance; font-family: var(--font-display); font-size: clamp(1.45rem, 2.9vw, 2.5rem); font-weight: 400; line-height: 1.14; letter-spacing: -0.02em; }
@@ -264,6 +226,24 @@ td strong { color: var(--citrus); font-weight: 560; }
 .path__link { position: relative; align-self: stretch; }
 .path__link::before { content: ""; position: absolute; inset: calc(50% - 2px) 0 auto; border-top: var(--pipe); }
 .path__link--fork::after { content: ""; position: absolute; inset: calc((100% - 2 * var(--gap)) / 6 - 2px) 0 calc((100% - 2 * var(--gap)) / 6 - 2px) 45%; border: var(--pipe); border-right: 0; border-radius: 16px 0 0 16px; }
+.path__node em { display: none; margin-top: 0.25rem; color: var(--up); font-size: 0.8rem; font-style: normal; font-weight: 560; }
+.path__node em::before { content: "● "; }
+.path--gl[data-home="cf"] [data-cloud="cf"] em, .path--gl[data-home="aws"] [data-cloud="aws"] em { display: block; }
+
+/* With WebGL assets/hero.js draws the pills, the tubes and the clouds, on a
+   canvas a little larger than the figure, and the boxes only place the words. */
+.path--gl { position: relative; grid-template-columns: minmax(0, 0.85fr) minmax(2.5rem, 0.36fr) minmax(0, 1.16fr) minmax(7rem, 0.66fr) minmax(0, 2fr); margin-block: 3.25rem 4rem; }
+.path--gl .gl { inset: -3.5rem -1rem; width: calc(100% + 2rem); height: calc(100% + 7rem); }
+.path--gl > :not(.gl) { position: relative; z-index: 1; }
+.path--gl .path__link::before, .path--gl .path__link::after { content: none; }
+.path--gl .path__node { border-color: transparent; background: none; }
+.path--gl > .path__node { padding: 1.05rem 1.25rem 1.1rem; text-align: center; text-wrap: balance; }
+.path--gl .path__node b { font-family: var(--font-display); font-size: 1.1rem; letter-spacing: -0.01em; }
+.path--gl .path__ends { gap: 1.1rem; }
+.path--gl .path__ends .path__node { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; column-gap: 1.4rem; padding: 0; border: 0; }
+.path--gl .path__ends b { display: grid; place-items: center; aspect-ratio: 4 / 3; padding-top: 0.6rem; }
+.path--gl .path__ends span { margin-top: 0; font-size: 0.92rem; }
+.path--gl[data-home="cf"] [data-cloud="cf"] b, .path--gl[data-home="aws"] [data-cloud="aws"] b { color: #17181c; }
 
 /* Requests a stranger may send, each with what must come back and what did. */
 .probe { margin-top: 3.5rem; }
@@ -344,14 +324,20 @@ td strong { color: var(--citrus); font-weight: 560; }
 
 @media (max-width: 1080px) {
   .hero__inner, .split { grid-template-columns: minmax(0, 1fr); }
-  .tree { max-width: 34rem; }
-  .tree--gl .tree__stage { width: 100%; }
+  .mark { max-width: 30rem; }
   .path { --gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
   .path__link { height: 1.75rem; }
   .path__link::before { inset: 0 auto 0 calc(50% - 2px); border-top: 0; border-left: var(--pipe); }
   .path__link--fork { height: 3.25rem; }
   .path__link--fork::after { inset: 45% calc((100% - 2 * var(--gap)) / 6 - 2px) 0; border: var(--pipe); border-bottom: 0; border-radius: 16px 16px 0 0; }
   .path__ends { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .path--gl { grid-template-columns: minmax(0, 1fr); margin-block: 2.5rem; }
+  .path--gl > .path__node { width: min(20rem, 100%); justify-self: center; }
+  .path--gl .path__link { height: 2.25rem; }
+  .path--gl .path__link--fork { height: 5rem; }
+  .path--gl .path__ends { gap: 0.6rem; }
+  .path--gl .path__ends .path__node { grid-template-columns: minmax(0, 8.5rem); align-content: start; justify-content: center; row-gap: 0.6rem; text-align: center; }
+  .path--gl .path__ends span { font-size: 0.8rem; line-height: 1.45; }
 }
 @media (max-width: 860px) {
   .site-nav__links { display: none; }
@@ -550,12 +536,48 @@ html.light { --hero-bg: var(--background); }
 .hero h1 span { color: inherit; }
 .hero + script + .band { border-top: 0; }
 
-.head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.66fr); gap: 2rem clamp(2rem, 6vw, 6rem); align-items: end; }
-.head h2 { max-width: none; font-size: clamp(1.9rem, 3.4vw, 2.8rem); }
-.head p { color: var(--muted-foreground); font-size: 1.02rem; line-height: 1.6; }
-.head a { color: var(--foreground); text-underline-offset: 3px; }
-.numbers .band__inner { padding-top: clamp(2rem, 4vw, 3.5rem); }
-.numbers__row { display: grid; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 4rem); margin: clamp(2.5rem, 5vw, 4rem) 0 0; align-items: start; }
+.intro__foot { margin-top: clamp(1.75rem, 3vw, 2.5rem); font-size: 0.92rem; }
+.intro__foot a { color: var(--foreground); text-decoration: none; border-bottom: 1px solid var(--border); }
+.intro__foot a:hover { border-color: var(--foreground); }
+.intro h2 { font-size: clamp(1.9rem, 3.4vw, 2.8rem); }
+.intro .path { margin-top: clamp(2rem, 4vw, 3rem); }
+/* Farm's matrix: a column a device, a row a test; on a phone the other way round. */
+.matrix { position: relative; display: grid; grid-template-columns: minmax(9rem, 1.15fr) repeat(7, minmax(0, 1fr)); gap: 0.9rem; align-items: center; margin-top: clamp(2rem, 4vw, 3rem); }
+.matrix > :not(.gl) { position: relative; z-index: 1; }
+.matrix__group { grid-row: 1; grid-column: calc(var(--from) + 2) / span var(--n); padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 0.86rem; text-align: center; }
+.matrix__device { grid-row: 2; grid-column: calc(var(--d) + 2); font-family: var(--font-display); font-weight: 560; text-align: center; }
+.matrix__test { grid-row: calc(var(--t) + 3); grid-column: 1; font-size: 0.95rem; line-height: 1.35; }
+.matrix i { grid-row: calc(var(--t) + 3); grid-column: calc(var(--d) + 2); display: grid; place-items: center; height: 4.4rem; border: 1px solid var(--border); border-radius: 14px; background: #93c821; color: #17181c; font-style: normal; font-weight: 700; }
+.matrix--gl i { visibility: hidden; }
+.matrix--gl .gl { inset: -3rem -1rem; width: calc(100% + 2rem); height: calc(100% + 6rem); }
+/* Watch's screen and gauges. */
+.scope { position: relative; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: clamp(2rem, 4vw, 3.5rem); align-items: center; margin-top: clamp(2rem, 4vw, 3rem); }
+.scope > :not(.gl) { position: relative; z-index: 1; }
+.scope__screen { height: 19rem; }
+.scope__screen svg { display: block; width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 18px; background: var(--card); }
+.scope__screen path { fill: none; stroke: #93c821; stroke-width: 4; vector-effect: non-scaling-stroke; }
+.scope ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin: 0; padding: 0; list-style: none; }
+.scope li { display: grid; justify-items: center; align-content: start; gap: 1rem; text-align: center; }
+.scope li b { display: grid; place-items: center; width: 100%; max-width: 8.5rem; aspect-ratio: 1; border: 4px solid #93c821; border-radius: 50%; font-family: var(--font-display); font-size: 0.98rem; font-weight: 580; line-height: 1.2; }
+.scope li span { color: var(--muted-foreground); font-size: 0.86rem; line-height: 1.5; text-wrap: balance; }
+.scope--gl svg { visibility: hidden; }
+.scope--gl li b { border-color: transparent; }
+.scope--gl .gl { inset: -3rem -1rem; width: calc(100% + 2rem); height: calc(100% + 6rem); }
+@media (max-width: 1080px) { .scope { grid-template-columns: minmax(0, 1fr); } .scope ul { justify-self: center; width: min(34rem, 100%); } }
+@media (max-width: 760px) {
+  .matrix { grid-template-columns: minmax(4.6rem, 0.8fr) repeat(3, minmax(0, 1fr)); gap: 0.55rem; }
+  .matrix__group { display: none; }
+  .matrix__test { grid-row: 1; grid-column: calc(var(--t) + 2); align-self: end; padding-bottom: 0.3rem; color: var(--muted-foreground); font-size: 0.8rem; text-align: center; text-wrap: balance; }
+  .matrix__device { grid-row: calc(var(--d) + 2); grid-column: 1; font-size: 0.95rem; text-align: start; }
+  .matrix i { grid-row: calc(var(--d) + 2); grid-column: calc(var(--t) + 2); height: 2.9rem; }
+  .scope__screen { height: 14rem; }
+  .scope ul { gap: 0.75rem; }
+  .scope li b { font-size: 0.88rem; }
+}
+@media (max-width: 420px) { .scope li b { font-size: 0.8rem; } }
+.intro .path + .numbers__row { margin-top: clamp(3rem, 6vw, 5rem); }
+.measured + .panel { margin-top: 1.25rem; }
+.numbers__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 4rem); margin: clamp(2.5rem, 5vw, 4rem) 0 0; align-items: start; }
 .numbers__row div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .numbers__row dd { display: flex; align-items: baseline; height: clamp(3.4rem, 7vw, 5.6rem); padding-top: calc(clamp(3.4rem, 7vw, 5.6rem) - 1em); margin: 0; font-family: var(--font-display); font-size: clamp(1.9rem, 3vw, 2.5rem); font-weight: 500; line-height: 1; letter-spacing: -0.03em; }
 .numbers__row dd small { margin-inline-start: 0.35rem; color: var(--muted-foreground); font-family: var(--font); font-size: 0.9rem; font-weight: 400; letter-spacing: 0; }
@@ -567,10 +589,11 @@ html.light { --hero-bg: var(--background); }
 .closing .band__inner { padding-bottom: 0; }
 .closing__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 1.9rem; }
 .closing__tree { display: block; width: min(560px, 86%); height: auto; margin: clamp(1.75rem, 3vw, 2.5rem) auto 0; }
+.ground--gl .band__inner { z-index: 1; }
+.ground--gl .closing__tree { aspect-ratio: 560 / 200; visibility: hidden; }
 .closing__tree path { fill: none; stroke-linecap: round; stroke: url(#fade); stroke-width: 14; stroke-linejoin: round; }
 @media (max-width: 940px) {
-  .head { grid-template-columns: minmax(0, 1fr); align-items: start; }
-  .numbers__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .numbers__row { gap: 1.5rem; }
 }
 @media (max-width: 520px) { .numbers__row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .numbers__row dd, .numbers__row div:first-child dd { height: auto; padding-top: 0; } }
@@ -609,17 +632,9 @@ html:not(.light) .timeline { --t-ok: #c8f26d; --t-relogin: #8fbf2c; }
   .pillar__show, .split > .demo, .beside__say { position: sticky; top: calc(var(--nav-height) + 2rem); }
 }
 
-/* On a phone the picture keeps the names and drops what would be 6px text. */
-@container (max-width: 460px) {
-  .tree__label b { font-size: 3.5cqw; }
-  .tree__label span { display: none; }
-  .tree__label i { font-size: 2.9cqw; }
-  .tree__tag--bar, .tree__tag--file { font-size: 3.2cqw; }
-  .tree__tag--cli { font-size: 3.4cqw; }
-}
-@media (min-width: 641px) and (max-width: 1080px) { .tree { width: 100%; max-width: 40rem; margin-inline: auto; } }
 @media (max-width: 640px) {
   .path__node { padding: 0.7rem; }
+  .path--gl .path__ends b { font-size: 0.92rem; }
   .probe__list li { grid-template-columns: minmax(0, 1fr); }
   .probe__list :is(small, em) { grid-row: auto; grid-column: 1; justify-self: start; }
   .probe__list em:empty { display: none; }
@@ -663,6 +678,7 @@ html[lang^="zh"] .site-nav__links .drop__inner a { letter-spacing: 0; }
 /* ---- the home hero: the headline is the promise ---- */
 .hero:not(.hero--page) .hero__inner { align-items: end; min-height: min(46rem, calc(100vh - var(--nav-height))); padding-block: clamp(3rem, 7vw, 5.5rem); }
 .hero:not(.hero--page) h1 { font-size: clamp(3rem, 7vw, 6.2rem); line-height: 0.98; }
+html[lang="en"] .hero:not(.hero--page) h1 { font-size: clamp(2.6rem, 6.1vw, 5.5rem); }
 .hero:not(.hero--page) .hero__lead { max-width: 33rem; color: var(--muted-foreground); }
 .closing--plain { border-bottom: 0; }
 html[lang^="zh"] .site-nav__links .drop__inner a { font-weight: 400; }
