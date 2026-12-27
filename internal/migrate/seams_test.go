@@ -188,9 +188,14 @@ func TestProjectLock(t *testing.T) {
 		t.Fatalf("abandoned lock not taken over: %v", err)
 	}
 	unlock()
-	if _, err := os.Stat(lock); !os.IsNotExist(err) {
-		t.Fatal("lock file left behind")
+	if b, err := os.ReadFile(lock); err == nil && len(b) != 0 {
+		t.Fatalf("lock file not cleared after unlock: %q", b)
 	}
+	unlock2, err := store.Lock("deploy")
+	if err != nil {
+		t.Fatalf("lock not re-acquirable after unlock: %v", err)
+	}
+	unlock2()
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }

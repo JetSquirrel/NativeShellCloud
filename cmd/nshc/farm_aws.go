@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -180,7 +181,67 @@ func farmRunID() string {
 	return time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
 }
 
-var nshVersionRe = regexp.MustCompile(`\b(\d+\.\d+\.\d+)\b`)
+var (
+	nshVersionRe       = regexp.MustCompile(`\b(\d+\.\d+\.\d+)\b`)
+	nshStrictVersionRe = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+)
+
+// resolveNshVersion picks the nsh version remote farm hosts install:
+//  1. `.nsh_version` in dir or an ancestor (up to the repository root), if present;
+//  2. the version of `nsh` installed on this machine;
+//  3. "" (latest release) when neither is available.
+func resolveNshVersion(ctx context.Context, dir string) (version, source string, err error) {
+	if path, ok := findNshVersionFile(dir); ok {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "", "", err
+		}
+		for line := range strings.SplitSeq(string(b), "\n") {
+			s := strings.TrimSpace(line)
+			if s == "" || strings.HasPrefix(s, "#") {
+				continue
+			}
+			s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
+			if !nshStrictVersionRe.MatchString(s) {
+				return "", "", fmt.Errorf("%s: %q is not a valid nsh version (expected e.g. 0.11.0 or v0.11.0)", path, strings.TrimSpace(line))
+			}
+			return s, ".nsh_version", nil
+		}
+		return "", "", fmt.Errorf("%s contains no version", path)
+	}
+	if v := nshVersion(ctx); v != "" {
+		return v, "local nsh", nil
+	}
+	return "", "", nil
+}
+
+func findNshVersionFile(dir string) (string, bool) {
+	cur, err := filepath.Abs(dir)
+	if err != nil {
+		return "", false
+	}
+	for {
+		p := filepath.Join(cur, ".nsh_version")
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, true
+		}
+		if _, err := os.Stat(filepath.Join(cur, ".git")); err == nil {
+			return "", false
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", false
+		}
+		cur = parent
+	}
+}
+
+func nshReleaseURL(version, asset string) string {
+	if version != "" {
+		return "https://github.com/longbridge/nsh/releases/download/v" + version + "/" + asset
+	}
+	return "https://github.com/longbridge/nsh/releases/latest/download/" + asset
+}
 
 // nshVersion is the version of the nsh on this machine, which remote
 // machines install too; "" when there is none here.
@@ -320,10 +381,7 @@ func farmLinuxScript(job farmJob, urls map[string]string) string {
 	for _, a := range farmRunnerArgs(job) {
 		args = append(args, shQuote(a))
 	}
-	version := ""
-	if job.nsh != "" {
-		version = "NSH_VERSION=v" + job.nsh + " "
-	}
+	nshURL := nshReleaseURL(job.nsh, "nsh-linux-x86_64.tar.gz")
 	return `#!/bin/bash
 shutdown -h +` + fmt.Sprint(int(farmRunLimit.Minutes())+8) + `
 LOG=/var/log/nshc-farm.log
@@ -338,7 +396,14 @@ LOGPID=$!
   apt-get update -qq
   apt-get install -y -qq curl ca-certificates xvfb libgtk-4-1 libwebkitgtk-6.0-4 gstreamer1.0-plugins-base >/dev/null
   echo "nshc farm: nsh"
-  curl -fsSL https://nsh.dev/install.sh | ` + version + `sh
+  NSH_URL=` + shQuote(nshURL) + `
+  curl -fsSL -o /tmp/nsh-linux-x86_64.tar.gz "$NSH_URL"
+  curl -fsSL -o /tmp/nsh-linux-x86_64.tar.gz.sha256 "$NSH_URL.sha256"
+  (cd /tmp && sha256sum -c nsh-linux-x86_64.tar.gz.sha256 >/dev/null)
+  rm -rf /root/.nsh /tmp/nsh-extract && mkdir -p /root/.local/bin /tmp/nsh-extract
+  tar -xzf /tmp/nsh-linux-x86_64.tar.gz -C /tmp/nsh-extract
+  mv /tmp/nsh-extract/nsh /root/.nsh
+  ln -sf /root/.nsh/bin/nsh /root/.local/bin/nsh
   export PATH=/root/.local/bin:$PATH
   nsh --version
   cd /root
@@ -369,10 +434,7 @@ func farmWindowsScript(job farmJob, urls map[string]string) string {
 	runnerArgs := append([]string{"--bundle", `C:\nshc\bundle.zip`, "--dir", `C:\nshc\app`, "--result", `C:\nshc\result.json`}, farmRunnerArgs(job)...)
 	argsJSON, _ := json.Marshal(runnerArgs)
 	argsB64 := base64.StdEncoding.EncodeToString(argsJSON)
-	version := ""
-	if job.nsh != "" {
-		version = "$env:NSH_VERSION = " + psQuote("v"+job.nsh) + "; "
-	}
+	nshURL := nshReleaseURL(job.nsh, "nsh-windows-x86_64.zip")
 	limit := int(farmRunLimit.Minutes())
 	return `<powershell>
 New-Item -ItemType Directory -Force C:\nshc | Out-Null
@@ -387,9 +449,18 @@ Set-Content C:\nshc\started 1
 Say 'nshc farm: nsh'
 $sender = Start-Job -ArgumentList $log, $logUrl -ScriptBlock { param($log, $url) while ($true) { Start-Sleep 10; curl.exe -sS -o NUL -T $log $url } }
 try {
-  ` + version + `(irm https://nsh.dev/install.ps1 | iex) *>&1 | Out-String | ForEach-Object { Say $_ }
+  $nshUrl = ` + psQuote(nshURL) + `
+  $nshZip = 'C:\nshc\nsh-windows-x86_64.zip'
+  $nshSum = 'C:\nshc\nsh-windows-x86_64.zip.sha256'
+  curl.exe -fsSL -o $nshZip $nshUrl
+  curl.exe -fsSL -o $nshSum "$nshUrl.sha256"
+  $expected = ((Get-Content -Raw $nshSum).Trim() -split '\s+')[0].ToLower()
+  $actual = (Get-FileHash -Algorithm SHA256 -Path $nshZip).Hash.ToLower()
+  if ($actual -ne $expected) { throw "nsh checksum mismatch: got $actual want $expected" }
+  if (Test-Path 'C:\nshc\nsh-dist') { Remove-Item -Recurse -Force 'C:\nshc\nsh-dist' }
+  Expand-Archive -Path $nshZip -DestinationPath 'C:\nshc\nsh-dist' -Force
 } catch { Say "$_" }
-$env:Path = "$env:LOCALAPPDATA\nsh\bin;$env:Path"
+$env:Path = "C:\nshc\nsh-dist\nsh\bin;$env:Path"
 & nsh --version *>> $log
 curl.exe -fsS -o C:\nshc\runner.exe ` + psQuote(urls["runner"]) + `
 curl.exe -fsS -o C:\nshc\bundle.zip ` + psQuote(urls["bundle.zip"]) + `
@@ -690,8 +761,10 @@ const (
 	nobleBaseURL = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-amd64.tar.gz"
 	nobleBaseSum = "6bc2cde3930ad088b3bb46fa45279e96d25bc3810f209850ecbe4722711874f9"
 	patchelfURL  = "https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz"
+	patchelfSum  = "ce84f2447fb7a8679e58bc54a20dc2b01b37b5802e12c57eece772a6f14bf3f0"
 	// Google's command line tools, for the one Android platform a host may lack.
 	cmdlineToolsURL = "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+	cmdlineToolsSum = "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258"
 )
 
 // farmDeviceFarmSpec is the test spec: two steps of the script the package
@@ -720,10 +793,7 @@ func farmDeviceFarmHost(job farmJob) string {
 			args = append(args, shQuote(a))
 		}
 	}
-	version := ""
-	if job.nsh != "" {
-		version = "NSH_VERSION=v" + job.nsh + " "
-	}
+	nshURL := nshReleaseURL(job.nsh, "nsh-linux-x86_64.tar.gz")
 	return `#!/bin/bash
 set -e
 B=$HOME/.nshc-bin
@@ -744,17 +814,23 @@ repoint() {
 
 case "$1" in
 setup)
-  mkdir -p $B $R
-  # nsh's installer checks its download with shasum, which this host has but cannot run.
-  printf '#!/bin/sh\nwhile [ "$1" = "-a" ]; do shift 2; done\nexec sha256sum "$@"\n' > $B/shasum
-  chmod +x $B/shasum
-  curl -fsSL https://nsh.dev/install.sh | ` + version + `sh >/dev/null 2>&1 || true
+  mkdir -p $B $R $HOME/.local/bin
+  NSH_URL=` + shQuote(nshURL) + `
+  curl -fsSL -o /tmp/nsh-linux-x86_64.tar.gz "$NSH_URL"
+  curl -fsSL -o /tmp/nsh-linux-x86_64.tar.gz.sha256 "$NSH_URL.sha256"
+  (cd /tmp && sha256sum -c nsh-linux-x86_64.tar.gz.sha256 >/dev/null)
+  rm -rf $HOME/.nsh /tmp/nsh-extract && mkdir -p /tmp/nsh-extract
+  tar -xzf /tmp/nsh-linux-x86_64.tar.gz -C /tmp/nsh-extract
+  mv /tmp/nsh-extract/nsh $HOME/.nsh
+  ln -sf $HOME/.nsh/bin/nsh $HOME/.local/bin/nsh
   if ! nsh --version >/dev/null 2>&1; then
     echo "nshc farm: this host's C library ($(ldd --version | head -1)) is older than nsh needs; borrowing Ubuntu 24.04's"
     curl -fsSL -o /tmp/noble.tgz ` + nobleBaseURL + `
     echo "` + nobleBaseSum + `  /tmp/noble.tgz" | sha256sum -c - >/dev/null
     tar -xzf /tmp/noble.tgz -C $R 2>/dev/null || true
-    curl -fsSL ` + patchelfURL + ` | tar -xz -C $B --strip-components=2 ./bin/patchelf
+    curl -fsSL -o /tmp/patchelf.tgz ` + patchelfURL + `
+    echo "` + patchelfSum + `  /tmp/patchelf.tgz" | sha256sum -c - >/dev/null
+    tar -xzf /tmp/patchelf.tgz -C $B --strip-components=2 ./bin/patchelf
     repoint
   fi
   nsh --version
@@ -769,6 +845,7 @@ setup)
     mkdir -p $SDK/platforms
     for d in "$ANDROID_HOME"/platforms/*; do [ -e "$d" ] && ln -sfn "$d" $SDK/platforms/; done
     curl -fsSL -o /tmp/cmdline.zip ` + cmdlineToolsURL + `
+    echo "` + cmdlineToolsSum + `  /tmp/cmdline.zip" | sha256sum -c - >/dev/null
     rm -rf /tmp/cmdline && mkdir -p /tmp/cmdline && (cd /tmp/cmdline && unzip -q /tmp/cmdline.zip)
     yes | /tmp/cmdline/cmdline-tools/bin/sdkmanager --sdk_root=$SDK "platforms;android-36" >/dev/null
     ls $SDK $SDK/platforms $SDK/build-tools 2>/dev/null | tr '\n' ' '; echo

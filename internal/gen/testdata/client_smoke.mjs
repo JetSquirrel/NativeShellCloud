@@ -85,4 +85,22 @@ for (const bad of ['home.example', 'ftp://home.example', 'https://home.example/a
 }
 rows = await db.todos.list()
 expect('a refused endpoint changes nothing', last().origin === 'https://built.example', last())
+
+// pluggable session storage (e.g. platform keychain/keystore, sync or async)
+const vault = new Map()
+const secureStore = {
+  getItem: k => vault.get(k) ?? null,
+  setItem: (k, v) => { vault.set(k, v) },
+  removeItem: k => { vault.delete(k) },
+}
+expect('invalid storage is refused', await code(async () => configure({ storage: {} })) === 'invalid', null)
+configure({ storage: secureStore })
+expect('switching storage clears cached default session', await auth.currentUser() === null)
+await auth.verify('sec@x.io', '123456')
+expect('session saved into custom storage only', vault.get('nshc.session')?.includes('sec@x.io') && !Storage.dump()['nshc.session']?.includes('sec@x.io'), { vault: [...vault.entries()], def: Storage.dump() })
+expect('custom storage preserves endpoint on configure({ storage })', (await db.todos.list())[0].id === 'built.example', last())
+await auth.signOut()
+expect('signOut removes from custom storage', !vault.has('nshc.session') && Storage.dump()['nshc.session']?.includes('a@x.io'), { vault: [...vault.entries()], def: Storage.dump() })
+configure({ storage: Storage })
+expect('switching back to default Storage restores prior session', (await auth.currentUser())?.email === 'a@x.io')
 console.log('ok', n, 'checks')
