@@ -17,34 +17,38 @@ type stubBackend struct {
 	moved string
 }
 
-func (s *stubBackend) Kind() string { return "aws" }
-func (s *stubBackend) Apply(context.Context, string) error { return nil }
-func (s *stubBackend) Evolve(context.Context, *model.App) error { return nil }
-func (s *stubBackend) State(context.Context) (string, string, error) { return s.state, s.moved, nil }
+func (s *stubBackend) Kind() string                                   { return "aws" }
+func (s *stubBackend) Apply(context.Context, string) error            { return nil }
+func (s *stubBackend) Evolve(context.Context, *model.App) error       { return nil }
+func (s *stubBackend) State(context.Context) (string, string, error)  { return s.state, s.moved, nil }
 func (s *stubBackend) SetState(context.Context, string, string) error { return nil }
-func (s *stubBackend) ProveGate(context.Context) error { return nil }
+func (s *stubBackend) ProveGate(context.Context) error                { return nil }
 func (s *stubBackend) PlanMembers(context.Context, []string) (backend.MemberDiff, error) {
 	return backend.MemberDiff{}, nil
 }
 func (s *stubBackend) ApplyMembers(context.Context, backend.MemberDiff) error { return nil }
-func (s *stubBackend) AddProbe(context.Context, *backend.Identity) error { return nil }
-func (s *stubBackend) RemoveProbes(context.Context) (int, error) { return 0, nil }
-func (s *stubBackend) Export(context.Context) (*backend.Snapshot, error) { return &backend.Snapshot{}, nil }
+func (s *stubBackend) AddProbe(context.Context, *backend.Identity) error      { return nil }
+func (s *stubBackend) RemoveProbes(context.Context) (int, error)              { return 0, nil }
+func (s *stubBackend) Export(context.Context) (*backend.Snapshot, error) {
+	return &backend.Snapshot{}, nil
+}
 func (s *stubBackend) Import(context.Context, *backend.Snapshot) error { return nil }
-func (s *stubBackend) API() backend.API { return nil }
-func (s *stubBackend) Close() error { return nil }
+func (s *stubBackend) API() backend.API                                { return nil }
+func (s *stubBackend) Close() error                                    { return nil }
 func (s *stubBackend) CanSignIn(context.Context, string) (bool, error) { return true, nil }
 func (s *stubBackend) IssueCode(context.Context, string, string, int64, int64, int64, int) (bool, error) {
 	return true, nil
 }
-func (s *stubBackend) UseCode(context.Context, string, string, int64, int) (bool, error) { return true, nil }
+func (s *stubBackend) UseCode(context.Context, string, string, int64, int) (bool, error) {
+	return true, nil
+}
 func (s *stubBackend) CreateSession(context.Context, string, string, int64, int64) error { return nil }
 func (s *stubBackend) SessionEmail(context.Context, string, int64) (string, bool, error) {
 	return "a@x.io", true, nil
 }
-func (s *stubBackend) DeleteSession(context.Context, string) error { return nil }
+func (s *stubBackend) DeleteSession(context.Context, string) error                { return nil }
 func (s *stubBackend) Sessions(context.Context, int64) ([]backend.Session, error) { return nil, nil }
-func (s *stubBackend) AddSessions(context.Context, []backend.Session) error { return nil }
+func (s *stubBackend) AddSessions(context.Context, []backend.Session) error       { return nil }
 
 func TestEntryParityAndValidation(t *testing.T) {
 	b := &stubBackend{state: backend.StateMoved, moved: "https://new.example"}
