@@ -599,6 +599,18 @@ func (f FileStore) Lock(what string) (func(), error) {
 		}
 		return nil, fmt.Errorf("another nshc is changing this project; wait for it to finish")
 	}
+	// Also honor an existing live PID recorded without an OS lock (e.g. from an older nshc).
+	if b, rerr := os.ReadFile(path); rerr == nil && len(b) > 0 {
+		var pid int
+		var held string
+		_, _ = fmt.Sscanf(string(b), "%d %s", &pid, &held)
+		if pid > 0 && pid != os.Getpid() && processAlive(pid) {
+			unlockFile(fh)
+			_ = fh.Close()
+			releaseKey()
+			return nil, fmt.Errorf("another nshc (process %d, %s) is changing this project; wait for it to finish", pid, held)
+		}
+	}
 	if err := fh.Truncate(0); err == nil {
 		_, _ = fh.Seek(0, 0)
 		_, _ = fmt.Fprintf(fh, "%d %s\n", os.Getpid(), what)
@@ -607,6 +619,7 @@ func (f FileStore) Lock(what string) (func(), error) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			_ = fh.Truncate(0)
 			unlockFile(fh)
 			_ = fh.Close()
 			releaseKey()
