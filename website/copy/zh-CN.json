@@ -312,7 +312,7 @@
     "phases": [
       {
         "title": "接缝（已完成）",
-        "body": "云已收进统一接口后面的适配器，状态也一样。nshc conformance 通过 HTTP 验证任意入口，两端入口各 32 项通过。"
+        "body": "云已收进统一接口后面的适配器，状态也一样。nshc conformance 通过 HTTP 验证任意入口，两端入口各 36 项通过。"
       },
       {
         "title": "入口路由",
@@ -413,11 +413,11 @@
       "用一个从未签发过的令牌读取",
       "猜一个 id 去删别人的行"
     ],
-    "note": "同样的检查，加上登录后的另外 27 项，都在 nshc conformance 里。"
+    "note": "同样的检查，加上登录后的另外 25 项，都在 nshc conformance 里。"
   },
   "conform": {
     "title": "协议可以从外部验证",
-    "lead": "nshc conformance 只走 HTTP，对任何入口都能跑。以下是 2026-12-23 对本站的输出，未登录。"
+    "lead": "nshc conformance 只走 HTTP，对任何入口都能跑。以下是 2026-12-27 对本站的输出，未登录。"
   },
   "tree": {
     "bar": "同一个协议",

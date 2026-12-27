@@ -59,8 +59,8 @@ export default app({
 // This site's own cloud.ts, shown beside the demo as it is on disk.
 const SITE_CLOUD_TS = (await readFile(here('cloud.ts'), 'utf8')).replace(/^\/\/.*\n/gm, '').replace(/\n\n+/g, '\n\n').trim();
 
-// `nshc conformance https://nsh.jetsquirrel.cloud`, 2026-12-23, as printed.
-const CONFORMANCE = `$ nshc conformance https://nsh.jetsquirrel.cloud
+// `nshc conformance https://nativeshell.cloud`, 2026-12-27, as printed.
+const CONFORMANCE = `$ nshc conformance https://nativeshell.cloud
 ✓ health answers {ok, write_state} without a token
 ✓ no token is 401 unauthenticated
 ✓ an unknown token is 401 unauthenticated
@@ -72,9 +72,12 @@ const CONFORMANCE = `$ nshc conformance https://nsh.jetsquirrel.cloud
 ✓ a page the site does not have is 404
 ✓ a dot file is never served
 ✓ a collection without a token is 401 unauthenticated
-– sign-in, reads and writes as a member  (not run: no sign-in given)
+✓ creating without a token is 401 unauthenticated
+✓ updating without a token is 401 unauthenticated
+✓ deleting without a token is 401 unauthenticated
+– sign-in, reads and writes as a member  (not run: no sign-in given (--email or --token))
 
-11 passed, 0 failed, 1 not run`;
+14 passed, 0 failed, 1 not run`;
 
 // What a stranger's browser may send to this site's backend, and what the
 // protocol says comes back. The page sends them when asked and shows the answer.

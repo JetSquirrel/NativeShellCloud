@@ -312,7 +312,7 @@
     "phases": [
       {
         "title": "Seams (done)",
-        "body": "Clouds are adapters behind one interface, state behind another. nshc conformance checks any entry over HTTP; both entries pass all 32 checks."
+        "body": "Clouds are adapters behind one interface, state behind another. nshc conformance checks any entry over HTTP; both entries pass all 36 checks."
       },
       {
         "title": "Entry router",
@@ -413,11 +413,11 @@
       "Read with a token nobody was issued",
       "Delete someone’s row by guessing an id"
     ],
-    "note": "The same checks, and 27 more with a sign-in, are in nshc conformance."
+    "note": "The same checks, and 25 more with a sign-in, are in nshc conformance."
   },
   "conform": {
     "title": "The protocol can be checked from outside",
-    "lead": "nshc conformance uses HTTP only, so it runs against any entry. This is its output for this site on 2026-12-23, not signed in."
+    "lead": "nshc conformance uses HTTP only, so it runs against any entry. This is its output for this site on 2026-12-27, not signed in."
   },
   "tree": {
     "bar": "one protocol",
