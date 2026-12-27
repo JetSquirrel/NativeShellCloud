@@ -113,7 +113,7 @@ emailed code and then lists, adds and deletes notes through `/api`, the same pro
 The site's subject is deploying one backend to more than one cloud. Migration is one section, not the headline.
 
 The picture is drawn by `targets()` in `build.mjs`: `cloud.ts` and `nshc deploy` at the root, one bar for the one
-protocol, and a branch up to each cloud. A solid branch is a target nshc deploys to today; Docker stands for any machine that runs containers. The dashed branch (Azure) is planned
+protocol, and a branch up to each cloud. A solid branch is a target nshc deploys to today; Container is the `docker` target, any machine that runs containers; Kubernetes is planned, which the picture's description and the container page of the docs say. The dashed branch (Azure) is planned
 and not built; when it works, make it solid and change the first number under the lead. The page asks its own
 `/api/health` which cloud answered and marks that branch.
 

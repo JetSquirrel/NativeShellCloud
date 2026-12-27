@@ -1,6 +1,6 @@
 {
   "title": "Native Shell Cloud — Write once, deploy to clouds",
-  "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or any Docker host. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
+  "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or a container on your own server. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
   "skip": "Skip to content",
   "nav": {
     "menu": "Menu",
@@ -65,7 +65,7 @@
         "Needs aws command line credentials. 59 seconds the first time; about 5 minutes with PostgreSQL, mostly waiting for RDS."
       ],
       [
-        "Docker",
+        "Container",
         "One entry container connected to any PostgreSQL. Codes go out by SMTP.",
         "Needs the docker command and a database address."
       ],
@@ -117,14 +117,14 @@
       "cfSub": "Generated Worker · D1",
       "aws": "AWS",
       "awsSub": "Entry function · DynamoDB or PostgreSQL",
-      "docker": "Docker",
+      "docker": "Container",
       "dockerSub": "The entry in a container · your PostgreSQL"
     },
     "cols": [
       "Capability",
       "On Cloudflare",
       "On AWS",
-      "On a Docker host",
+      "In a container",
       "Checked the same way"
     ],
     "rows": [
@@ -146,7 +146,7 @@
         "Keep files",
         "R2, through the Worker",
         "S3, straight from the app at a signed address",
-        "A directory on the Docker machine",
+        "A directory on the container host",
         "Size and SHA-256 of every file"
       ],
       [
@@ -289,7 +289,7 @@
       "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later",
       "A sign-in code sent by Cloudflare Email Service from this site's Worker, received in a real mailbox",
       "AWS in one command: nshc creates the Lambda, its function URL and a DynamoDB table or an RDS instance, and deletes them again",
-      "A container target for any Docker host: entry in a container, any PostgreSQL, codes by SMTP. Run on one machine only",
+      "A container target for any machine that runs Docker: entry in a container, any PostgreSQL, codes by SMTP. Run on one machine only",
       "A code mailed by the Lambda on AWS through SES arrived in a real mailbox",
       "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers",
       "The app's tests on Linux and Windows machines (EC2) and on a real Android phone (AWS Device Farm), sent there by nshc farm",
@@ -347,7 +347,7 @@
       "More"
     ]
   },
-  "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and Docker work today. Azure is planned.",
+  "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and containers work today; containers run through Docker. Kubernetes and Azure are planned.",
   "demo": {
     "title": "This site is a Native Shell Cloud app",
     "lead": "The pages are static files and the notes are rows in a database, behind one address, defined by one cloud.ts and deployed with nshc deploy. Sign in and write one.",
@@ -424,6 +424,7 @@
     "here": "this page",
     "live": "This page is answered by {cloud} right now, write state {state}.",
     "planned": "planned",
+    "docker": "Container",
     "dockerSub": "any server · PostgreSQL"
   },
   "docs": {
@@ -456,7 +457,7 @@
         "A model has two field types, `string` and `boolean`, and one access rule: a row belongs to the member who created it.",
         "What was verified, and what was not, is listed on the [home page](home:#status)."
       ],
-      "services": "Which service of Cloudflare, AWS and Docker is behind each feature."
+      "services": "Which service of Cloudflare, AWS and the container target is behind each feature."
     },
     "categories": {
       "begin": "Start here",
@@ -492,7 +493,7 @@
       ],
       "deploy": [
         "Deploy",
-        "Puts the backend in Cloudflare, AWS or on a Docker machine."
+        "Puts the backend in Cloudflare, AWS or a container on your own server."
       ],
       "migration": [
         "Migration",
@@ -525,7 +526,7 @@
         "Feature",
         "Cloudflare",
         "AWS",
-        "Docker"
+        "Container"
       ],
       "generated": "generated, nothing to declare",
       "row": "Runs on"
@@ -562,7 +563,7 @@
       "your PostgreSQL": "Your PostgreSQL",
       "R2": "R2",
       "S3": "S3",
-      "a directory of the Docker machine": "A directory on the Docker machine",
+      "a directory of the Docker machine": "A directory on the container host",
       "Workers static assets": "Workers static assets",
       "Lambda package": "Lambda package",
       "container image": "Container image",
@@ -584,7 +585,7 @@
                 [
                   "**Go 1.26 or newer** and `make`, to build `nshc`.",
                   "**Node 24 or newer**, to run the entry of a local Cloudflare target. `nshc serve` runs the generated Worker under Node.",
-                  "**Docker**, only when you get to the AWS or Docker targets. Their stand-in databases run in containers on this machine: DynamoDB in `nshc-ddb`, PostgreSQL 16 in `nshc-pg`.",
+                  "**Docker**, only when you get to the AWS or container targets. Their stand-in databases run in containers on this machine: DynamoDB in `nshc-ddb`, PostgreSQL 16 in `nshc-pg`.",
                   "`curl`, for the requests on this page."
                 ]
               ]
@@ -604,7 +605,7 @@
               ],
               [
                 "p",
-                "`make build` also compiles the entry program for Linux (arm64 and amd64) and packs it inside `nshc`; the AWS and Docker targets deploy that copy. The examples below assume `nshc` is on your `PATH`."
+                "`make build` also compiles the entry program for Linux (arm64 and amd64) and packs it inside `nshc`; the AWS and container targets deploy that copy. The examples below assume `nshc` is on your `PATH`."
               ]
             ]
           },
@@ -1283,7 +1284,7 @@
       },
       "data/databases": {
         "h1": "Choosing a database",
-        "lead": "Cloudflare has D1 and Docker has your PostgreSQL. On AWS there are two, and one rule in `cloud.ts` can decide for you.",
+        "lead": "Cloudflare has D1 and a container has your PostgreSQL. On AWS there are two, and one rule in `cloud.ts` can decide for you.",
         "sections": [
           {
             "id": "aws",
@@ -1483,7 +1484,7 @@
                 [
                   [
                     "`.owner()` or `.owner({ enforce: 'app' })`",
-                    "Whatever the target has. On Cloudflare the generated Worker scopes every query to the owner. On AWS with DynamoDB the Lambda does. On PostgreSQL, on AWS or Docker, row-level security does.",
+                    "Whatever the target has. On Cloudflare the generated Worker scopes every query to the owner. On AWS with DynamoDB the Lambda does. On PostgreSQL, on AWS or behind a container, row-level security does.",
                     "All"
                   ],
                   [
@@ -2217,7 +2218,7 @@
       },
       "protocol": {
         "h1": "What is the API?",
-        "lead": "Every app talks to one HTTP origin, its entry. On Cloudflare the entry is the generated Worker; on AWS and Docker it is the entry function. They answer with the same routes, status codes and error codes, which is what lets one app build keep working after a migration.",
+        "lead": "Every app talks to one HTTP origin, its entry. On Cloudflare the entry is the generated Worker; on AWS and in a container it is the entry function. They answer with the same routes, status codes and error codes, which is what lets one app build keep working after a migration.",
         "sections": [
           {
             "id": "routes",
@@ -2645,7 +2646,7 @@
                   [
                     "`--target docker`",
                     "A container, and a database on your PostgreSQL server",
-                    "[Docker](doc:deploy/docker)"
+                    "[Container](doc:deploy/docker)"
                   ]
                 ]
               ],
@@ -2672,7 +2673,7 @@
                   "Create the database when it is new, apply the schema, open it for writes.",
                   "Bring the member list in line with the file: invite, reactivate, disable.",
                   "Prove that an anonymous request is refused. Otherwise the target is not marked ready.",
-                  "Where nshc deploys the entry (a real Cloudflare account, AWS with `NSHC_AWS_REMOTE=1`, every Docker target): deploy it with the site's files and wait until its `/api/health` answers five times in a row.",
+                  "Where nshc deploys the entry (a real Cloudflare account, AWS with `NSHC_AWS_REMOTE=1`, every container target): deploy it with the site's files and wait until its `/api/health` answers five times in a row.",
                   "On a real Cloudflare account, attach the endpoint's hostname to the Worker."
                 ]
               ],
@@ -2714,7 +2715,7 @@
                 "steps",
                 [
                   "Run the app on this machine first: [Getting started](doc:start).",
-                  "Choose a target and set its variables: [Cloudflare](doc:deploy/cloudflare), [AWS](doc:deploy/aws) or [Docker](doc:deploy/docker).",
+                  "Choose a target and set its variables: [Cloudflare](doc:deploy/cloudflare), [AWS](doc:deploy/aws) or a [container](doc:deploy/docker).",
                   "Run `nshc setup` for that target and fix what it marks `✗`.",
                   "Run `nshc deploy --target <target>`. It asks before it creates anything."
                 ]
@@ -2942,8 +2943,8 @@
         ]
       },
       "deploy/docker": {
-        "h1": "Deploying to Docker",
-        "lead": "For every place `nshc` does not know by name: a server of your own, or any host that runs a container next to a PostgreSQL database.",
+        "h1": "Deploying to a container",
+        "lead": "For every place `nshc` does not know by name: a server of your own, or any host that runs a container next to a PostgreSQL database. In commands this target is `docker`: today nshc builds and runs the container through the docker command. Kubernetes is planned and not built.",
         "sections": [
           {
             "id": "need",
@@ -3770,7 +3771,7 @@
                 "list",
                 [
                   "Not measured: more than 10,000 records to DynamoDB, or more than 2,000 to D1. An import to D1 is one request, and whether a larger one is refused or times out is unknown.",
-                  "Not run: a migration in or out of a Docker target on anything but one machine; a migration of an app with a site between two real clouds.",
+                  "Not run: a migration in or out of a container target on anything but one machine; a migration of an app with a site between two real clouds.",
                   "DNS was watched from one network location."
                 ]
               ],
@@ -5157,11 +5158,11 @@
     "deploy": {
       "name": "Deploy",
       "status": "Available",
-      "line": "Deploy your backend to Cloudflare, AWS or any Docker host, and switch clouds without changing your app.",
+      "line": "Deploy your backend to Cloudflare, AWS or a container on your own server, and switch clouds without changing your app.",
       "title": "Deploy · Native Shell Cloud",
-      "description": "Deploy the backend of a Native Shell app to Cloudflare, AWS or any Docker host from one file, and switch clouds without changing the app.",
-      "h1": "Deploy your backend to Cloudflare, AWS or Docker",
-      "lead": "Describe sign-in and data once. Deploy ships it to Cloudflare, AWS or any Docker host in your own account, and moves it between them when your needs change.",
+      "description": "Deploy the backend of a Native Shell app to Cloudflare, AWS or a container on your own server from one file, and switch clouds without changing the app.",
+      "h1": "Deploy your backend to Cloudflare, AWS or a container",
+      "lead": "Describe sign-in and data once. Deploy ships it to your own Cloudflare or AWS account, or to a container on your own server, and moves it between them when your needs change.",
       "sections": [
         {
           "title": "Define your backend in one file",
@@ -5194,8 +5195,8 @@
               "A Lambda with DynamoDB, or RDS PostgreSQL when you want it."
             ],
             [
-              "Docker",
-              "A container with any PostgreSQL. Sign-in mail over SMTP."
+              "Container",
+              "Run through Docker today, with any PostgreSQL. Sign-in mail over SMTP."
             ],
             [
               "One protocol",
@@ -5249,7 +5250,7 @@
         [
           "3",
           "targets",
-          "Cloudflare, AWS and any Docker host"
+          "Cloudflare, AWS and containers"
         ],
         [
           "28",
@@ -5279,8 +5280,8 @@
           ],
           [
             "done",
-            "Docker",
-            "Container · any PostgreSQL",
+            "Container",
+            "Docker · any PostgreSQL",
             "Available"
           ],
           [
@@ -5585,6 +5586,6 @@
       "Write once,",
       "deploy to clouds"
     ],
-    "lead": "Sign-in and private data for your Native Shell app, from one cloud.ts. Deploy to Cloudflare, AWS or a Docker host in your own account, and move later without changing the app's code."
+    "lead": "Sign-in and private data for your Native Shell app, from one cloud.ts. Deploy to your own Cloudflare or AWS account, or to a container on your own server, and move later without changing the app's code."
   }
 }
