@@ -1,6 +1,6 @@
 {
   "title": "Native Shell Cloud — 一次编写，多云可部署",
-  "description": "用一份 cloud.ts 声明登录和数据，nshc 把它部署到 Cloudflare、AWS 或任何 Docker 主机。同一套 HTTP 协议，换云不改应用代码。",
+  "description": "用一份 cloud.ts 声明登录和数据，nshc 把它部署到 Cloudflare、AWS 或你自己服务器上的容器。同一套 HTTP 协议，换云不改应用代码。",
   "skip": "跳到正文",
   "nav": {
     "menu": "菜单",
@@ -65,7 +65,7 @@
         "需要 aws 命令行凭据。首次实测 59 秒；用 PostgreSQL 约 5 分钟，主要在等 RDS。"
       ],
       [
-        "Docker",
+        "Container",
         "一个入口容器，连接任意 PostgreSQL，验证码经 SMTP 发出。",
         "需要 docker 命令和数据库地址。"
       ],
@@ -117,14 +117,14 @@
       "cfSub": "生成的 Worker · D1",
       "aws": "AWS",
       "awsSub": "入口函数 · DynamoDB 或 PostgreSQL",
-      "docker": "Docker",
+      "docker": "Container",
       "dockerSub": "容器里的入口 · 你的 PostgreSQL"
     },
     "cols": [
       "能力",
       "在 Cloudflare 上",
       "在 AWS 上",
-      "在 Docker 主机上",
+      "在容器里",
       "用同一种方式验收"
     ],
     "rows": [
@@ -146,7 +146,7 @@
         "保存文件",
         "R2，经过 Worker",
         "S3，应用用签名地址直接传",
-        "Docker 机器上的目录",
+        "容器所在机器上的目录",
         "每个文件的大小和 SHA-256"
       ],
       [
@@ -289,7 +289,7 @@
       "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的",
       "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到",
       "AWS 一条命令部署：nshc 自己创建 Lambda、Function URL，以及 DynamoDB 表或 RDS 实例，也能再把它们删掉",
-      "容器目标，面向任何 Docker 主机：入口跑在容器里，数据库是任意 PostgreSQL，验证码走 SMTP。只在一台机器上跑过",
+      "容器目标，面向任何能跑 Docker 的机器：入口跑在容器里，数据库是任意 PostgreSQL，验证码走 SMTP。只在一台机器上跑过",
       "AWS 上的 Lambda 经 SES 发出的验证码，真实邮箱已收到",
       "迁移过程中由 nshc 自己部署 Lambda，源端在它应答之前一直可写",
       "应用的测试在 Linux 和 Windows 机器（EC2）以及 Android 真机（AWS Device Farm）上通过，由 nshc farm 送过去",
@@ -312,7 +312,7 @@
     "phases": [
       {
         "title": "接缝（已完成）",
-        "body": "云已收进统一接口后面的适配器，状态也一样。nshc conformance 通过 HTTP 验证任意入口，两端入口各 32 项通过。"
+        "body": "云已收进统一接口后面的适配器，状态也一样。nshc conformance 通过 HTTP 验证任意入口，两端入口各 36 项通过。"
       },
       {
         "title": "入口路由",
@@ -347,7 +347,7 @@
       "更多"
     ]
   },
-  "archNote": "nshc 读取一份 cloud.ts，在每个目标上构建同一个后端。Cloudflare、AWS、Docker 已可用，Azure 计划中。",
+  "archNote": "nshc 读取一份 cloud.ts，在每个目标上构建同一个后端。Cloudflare、AWS 和容器已可用，容器目前通过 Docker 运行；Kubernetes 和 Azure 计划中。",
   "demo": {
     "title": "这个网站就是一个 Native Shell Cloud 应用",
     "lead": "页面是静态文件，笔记是数据库里的行，两者在同一个地址后面，由一份 cloud.ts 定义，用 nshc deploy 部署。登录后写一条试试。",
@@ -413,17 +413,18 @@
       "用一个从未签发过的令牌读取",
       "猜一个 id 去删别人的行"
     ],
-    "note": "同样的检查，加上登录后的另外 27 项，都在 nshc conformance 里。"
+    "note": "同样的检查，加上登录后的另外 25 项，都在 nshc conformance 里。"
   },
   "conform": {
     "title": "协议可以从外部验证",
-    "lead": "nshc conformance 只走 HTTP，对任何入口都能跑。以下是 2026-12-23 对本站的输出，未登录。"
+    "lead": "nshc conformance 只走 HTTP，对任何入口都能跑。以下是 2026-12-27 对本站的输出，未登录。"
   },
   "tree": {
     "bar": "同一个协议",
     "here": "本页在这里",
     "live": "此刻回答本页的是 {cloud}，写入状态 {state}。",
     "planned": "计划中",
+    "docker": "Container",
     "dockerSub": "任意服务器 · PostgreSQL"
   },
   "docs": {
@@ -456,7 +457,7 @@
         "模型只有两种字段类型：`string` 和 `boolean`；访问规则只有一条：记录归创建它的成员所有。",
         "哪些验证过、哪些没有，列在[首页](home:#status)。"
       ],
-      "services": "每项功能在 Cloudflare、AWS 和 Docker 上分别由哪个服务承担。"
+      "services": "每项功能在 Cloudflare、AWS 和容器目标上分别由哪个服务承担。"
     },
     "categories": {
       "begin": "从这里开始",
@@ -492,7 +493,7 @@
       ],
       "deploy": [
         "Deploy 部署",
-        "把后端部署到 Cloudflare、AWS 或 Docker 机器。"
+        "把后端部署到 Cloudflare、AWS 或你自己服务器上的容器。"
       ],
       "migration": [
         "Migration 迁移",
@@ -525,7 +526,7 @@
         "功能",
         "Cloudflare",
         "AWS",
-        "Docker"
+        "Container"
       ],
       "generated": "自动生成，不用声明",
       "row": "用的是"
@@ -562,7 +563,7 @@
       "your PostgreSQL": "你的 PostgreSQL",
       "R2": "R2",
       "S3": "S3",
-      "a directory of the Docker machine": "Docker 机器上的目录",
+      "a directory of the Docker machine": "容器所在机器上的目录",
       "Workers static assets": "Workers 静态资源",
       "Lambda package": "Lambda 部署包",
       "container image": "容器镜像",
@@ -584,7 +585,7 @@
                 [
                   "**Go 1.26 或更新版本**和 `make`，用来构建 `nshc`。",
                   "**Node 24 或更新版本**，用来运行本机 Cloudflare 目标的入口。`nshc serve` 是在 Node 里跑生成的 Worker。",
-                  "**Docker**，用到 AWS 或 Docker 目标时才需要。它们的替身数据库跑在本机容器里：DynamoDB 在 `nshc-ddb`，PostgreSQL 16 在 `nshc-pg`。",
+                  "**Docker**，用到 AWS 或容器目标时才需要。它们的替身数据库跑在本机容器里：DynamoDB 在 `nshc-ddb`，PostgreSQL 16 在 `nshc-pg`。",
                   "`curl`，本页的请求用它来发。"
                 ]
               ]
@@ -604,7 +605,7 @@
               ],
               [
                 "p",
-                "`make build` 还会为 Linux（arm64 和 amd64）编译入口程序，并打包进 `nshc`；AWS 和 Docker 目标部署的就是这一份。下面的例子都假定 `nshc` 已在 `PATH` 里。"
+                "`make build` 还会为 Linux（arm64 和 amd64）编译入口程序，并打包进 `nshc`；AWS 和容器目标部署的就是这一份。下面的例子都假定 `nshc` 已在 `PATH` 里。"
               ]
             ]
           },
@@ -1283,7 +1284,7 @@
       },
       "data/databases": {
         "h1": "选择数据库",
-        "lead": "Cloudflare 上是 D1，Docker 上是你的 PostgreSQL。AWS 上有两种可选，`cloud.ts` 里的一条规则也可能替你决定。",
+        "lead": "Cloudflare 上是 D1，容器目标用你的 PostgreSQL。AWS 上有两种可选，`cloud.ts` 里的一条规则也可能替你决定。",
         "sections": [
           {
             "id": "aws",
@@ -1483,7 +1484,7 @@
                 [
                   [
                     "`.owner()` 或 `.owner({ enforce: 'app' })`",
-                    "用目标自己有的手段。Cloudflare 上由生成的 Worker 给每条查询加上所有者条件；AWS 上用 DynamoDB 时由 Lambda 来做；AWS 或 Docker 上用 PostgreSQL 时由行级安全来管。",
+                    "用目标自己有的手段。Cloudflare 上由生成的 Worker 给每条查询加上所有者条件；AWS 上用 DynamoDB 时由 Lambda 来做；AWS 或容器目标用 PostgreSQL 时由行级安全来管。",
                     "全部"
                   ],
                   [
@@ -2217,7 +2218,7 @@
       },
       "protocol": {
         "h1": "什么是 API",
-        "lead": "每个应用只和一个 HTTP 源通信，也就是它的入口。在 Cloudflare 上入口是生成的 Worker，在 AWS 和 Docker 上是入口函数。它们的路由、状态码和错误码完全相同，所以同一个应用构建在迁移之后还能继续用。",
+        "lead": "每个应用只和一个 HTTP 源通信，也就是它的入口。在 Cloudflare 上入口是生成的 Worker，在 AWS 和容器里是入口函数。它们的路由、状态码和错误码完全相同，所以同一个应用构建在迁移之后还能继续用。",
         "sections": [
           {
             "id": "routes",
@@ -2645,7 +2646,7 @@
                   [
                     "`--target docker`",
                     "一个容器，以及你的 PostgreSQL 服务器上的一个数据库",
-                    "[Docker](doc:deploy/docker)"
+                    "[Container](doc:deploy/docker)"
                   ]
                 ]
               ],
@@ -2672,7 +2673,7 @@
                   "数据库是新的就创建，应用表结构，打开写入。",
                   "让成员名单和文件一致：邀请、恢复、停用。",
                   "证明匿名请求会被拒绝，否则不把目标标为就绪。",
-                  "由 nshc 部署入口的地方（真实 Cloudflare 账号、设了 `NSHC_AWS_REMOTE=1` 的 AWS、所有 Docker 目标）：连同站点文件一起部署入口，等它的 `/api/health` 连续应答 5 次。",
+                  "由 nshc 部署入口的地方（真实 Cloudflare 账号、设了 `NSHC_AWS_REMOTE=1` 的 AWS、所有容器目标）：连同站点文件一起部署入口，等它的 `/api/health` 连续应答 5 次。",
                   "在真实 Cloudflare 账号上，把入口地址的域名绑到 Worker。"
                 ]
               ],
@@ -2714,7 +2715,7 @@
                 "steps",
                 [
                   "先在本机跑起来，见[快速开始](doc:start)。",
-                  "选一个目标，设好它的变量：[Cloudflare](doc:deploy/cloudflare)、[AWS](doc:deploy/aws) 或 [Docker](doc:deploy/docker)。",
+                  "选一个目标，设好它的变量：[Cloudflare](doc:deploy/cloudflare)、[AWS](doc:deploy/aws) 或[容器](doc:deploy/docker)。",
                   "对这个目标运行 `nshc setup`，处理标为 `✗` 的条件。",
                   "运行 `nshc deploy --target <目标>`。创建东西之前它会先问你。"
                 ]
@@ -2942,8 +2943,8 @@
         ]
       },
       "deploy/docker": {
-        "h1": "部署到 Docker",
-        "lead": "给 `nshc` 不认识名字的所有地方：你自己的服务器，或任何能在 PostgreSQL 旁边跑一个容器的主机。",
+        "h1": "部署到容器",
+        "lead": "给 `nshc` 不认识名字的所有地方：你自己的服务器，或任何能在 PostgreSQL 旁边跑一个容器的主机。命令里这个目标叫 `docker`：目前 nshc 通过 docker 命令构建和运行容器。Kubernetes 在计划中，还没有做。",
         "sections": [
           {
             "id": "need",
@@ -3770,7 +3771,7 @@
                 "list",
                 [
                   "没有测过：到 DynamoDB 超过 10000 条，到 D1 超过 2000 条。导入 D1 是一个请求，更大时会不会被拒绝或超时还不知道。",
-                  "没有跑过：一台机器之外的 Docker 目标迁入迁出；带站点的应用在两朵真实的云之间迁移。",
+                  "没有跑过：一台机器之外的容器目标迁入迁出；带站点的应用在两朵真实的云之间迁移。",
                   "DNS 生效只在一个网络位置观察过。"
                 ]
               ],
@@ -5157,11 +5158,11 @@
     "deploy": {
       "name": "Deploy",
       "status": "已可用",
-      "line": "把后端部署到 Cloudflare、AWS 或任意 Docker 主机，换云不用改应用。",
+      "line": "把后端部署到 Cloudflare、AWS 或你自己服务器上的容器，换云不用改应用。",
       "title": "Deploy · Native Shell Cloud",
-      "description": "用一个文件把 Native Shell 应用的后端部署到 Cloudflare、AWS 或任意 Docker 主机，换云不用改应用。",
-      "h1": "把后端部署到 Cloudflare、AWS 或 Docker",
-      "lead": "登录和数据只需描述一次。Deploy 把它部署到你自己账号下的 Cloudflare、AWS 或任意 Docker 主机，需求变化时还能在它们之间迁移。",
+      "description": "用一个文件把 Native Shell 应用的后端部署到 Cloudflare、AWS 或你自己服务器上的容器，换云不用改应用。",
+      "h1": "把后端部署到 Cloudflare、AWS 或容器",
+      "lead": "登录和数据只需描述一次。Deploy 把它部署到你自己账号下的 Cloudflare、AWS，或自己服务器上的容器，需求变化时还能在它们之间迁移。",
       "sections": [
         {
           "title": "用一个文件定义后端",
@@ -5194,8 +5195,8 @@
               "Lambda 加 DynamoDB，需要时也可以用 RDS PostgreSQL。"
             ],
             [
-              "Docker",
-              "容器加任意 PostgreSQL，登录邮件走 SMTP。"
+              "Container",
+              "目前通过 Docker 运行，加任意 PostgreSQL，登录邮件走 SMTP。"
             ],
             [
               "同一套协议",
@@ -5249,7 +5250,7 @@
         [
           "3",
           "个目标",
-          "Cloudflare、AWS 和任意 Docker 主机"
+          "Cloudflare、AWS 和容器"
         ],
         [
           "28",
@@ -5279,8 +5280,8 @@
           ],
           [
             "done",
-            "Docker",
-            "容器 · 任意 PostgreSQL",
+            "Container",
+            "Docker · 任意 PostgreSQL",
             "可用"
           ],
           [
@@ -5585,6 +5586,6 @@
       "一次编写，",
       "多云可部署"
     ],
-    "lead": "用一份 cloud.ts 为你的 Native Shell 应用加上登录和私有数据，部署到你自己账号下的 Cloudflare、AWS 或 Docker 主机。先选一个，以后换云不用改应用代码。"
+    "lead": "用一份 cloud.ts 为你的 Native Shell 应用加上登录和私有数据，部署到你自己账号下的 Cloudflare、AWS，或自己服务器上的容器。先选一个，以后换云不用改应用代码。"
   }
 }

@@ -79,4 +79,5 @@ Native Shell Cloud POC 每一项验证的做法、实测数字和没做到的部
   - 安装包（`nsh package`，待办模板，后端在本机）：Web 包在无界面 Chrome 里完成登录、新增、刷新后仍在登录、退出；终端包完成登录并看到待办页；iOS 模拟器包能安装、启动并显示登录页；macOS 包（临时签名）只确认进程能启动。
   - 临时资源用 `nshc destroy` 删除，之后直接查两边账号：桶、表、数据库、函数、Worker、角色、日志组都没有剩余。
   - 没做到：到 D1 超过 2000 条（导入是一个请求，更大时是否会被拒绝或超时没有测）；大量文件；iOS 真机；Android、Windows、Linux 的安装包；iOS 模拟器包和 macOS 包里的登录。
+- **官网换到 `nativeshell.cloud`（2026-12-27）**：`nshc gen --endpoint` 改地址后 `nshc deploy --target cf`，自定义域名由 nshc 绑到原来的 Worker，旧域名 `nsh.jetsquirrel.cloud` 仍指向同一个 Worker。部署命令最后等新地址应答时超时（5 分钟），原因是本机代理断开连接；同一时刻直连 Cloudflare 的公网地址，页面和 `/api/health` 都是 200，证书有效。之后 `nshc -C website conformance https://nativeshell.cloud` 不登录 14 项通过、0 项失败、1 项未运行。检查项比 2026-12-23 多：没有站点的 Todo 应用登录并写入共 36 项，官网这样带站点的应用共 39 项（匿名 14 项、登录后 25 项），后两个数字是对本机入口跑的。发信地址还在旧域名，用新域名发信没有验证。
 - **未验证**：多地观察的 DNS 生效时间、10000 条以上的迁移耗时与 D1 接口限额、Android、Windows 和 Linux 的安装包、iOS 真机、真实身份关联、生产切换。真实发布以 RFC §07 的 M0–M3 测试结果为准。

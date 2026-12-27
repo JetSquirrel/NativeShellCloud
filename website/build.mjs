@@ -59,8 +59,8 @@ export default app({
 // This site's own cloud.ts, shown beside the demo as it is on disk.
 const SITE_CLOUD_TS = (await readFile(here('cloud.ts'), 'utf8')).replace(/^\/\/.*\n/gm, '').replace(/\n\n+/g, '\n\n').trim();
 
-// `nshc conformance https://nsh.jetsquirrel.cloud`, 2026-12-23, as printed.
-const CONFORMANCE = `$ nshc conformance https://nsh.jetsquirrel.cloud
+// `nshc conformance https://nativeshell.cloud`, 2026-12-27, as printed.
+const CONFORMANCE = `$ nshc conformance https://nativeshell.cloud
 ✓ health answers {ok, write_state} without a token
 ✓ no token is 401 unauthenticated
 ✓ an unknown token is 401 unauthenticated
@@ -72,9 +72,12 @@ const CONFORMANCE = `$ nshc conformance https://nsh.jetsquirrel.cloud
 ✓ a page the site does not have is 404
 ✓ a dot file is never served
 ✓ a collection without a token is 401 unauthenticated
-– sign-in, reads and writes as a member  (not run: no sign-in given)
+✓ creating without a token is 401 unauthenticated
+✓ updating without a token is 401 unauthenticated
+✓ deleting without a token is 401 unauthenticated
+– sign-in, reads and writes as a member  (not run: no sign-in given (--email or --token))
 
-11 passed, 0 failed, 1 not run`;
+14 passed, 0 failed, 1 not run`;
 
 // What a stranger's browser may send to this site's backend, and what the
 // protocol says comes back. The page sends them when asked and shows the answer.
@@ -171,7 +174,7 @@ function timeline(c) {
 
 // The hero figure is the product's one idea: nshc at the root, one protocol
 // as the bar, and a branch up to each cloud. A solid branch is a cloud nshc
-// deploys to today (Docker stands for any machine that runs containers); the dashed one is planned and not built. The page asks its own
+// deploys to today (Container stands for any machine that runs containers); the dashed one is planned and not built. The page asks its own
 // /api/health which cloud answered, and that branch is marked.
 function targets(c) {
   const t = c.tree;
@@ -190,7 +193,7 @@ function targets(c) {
   return `
       <figure class="tree rise" style="--i:3" data-tree data-live="${esc(t.live)}">
         <div class="tree__stage">
-          <div class="tree__labels" aria-hidden="true">${label(74, 'aws', 'AWS', 'Lambda · DynamoDB')}${label(210, 'cf', 'Cloudflare', 'Worker · D1')}${label(346, 'docker', 'Docker', t.dockerSub)}${label(486, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned)}
+          <div class="tree__labels" aria-hidden="true">${label(74, 'aws', 'AWS', 'Lambda · DynamoDB')}${label(210, 'cf', 'Cloudflare', 'Worker · D1')}${label(346, 'docker', t.docker, t.dockerSub)}${label(486, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned)}
             <span class="tree__tag tree__tag--bar">${esc(t.bar)}</span>
             <span class="tree__tag tree__tag--cli">nshc deploy</span>
             <span class="tree__tag tree__tag--file">cloud.ts</span>
@@ -203,7 +206,7 @@ function targets(c) {
           <path class="tree__branch" data-cloud="aws" d="M280 262H112a30 30 0 0 1-30-30V148"/>
           <path class="tree__branch" data-cloud="cf" d="M214 262V148"/>
           <path class="tree__branch" data-cloud="docker" d="M280 262H316a30 30 0 0 0 30-30V148"/>
-          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(82, 'aws', 'AWS', 'Lambda · DynamoDB')}${card(214, 'cf', 'Cloudflare', 'Worker · D1')}${card(346, 'docker', 'Docker', t.dockerSub)}${card(478, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned, true)}
+          <path class="tree__branch tree__trunk" d="M280 352V262"/>${card(82, 'aws', 'AWS', 'Lambda · DynamoDB')}${card(214, 'cf', 'Cloudflare', 'Worker · D1')}${card(346, 'docker', t.docker, t.dockerSub)}${card(478, 'azure', 'Azure', 'Functions · PostgreSQL', t.planned, true)}
           <text class="tree__bar" x="148" y="290">${esc(t.bar)}</text>
           <rect class="tree__root" x="212" y="346" width="136" height="50" rx="25"/>
           <text class="tree__cli" x="280" y="378">nshc deploy</text>

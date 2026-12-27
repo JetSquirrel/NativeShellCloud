@@ -784,7 +784,11 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 		}
 		defer unlock()
 		// Re-read after taking the lock.
-		if m, err = project.LoadMembers(path); err != nil {
+		m, err = project.LoadMembers(path)
+		if errors.Is(err, os.ErrNotExist) && pos[0] == "add" {
+			m, err = &project.Members{Version: 1}, nil
+		}
+		if err != nil {
 			return err
 		}
 		email := strings.ToLower(pos[1])
