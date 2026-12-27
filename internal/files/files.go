@@ -62,12 +62,22 @@ type Signer interface {
 
 var keyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}/[0-9a-f-]{36}$`)
 
+var winReserved = map[string]bool{
+	"con": true, "prn": true, "aux": true, "nul": true,
+	"com1": true, "com2": true, "com3": true, "com4": true, "com5": true, "com6": true, "com7": true, "com8": true, "com9": true,
+	"lpt1": true, "lpt2": true, "lpt3": true, "lpt4": true, "lpt5": true, "lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
+}
+
 // Key is where the file of a record is.
 func Key(storage, recordID string) string { return storage + "/" + recordID }
 
 func checkKey(key string) error {
 	if !keyRe.MatchString(key) {
 		return fmt.Errorf("%q is not the key of a file", key)
+	}
+	dir, _, _ := strings.Cut(key, "/")
+	if winReserved[dir] {
+		return fmt.Errorf("%q uses a reserved device name", key)
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -123,8 +124,17 @@ func TestDir(t *testing.T) {
 			t.Errorf("a ticket with another %s was taken", k)
 		}
 	}
-	if st, _ := os.Stat(filepath.Join(root, ".secret")); st.Mode().Perm() != 0o600 {
-		t.Errorf("the secret is readable to others: %v", st.Mode())
+	// Moving a newline prefix from name into media type must not preserve the HMAC.
+	shifted, _ := url.ParseQuery(q.Encode())
+	shifted.Set("t", "image/png\nx&y")
+	shifted.Set("n", ".png")
+	if d.Admits(k2, shifted, now) {
+		t.Error("a ticket with newline shifted from name to type was taken")
+	}
+	if runtime.GOOS != "windows" {
+		if st, _ := os.Stat(filepath.Join(root, ".secret")); st.Mode().Perm() != 0o600 {
+			t.Errorf("the secret is readable to others: %v", st.Mode())
+		}
 	}
 }
 

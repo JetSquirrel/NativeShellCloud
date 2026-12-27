@@ -97,10 +97,11 @@ func New(b backend.Backend, o Options) (*Handler, error) {
 }
 
 var (
-	emailRe  = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+	emailRe  = regexp.MustCompile(`^[^\x00-\x20\x7f<>()[\]\\,;:"@]+@[^\x00-\x20\x7f<>()[\]\\,;:"@]+\.[^\x00-\x20\x7f<>()[\]\\,;:"@]+$`)
 	bearerRe = regexp.MustCompile(`^Bearer ([A-Za-z0-9_-]{43})$`)
 	codeRe   = regexp.MustCompile(`^[0-9]{6}$`)
 	tsRe     = regexp.MustCompile(`^[0-9]{1,16}$`)
+	uuidRe   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 func sha(s string) string {
@@ -180,7 +181,7 @@ func (h *Handler) issue(ctx context.Context, email string, now int64) int {
 	}
 	if issued && h.o.Mail != nil {
 		if err := h.o.Mail(ctx, email, code); err != nil {
-			log.Printf("sign-in mail failed: %v", err) // never the code or the address
+			log.Printf("sign-in mail failed (%T)", err) // never the code or the address
 		}
 	}
 	return 200
@@ -242,11 +243,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := h.storage(parts[1])
-	if st != nil && h.o.Files == nil {
-		fail(w, 503, "storage_not_configured")
-		return
-	}
 	if st != nil && len(parts) == 4 && parts[3] == "content" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		if h.o.Files == nil {
+			fail(w, 503, "storage_not_configured")
+			return
+		}
 		h.serveFile(w, r, files.Key(st.Name, parts[2])) // the address is the permission
 		return
 	}
@@ -259,8 +260,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthenticated")
 		return
 	}
-	if st != nil && h.file(w, r, id, st, parts) {
-		return
+	if st != nil {
+		if h.o.Files == nil {
+			fail(w, 503, "storage_not_configured")
+			return
+		}
+		if h.file(w, r, id, st, parts) {
+			return
+		}
 	}
 	h.data(w, r, id, parts)
 }
@@ -401,7 +408,7 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 		var from backend.Cursor
 		if after := q.Get("after"); after != "" {
 			ts, aid, ok := strings.Cut(after, "_")
-			if !ok || !tsRe.MatchString(ts) || len(aid) != 36 {
+			if !ok || !tsRe.MatchString(ts) || !uuidRe.MatchString(aid) {
 				writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "after must be <created_at>_<id>"})
 				return
 			}

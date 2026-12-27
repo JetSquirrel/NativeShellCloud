@@ -17,35 +17,7 @@ import (
 // DeployEntry reads. Nothing exists until it is created.
 func fakeAWS(t *testing.T) (dir string) {
 	t.Helper()
-	dir = t.TempDir()
-	script := `#!/bin/sh
-d="` + dir + `"
-echo "$1 $2" >> "$d/calls"
-case "$1 $2" in
-  "configure get") echo xx-test-1 ;;
-  "sts get-caller-identity") echo '{"Account":"123456789012"}' ;;
-  "iam put-role-policy")
-    prev=""; for a in "$@"; do
-      [ "$prev" = "--policy-name" ] && n="$a"; [ "$prev" = "--policy-document" ] && doc="$a"; prev="$a"
-    done; printf '%s' "$doc" > "$d/policy-$n" ;;
-  "iam get-role") [ -f "$d/role" ] || { echo "An error occurred (NoSuchEntity)" >&2; exit 254; }; echo '{"Role":{"Arn":"arn:role"}}' ;;
-  "iam create-role") touch "$d/role"; echo '{"Role":{"Arn":"arn:role"}}' ;;
-  "lambda get-function") [ -f "$d/fn" ] || { echo "An error occurred (ResourceNotFoundException)" >&2; exit 254; } ;;
-  "lambda create-function"|"lambda update-function-code")
-    touch "$d/fn"
-    for a in "$@"; do case "$a" in fileb://*) cp "${a#fileb://}" "$d/entry.zip" ;; file://*) cp "${a#file://}" "$d/env.json" ;; esac; done ;;
-  "lambda update-function-configuration")
-    for a in "$@"; do case "$a" in file://*) cp "${a#file://}" "$d/env.json" ;; esac; done ;;
-  "lambda get-function-url-config") [ -f "$d/url" ] || { echo "An error occurred (ResourceNotFoundException)" >&2; exit 254; }; echo '{"FunctionUrl":"https://abc.lambda-url.test/"}' ;;
-  "lambda create-function-url-config") touch "$d/url"; echo '{"FunctionUrl":"https://abc.lambda-url.test/"}' ;;
-  "lambda add-permission") [ ! -f "$d/perm-$4" ] || { echo "An error occurred (ResourceConflictException)" >&2; exit 254; }; touch "$d/perm-$4" ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(dir, "aws"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return dir
+	return installFakeAWS(t, "deploy", nil)
 }
 
 // The entry of an AWS target is a Lambda that nshc packages and deploys:

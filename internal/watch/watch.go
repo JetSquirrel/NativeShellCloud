@@ -110,13 +110,17 @@ func Public(origin string) error {
 	if err != nil {
 		return err
 	}
-	h := u.Hostname()
+	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	ip := net.ParseIP(h)
+	isCGNAT := false
+	if ip4 := ip.To4(); ip4 != nil {
+		isCGNAT = ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
+	}
 	switch {
 	case u.Scheme != "https":
 		return fmt.Errorf("%s is not https: what is watched from the cloud is the app's public address", origin)
-	case h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || !strings.Contains(h, ".") && ip == nil,
-		ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()):
+	case h == "" || h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || !strings.Contains(h, ".") && ip == nil,
+		ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() || isCGNAT):
 		return fmt.Errorf("%s is an address of this machine or network, which the cloud cannot reach", origin)
 	}
 	return nil

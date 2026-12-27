@@ -90,11 +90,17 @@ func copyFiles(ctx context.Context, src, dst files.Store, want map[string]files.
 	}
 	for key, in := range want {
 		if size, ok := have[key]; ok && size == in.Size {
-			continue
+			if err := dst.Check(ctx, key, in); err == nil {
+				continue
+			}
 		}
 		select {
 		case jobs <- job{key, in}:
 		case <-ctx.Done():
+			break
+		}
+		if ctx.Err() != nil {
+			break
 		}
 	}
 	close(jobs)
@@ -114,7 +120,13 @@ func copyFile(ctx context.Context, src, dst files.Store, key string, in files.In
 				return err
 			}
 			defer r.Close()
-			if err := dst.Put(ctx, key, in, r); !errors.Is(err, files.ErrExists) {
+			if err := dst.Put(ctx, key, in, r); err != nil {
+				if errors.Is(err, files.ErrExists) {
+					if cerr := dst.Check(ctx, key, in); cerr == nil {
+						return nil
+					}
+					return fmt.Errorf("existing file differs from its record: %w", files.ErrMismatch)
+				}
 				return err
 			}
 			return nil
@@ -151,6 +163,9 @@ func settleFiles(ctx context.Context, src, dst files.Store, want map[string]file
 	for key, in := range want {
 		if size, ok := have[key]; !ok || size != in.Size {
 			return added, fmt.Errorf("file %s is not on the target as its record describes it", key)
+		}
+		if err := dst.Check(ctx, key, in); err != nil {
+			return added, fmt.Errorf("file %s failed verification on the target: %w", key, err)
 		}
 	}
 	return added, nil

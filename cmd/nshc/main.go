@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -245,8 +246,13 @@ func bare(dir string, args []string) (run []string, hint string) {
 	return nil, ""
 }
 
-// parse lets flags appear after positional args (Go's flag stops at the first).
+// parse lets flags appear after positional args (Go's flag stops at the first),
+// while preserving `--` so arguments after it stay positional.
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var tail []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, tail = args[:i], args[i+1:]
+	}
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -254,7 +260,7 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return pos, nil
+			return append(pos, tail...), nil
 		}
 		pos = append(pos, args[0])
 		args = args[1:]
@@ -309,7 +315,7 @@ func cmdEntryRole(ctx context.Context, dir string, args []string) error {
 
 func checkEndpoint(ep string) (*url.URL, error) {
 	u, err := url.Parse(ep)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("--endpoint %q must be an origin such as https://todo.example.com", ep)
 	}
 	return u, nil
@@ -735,17 +741,12 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 	if len(pos) == 0 {
 		return errors.New("usage: nshc members add|remove|list [<email>]")
 	}
-	m, err := project.LoadMembers(path)
-	if errors.Is(err, os.ErrNotExist) && pos[0] == "add" {
-		// The first member makes the file. It has to be an owner: the list
-		// is not valid without one.
-		m, err = &project.Members{Version: 1}, nil
-	}
-	if err != nil {
-		return err
-	}
 	switch pos[0] {
 	case "list":
+		m, err := project.LoadMembers(path)
+		if err != nil {
+			return err
+		}
 		e, err := migrate.NewEnv(dir, *mf)
 		if err != nil {
 			return err
@@ -783,9 +784,11 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 			return err
 		}
 		defer unlock()
-		// Re-read after taking the lock.
-		m, err = project.LoadMembers(path)
+		// Read after taking the lock.
+		m, err := project.LoadMembers(path)
 		if errors.Is(err, os.ErrNotExist) && pos[0] == "add" {
+			// The first member makes the file. It has to be an owner: the list
+			// is not valid without one.
 			m, err = &project.Members{Version: 1}, nil
 		}
 		if err != nil {
@@ -827,7 +830,11 @@ func saveValidated(path string, m *project.Members) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func cmdDestroy(ctx context.Context, dir string, args []string) error {

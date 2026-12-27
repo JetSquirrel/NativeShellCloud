@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -27,12 +28,16 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 	target := fs.String("target", "", "target name (default: the active one)")
 	dev := fs.String("dev-code", "", "issue this 6-digit code instead of mailing a random one (local runs only)")
 	watched, greptime := watchFlags(fs)
-	if _, err := parse(fs, args); err != nil {
+	if pos, err := parse(fs, args); err != nil {
 		return err
+	} else if len(pos) > 0 {
+		return fmt.Errorf("nshc serve takes no arguments, got %q", pos[0])
 	}
 	// An interrupt ends the listener and, with it, what it started.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	e, err := migrate.NewEnv(dir, "")
 	if err != nil {
 		return err
@@ -62,7 +67,18 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 			return err
 		}
 		defer rec.Close()
-		go watchServed(ctx, rec, "http://"+*addr, e.P.App.Site != nil)
+		// Ensure cancel() runs before rec.Close() on return (LIFO defer).
+		defer cancel()
+		probeAddr := *addr
+		if host, port, err := net.SplitHostPort(*addr); err == nil {
+			switch host {
+			case "", "0.0.0.0":
+				probeAddr = net.JoinHostPort("127.0.0.1", port)
+			case "::":
+				probeAddr = net.JoinHostPort("::1", port)
+			}
+		}
+		go watchServed(ctx, rec, "http://"+probeAddr, e.P.App.Site != nil)
 	}
 	if t.Kind == "cf" {
 		return serveCF(ctx, e, dir, t, *addr, *dev, rec)

@@ -107,7 +107,7 @@ func TestServicesDocumentsAreCurrent(t *testing.T) {
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Error(err)
-		} else if string(got) != want {
+		} else if strings.ReplaceAll(string(got), "\r\n", "\n") != want {
 			t.Errorf("%s differs from the adapters' capability sets: run `make services`", path)
 		}
 	}

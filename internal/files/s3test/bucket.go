@@ -69,7 +69,11 @@ type Bucket struct {
 }
 
 // Pages is how many pages of a list were read.
-func (b *Bucket) Pages() int { return b.pages }
+func (b *Bucket) Pages() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.pages
+}
 
 func (b *Bucket) refuse(w http.ResponseWriter, status int, code string) {
 	w.WriteHeader(status)

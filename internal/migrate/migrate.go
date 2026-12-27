@@ -187,7 +187,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	if d, err := sb.PlanMembers(ctx, e.P.Members.Emails()); err != nil {
 		return err
 	} else if !d.Empty() {
-		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", e.P.Members.Emails(), src.Name, provider.Spelling(src.Kind)))
+		blockers = append(blockers, fmt.Sprintf("%s is out of sync with members on %s; run `nshc deploy --target %s` first", filepath.Base(e.MembersPath), src.Name, provider.Spelling(src.Kind)))
 	}
 	pre, err := sb.Export(ctx)
 	if err != nil {
@@ -664,6 +664,14 @@ func Compare(want, got *backend.Snapshot) []string {
 		}
 		for id := range gm {
 			d = append(d, fmt.Sprintf("%s %s unexpected on target", coll, id))
+		}
+	}
+	for coll, gs := range got.Data {
+		if _, ok := want.Data[coll]; ok {
+			continue
+		}
+		for _, r := range gs {
+			d = append(d, fmt.Sprintf("%s %s unexpected on target", coll, r.ID))
 		}
 	}
 	return d

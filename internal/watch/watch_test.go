@@ -84,7 +84,7 @@ func TestHandler(t *testing.T) {
 }
 
 func TestPublicAndRate(t *testing.T) {
-	for _, bad := range []string{"http://todo.example.org", "https://localhost", "https://127.0.0.1:8787", "https://10.0.0.4", "https://[::1]", "https://mac.local", "https://intranet"} {
+	for _, bad := range []string{"http://todo.example.org", "https://localhost", "https://LOCALHOST.", "https://127.0.0.1:8787", "https://10.0.0.4", "https://100.64.0.1", "https://224.0.0.1", "https://[::1]", "https://mac.local", "https://MAC.LOCAL.", "https://intranet"} {
 		if Public(bad) == nil {
 			t.Errorf("%s passed as public", bad)
 		}

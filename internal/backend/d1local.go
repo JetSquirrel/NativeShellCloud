@@ -18,13 +18,15 @@ import (
 // D1Local simulates one Cloudflare target: a D1 database (SQLite file) and
 // the generated Worker's API logic, running the same SQL strings.
 type D1Local struct {
-	app *model.App
-	db  *sql.DB
+	app    *model.App
+	db     *sql.DB
+	remote bool
 }
 
 // OpenD1Local opens (or creates) the SQLite file at path.
 func OpenD1Local(app *model.App, path string) (*D1Local, error) {
-	dsn := "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	esc := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
+	dsn := "file:" + esc + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -41,7 +43,7 @@ func OpenD1Remote(app *model.App, c d1http.Config) (*D1Local, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // a transaction's recorded statements live on the connection
-	return &D1Local{app: app, db: db}, nil
+	return &D1Local{app: app, db: db, remote: true}, nil
 }
 
 func (d *D1Local) Kind() string { return "cf" }
@@ -223,11 +225,16 @@ func scanD1(c *model.Collection, sc scanner, withOwner bool, extra ...any) (Reco
 }
 
 func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
+	const remoteBatch = 200
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM _nshc_app_users`).Scan(&n); err != nil {
 		return err
@@ -235,17 +242,36 @@ func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
 	if n != 0 {
 		return errors.New("import target is not empty")
 	}
+	inBatch := 0
+	exec := func(query string, args ...any) error {
+		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+			return err
+		}
+		inBatch++
+		if d.remote && inBatch >= remoteBatch {
+			if err := tx.Commit(); err != nil {
+				tx = nil
+				return err
+			}
+			tx, err = d.db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			inBatch = 0
+		}
+		return nil
+	}
 	for _, u := range s.Users {
 		var email any
 		if u.Email != "" {
 			email = u.Email
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO _nshc_app_users (id, email, status, probe, created_at) VALUES (?1, ?2, ?3, ?4, ?5)`, u.ID, email, u.Status, u.Probe, u.CreatedAt); err != nil {
+		if err := exec(`INSERT INTO _nshc_app_users (id, email, status, probe, created_at) VALUES (?1, ?2, ?3, ?4, ?5)`, u.ID, email, u.Status, u.Probe, u.CreatedAt); err != nil {
 			return fmt.Errorf("user %s: %w", u.ID, err)
 		}
 	}
 	for _, i := range s.Identities {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO _nshc_identities (provider, subject, app_user_id, created_at) VALUES (?1, ?2, ?3, ?4)`, i.Provider, i.Subject, i.AppUserID, i.CreatedAt); err != nil {
+		if err := exec(`INSERT INTO _nshc_identities (provider, subject, app_user_id, created_at) VALUES (?1, ?2, ?3, ?4)`, i.Provider, i.Subject, i.AppUserID, i.CreatedAt); err != nil {
 			return fmt.Errorf("identity %s/%s: %w", i.Provider, i.Subject, err)
 		}
 	}
@@ -271,12 +297,14 @@ func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
 				}
 				args = append(args, v)
 			}
-			if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
+			if err := exec(stmt, args...); err != nil {
 				return fmt.Errorf("%s %s: %w", c.Name, r.ID, err)
 			}
 		}
 	}
-	return tx.Commit()
+	err = tx.Commit()
+	tx = nil
+	return err
 }
 
 func (d *D1Local) Sessions(ctx context.Context, now int64) ([]Session, error) {
@@ -464,6 +492,13 @@ func (d *D1Local) SignIn(ctx context.Context, id *Identity) error {
 		return err
 	}
 	if u == nil {
+		if err := d.gate(ctx, &cfUser{}); err != nil {
+			return err
+		}
+		email := strings.ToLower(strings.TrimSpace(id.Email))
+		if !id.EmailVerified || email == "" {
+			return apiErr(403, "forbidden", "")
+		}
 		q := gen.CFCommon()
 		tx, err := d.db.BeginTx(ctx, nil) // D1 batch() is atomic
 		if err != nil {
@@ -471,11 +506,11 @@ func (d *D1Local) SignIn(ctx context.Context, id *Identity) error {
 		}
 		defer tx.Rollback()
 		if d.app.OpenSignup() {
-			if _, err := tx.ExecContext(ctx, q.SignUp, NewUUID(), strings.ToLower(id.Email), NowMS()); err != nil {
+			if _, err := tx.ExecContext(ctx, q.SignUp, NewUUID(), email, NowMS()); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, q.BindIdentity, id.Subject, strings.ToLower(id.Email), NowMS()); err != nil {
+		if _, err := tx.ExecContext(ctx, q.BindIdentity, id.Subject, email, NowMS()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, q.ActivateBound, id.Subject); err != nil {
@@ -579,12 +614,15 @@ func (d *D1Local) Create(ctx context.Context, id *Identity, coll string, in map[
 	hash := model.RequestHash(c, fields)
 	args = append(args, requestID, NowMS(), hash)
 	if _, err := d.db.ExecContext(ctx, q.InsertIgnore, args...); err != nil {
-		return Record{}, d1Err(err)
+		return Record{}, d.d1Err(ctx, err)
 	}
 	// A retry returns the row as it is now; it conflicts only if the first
 	// request with this id carried different content.
 	var stored string
 	r, err := scanD1(c, d.db.QueryRowContext(ctx, q.ByRequest, u.id, requestID), false, &stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
 	if err != nil {
 		return Record{}, err
 	}
@@ -605,8 +643,11 @@ func d1Value(v any) any {
 	return v
 }
 
-func d1Err(err error) error {
+func (d *D1Local) d1Err(ctx context.Context, err error) error {
 	if err != nil && strings.Contains(err.Error(), "nshc: writes frozen") {
+		if s, m, serr := d.State(ctx); serr == nil && s == StateMoved {
+			return &APIError{Status: 409, Code: "moved", Location: m}
+		}
 		return apiErr(409, "frozen", "")
 	}
 	if err != nil && strings.Contains(err.Error(), "CHECK constraint failed") {
@@ -647,12 +688,15 @@ func (d *D1Local) Update(ctx context.Context, id *Identity, coll, recID string, 
 	args = append(args, NowMS(), recID, u.id)
 	res, err := d.db.ExecContext(ctx, gen.CFUpdate(c, names), args...)
 	if err != nil {
-		return Record{}, d1Err(err)
+		return Record{}, d.d1Err(ctx, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return Record{}, apiErr(404, "not_found_or_forbidden", "")
 	}
 	r, err := scanD1(c, d.db.QueryRowContext(ctx, gen.CFQueries(c).ByID, u.id, recID), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
 	r.OwnerID = u.id
 	return r, err
 }
@@ -671,7 +715,7 @@ func (d *D1Local) Delete(ctx context.Context, id *Identity, coll, recID string) 
 	}
 	res, err := d.db.ExecContext(ctx, gen.CFQueries(c).Delete, recID, u.id)
 	if err != nil {
-		return d1Err(err)
+		return d.d1Err(ctx, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return apiErr(404, "not_found_or_forbidden", "")

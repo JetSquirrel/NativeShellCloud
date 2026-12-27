@@ -126,6 +126,16 @@ func (p aws) Destroy(ctx context.Context, s *Project, t *project.Target) error {
 	}
 	url, err := p.adminURL(ctx, s, t.Name)
 	if err != nil {
+		// If a previous destroy already deleted the RDS instance and removed
+		// aws-pg.url (e.g. before DropFiles failed), confirm the instance is
+		// gone so retries stay idempotent.
+		if p.remote(s.Creds) && s.Creds.Lookup(t.Name, KeyPGURL) == "" {
+			if a, cerr := p.cli(ctx, s, t.Name); cerr == nil {
+				if derr := a.run(ctx, nil, "rds", "describe-db-instances", "--db-instance-identifier", instanceName(s)); awsGone(derr) {
+					return nil
+				}
+			}
+		}
 		return err
 	}
 	if err := backend.DropPGDatabase(ctx, url, t.Locator); err != nil {

@@ -133,7 +133,7 @@ func (s *Storage) Takes(mediaType string, size int64, sha256 string) error {
 }
 
 // Sample is a valid create for the collection, with text in every string
-// long enough for it, for the checks that write a record to see it refused
+// clamped to [Min, Max], for the checks that write a record to see it refused
 // or removed.
 func (c *Collection) Sample(text string) map[string]any {
 	if c.Storage != nil {
@@ -142,7 +142,22 @@ func (c *Collection) Sample(text string) map[string]any {
 	out := map[string]any{}
 	for _, f := range c.Fields {
 		if f.Type == "string" {
-			out[f.Name] = text
+			s := text
+			if f.Trim {
+				s = strings.TrimSpace(s)
+			}
+			rs := []rune(s)
+			if f.Max > 0 && len(rs) > f.Max {
+				rs = rs[:f.Max]
+			}
+			s = string(rs)
+			if f.Trim {
+				s = strings.TrimSpace(s)
+			}
+			if n := len([]rune(s)); n < f.Min {
+				s += strings.Repeat("a", f.Min-n)
+			}
+			out[f.Name] = s
 		}
 	}
 	return out

@@ -162,6 +162,11 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		return err
 	}
 	active := e.S.ActiveTarget()
+	if preview == "" {
+		if m := e.S.OpenMigration(); m != nil {
+			return fmt.Errorf("unfinished migration %s (%s -> %s, phase %s); run `nshc migrate --abort` first", m.ID, m.From, m.To, m.Phase)
+		}
+	}
 	if preview != "" {
 		active = e.S.Preview(preview)
 		if active != nil && active.Kind != kind {
@@ -197,11 +202,6 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		}
 	}
 
-	// generated/ and the model's history are written only once the model is
-	// known to be one the target can take: a refused change leaves no trace.
-	if _, err := Generate(e.Dir, e.P); err != nil {
-		return err
-	}
 	if prov.Real(e.Creds) {
 		e.printf("%s\n", prov.RealNote(e.Creds))
 		// Before the first thing is made in an account, see that the rest
@@ -283,6 +283,15 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 		if err := b.Evolve(ctx, oldModel); err != nil {
 			return fmt.Errorf("the model of %s was not changed: %w", t.Name, err)
 		}
+		// Persist the new model digest immediately so a later failure does not
+		// re-run non-idempotent ALTER TABLE statements on the next deploy.
+		t.ModelDigest = e.P.App.Digest()
+		if cur := e.S.Target(t.Name); cur != nil {
+			cur.ModelDigest = t.ModelDigest
+			if err := e.save(); err != nil {
+				return err
+			}
+		}
 		e.printf("✓ Model updated · %d addition(s); existing rows have the defaults\n", len(changes))
 	}
 	if err := b.Apply(ctx, backend.StateOpen); err != nil {
@@ -302,7 +311,14 @@ func (e *Env) deploy(ctx context.Context, kind, preview string) error {
 	}
 	e.printf("✓ Anonymous access rejected\n")
 	if len(e.P.App.Storages()) > 0 {
+		prevFiles := t.Files
 		err := provider.EnsureFiles(ctx, e.site(), &t)
+		if t.Files != prevFiles {
+			if cur := e.S.Target(t.Name); cur != nil {
+				cur.Files = t.Files
+				_ = e.save()
+			}
+		}
 		if err == nil {
 			var store files.Store
 			if store, err = e.Files(ctx, &t); err == nil {

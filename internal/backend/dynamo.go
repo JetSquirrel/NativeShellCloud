@@ -67,11 +67,12 @@ func OpenDynamo(ctx context.Context, app *model.App, cfg DynamoConfig) (*Dynamo,
 	var opts []func(*config.LoadOptions) error
 	if cfg.Region != "" {
 		opts = append(opts, config.WithRegion(cfg.Region))
+	} else if cfg.Endpoint != "" {
+		opts = append(opts, config.WithRegion("us-east-1"))
 	}
 	if cfg.Endpoint != "" {
-		// The stand-in checks neither; the SDK wants both.
-		opts = append(opts, config.WithRegion("us-east-1"),
-			config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("nshc", "nshc", "")))
+		// The stand-in checks neither; the SDK wants credentials.
+		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("nshc", "nshc", "")))
 	}
 	ac, err := config.LoadDefaultConfig(ctx, opts...)
 	if err != nil {
@@ -111,10 +112,17 @@ func EnsureDynamoLocal(ctx context.Context, given string, log func(string)) (str
 	}
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if pingDynamo(ctx, u, 2*time.Second) == nil {
 			return u, nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 	return "", errors.New("local DynamoDB did not become ready in 60s")
 }
@@ -141,6 +149,7 @@ type item = map[string]types.AttributeValue
 const (
 	pkMeta  = "meta"
 	pkUser  = "user"
+	pkEmail = "email"
 	pkIdent = "ident"
 	pkOTP   = "otp"
 	pkSess  = "sess"
@@ -188,6 +197,12 @@ func ord(created int64, id string) string { return fmt.Sprintf("%016d|%s", creat
 
 func identSK(provider, subject string) string { return provider + "|" + subject }
 
+func emailItem(email, userID string) item {
+	it := key(pkEmail, strings.ToLower(strings.TrimSpace(email)))
+	it["app_user_id"] = avS(userID)
+	return it
+}
+
 func (d *Dynamo) get(ctx context.Context, pk, sk string) (item, error) {
 	out, err := d.c.GetItem(ctx, &dynamodb.GetItemInput{TableName: &d.table, Key: key(pk, sk), ConsistentRead: aws.Bool(true)})
 	if err != nil || len(out.Item) == 0 {
@@ -213,7 +228,12 @@ func (d *Dynamo) queryAfter(ctx context.Context, pk, index, after string, limit 
 		in.IndexName = aws.String(index)
 	}
 	if after != "" {
-		in.KeyConditionExpression = aws.String("pk = :pk AND " + index + " > :after")
+		sortAttr := "sk"
+		if index != "" {
+			sortAttr = index
+		}
+		in.KeyConditionExpression = aws.String("pk = :pk AND #sk > :after")
+		in.ExpressionAttributeNames = map[string]string{"#sk": sortAttr}
 		in.ExpressionAttributeValues[":after"] = avS(after)
 	}
 	var out []item
@@ -602,6 +622,9 @@ func (d *Dynamo) Import(ctx context.Context, s *Snapshot) error {
 	var reqs []types.WriteRequest
 	for _, u := range s.Users {
 		reqs = append(reqs, put(userItem(u)))
+		if u.Email != "" && !u.Probe {
+			reqs = append(reqs, put(emailItem(u.Email, u.ID)))
+		}
 	}
 	for _, i := range s.Identities {
 		reqs = append(reqs, put(identItem(i)))
@@ -649,11 +672,18 @@ func (d *Dynamo) ApplyMembers(ctx context.Context, m MemberDiff) error {
 		return err
 	}
 	for _, e := range m.Invite {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" {
+			continue
+		}
 		if _, dup := byEmail[e]; dup {
 			continue
 		}
 		u := AppUser{ID: NewUUID(), Email: e, Status: "invited", CreatedAt: NowMS()}
-		if _, err := d.c.PutItem(ctx, &dynamodb.PutItemInput{TableName: &d.table, Item: userItem(u)}); err != nil {
+		codes, err := d.transact(ctx,
+			types.TransactWriteItem{Put: &types.Put{TableName: &d.table, Item: emailItem(e, u.ID), ConditionExpression: aws.String("attribute_not_exists(pk)")}},
+			types.TransactWriteItem{Put: &types.Put{TableName: &d.table, Item: userItem(u), ConditionExpression: aws.String("attribute_not_exists(pk)")}})
+		if err != nil && !refused(codes, 0) {
 			return err
 		}
 	}
@@ -833,28 +863,37 @@ func (d *Dynamo) SignIn(ctx context.Context, id *Identity) error {
 		if err := d.gate(ctx, nil); err != nil {
 			return err
 		}
-		email := strings.ToLower(id.Email)
+		email := strings.ToLower(strings.TrimSpace(id.Email))
 		if !id.EmailVerified || email == "" {
 			return apiErr(403, "forbidden", "")
 		}
 		link := apiErr(403, "link_required", "no invite for this email, or the member already has an identity; use the link flow")
-		us, err := d.users(ctx)
-		if err != nil {
-			return err
-		}
-		ids, err := d.identities(ctx)
-		if err != nil {
-			return err
-		}
-		bound := map[string]bool{}
-		for _, i := range ids {
-			bound[i.AppUserID] = true
-		}
 		var invited *AppUser
-		for i := range us {
-			if x := &us[i]; x.Email == email && x.Status == "invited" && !x.Probe && !bound[x.ID] {
-				invited = x
-				break
+		if em, err := d.get(ctx, pkEmail, email); err != nil {
+			return err
+		} else if em != nil {
+			uit, err := d.get(ctx, pkUser, getS(em, "app_user_id"))
+			if err != nil {
+				return err
+			}
+			if uit != nil {
+				u := itemUser(uit)
+				if u.Email == email && u.Status == "invited" && !u.Probe {
+					ids, err := d.identities(ctx)
+					if err != nil {
+						return err
+					}
+					bound := false
+					for _, i := range ids {
+						if i.AppUserID == u.ID {
+							bound = true
+							break
+						}
+					}
+					if !bound {
+						invited = &u
+					}
+				}
 			}
 		}
 		if invited == nil {
@@ -1118,16 +1157,20 @@ func (d *Dynamo) Delete(ctx context.Context, id *Identity, coll, rec string) err
 // ---- AuthStore: sign-in state for the entry function ----
 
 func (d *Dynamo) CanSignIn(ctx context.Context, email string) (bool, error) {
-	us, err := d.users(ctx)
-	if err != nil {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return false, nil
+	}
+	em, err := d.get(ctx, pkEmail, email)
+	if err != nil || em == nil {
 		return false, err
 	}
-	for _, u := range us {
-		if u.Email == email && !u.Probe && (u.Status == "invited" || u.Status == "active") {
-			return true, nil
-		}
+	uit, err := d.get(ctx, pkUser, getS(em, "app_user_id"))
+	if err != nil || uit == nil {
+		return false, err
 	}
-	return false, nil
+	u := itemUser(uit)
+	return !u.Probe && (u.Status == "invited" || u.Status == "active"), nil
 }
 
 // IssueCode stores a new code under the limits of every entry. The write

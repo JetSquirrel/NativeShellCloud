@@ -10,7 +10,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
@@ -44,16 +44,29 @@ const env = {
 }
 const bucket = process.env.FILES_DIR
 if (bucket) {
-  const at = key => join(bucket, ...key.split('/'))
+  const root = resolve(bucket)
+  const keyRe = /^[a-z][a-z0-9_]{0,39}\/[0-9a-f-]{36}$/
+  const at = key => {
+    if (!keyRe.test(key)) throw new Error('invalid file key')
+    const p = resolve(root, ...key.split('/'))
+    if (!p.startsWith(root + sep)) throw new Error('file key escapes storage root')
+    return p
+  }
   const size = key => { try { return statSync(at(key)).size } catch { return null } }
   env.FILES = {
     async put(key, body, o) {
+      const target = at(key)
       const bytes = Buffer.from(await new Response(body).arrayBuffer())
       if (createHash('sha256').update(bytes).digest('hex') !== o.sha256) throw new Error('put: The SHA-256 checksum you specified did not match what we received. (10037)')
-      mkdirSync(join(at(key), '..'), { recursive: true, mode: 0o700 })
-      const tmp = join(bucket, '.put-' + randomUUID())
-      writeFileSync(tmp, bytes, { mode: 0o600 })
-      renameSync(tmp, at(key))
+      mkdirSync(join(target, '..'), { recursive: true, mode: 0o700 })
+      const tmp = join(root, '.put-' + randomUUID())
+      try {
+        writeFileSync(tmp, bytes, { mode: 0o600 })
+        renameSync(tmp, target)
+      } catch (e) {
+        rmSync(tmp, { force: true })
+        throw e
+      }
     },
     async head(key) { const n = size(key); return n === null ? null : { size: n } },
     async get(key, o) {
@@ -66,14 +79,31 @@ if (bucket) {
   }
 }
 const site = process.env.SITE_ORIGIN
-if (site) env.ASSETS = { fetch: r => fetch(site + new URL(r.url).pathname, { redirect: 'manual' }) }
+if (site) env.ASSETS = {
+  fetch: r => {
+    const u = new URL(r.url)
+    return fetch(site + u.pathname + u.search, { method: r.method, redirect: 'manual' })
+  },
+}
 const { default: worker } = await import(pathToFileURL(join(dir, 'worker.ts')).href)
 
+const maxBodyBytes = 64 * 1024 * 1024
 createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://' + req.headers.host)
+    const host = req.headers.host || ('127.0.0.1:' + port)
+    const url = new URL(req.url, 'http://' + host)
     const chunks = []
-    for await (const c of req) chunks.push(c)
+    let total = 0
+    for await (const c of req) {
+      total += c.length
+      if (total > maxBodyBytes) {
+        res.writeHead(413, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: 'invalid', detail: 'body too large' }))
+        req.destroy()
+        return
+      }
+      chunks.push(c)
+    }
     const body = Buffer.concat(chunks)
     const headers = new Headers()
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
@@ -83,7 +113,8 @@ createServer(async (req, res) => {
     res.writeHead(out.status, h)
     res.end(Buffer.from(await out.arrayBuffer()))
   } catch (e) {
+    console.error('cf_serve error:', e)
     res.writeHead(500, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ error: 'internal', detail: String(e) }))
+    res.end(JSON.stringify({ error: 'internal' }))
   }
 }).listen(Number(port), '127.0.0.1', () => console.log('listening ' + port))

@@ -130,12 +130,21 @@ func (s *S3) Put(ctx context.Context, key string, in Info, r io.Reader) error {
 	if err := checkKey(key); err != nil {
 		return err
 	}
+	sumB64, err := b64(in.SHA256)
+	if err != nil {
+		return ErrMismatch
+	}
 	sum := sha256.New()
+	var body io.Reader = http.NoBody
+	if in.Size > 0 {
+		body = io.NopCloser(io.TeeReader(r, sum))
+	}
 	res, err := s.do(ctx, "PUT", key, nil, func(req *http.Request) {
 		req.ContentLength = in.Size
 		req.Header.Set("Content-Type", in.Type)
 		req.Header.Set("If-None-Match", "*")
-	}, in.SHA256, io.NopCloser(io.TeeReader(r, sum)))
+		req.Header.Set(hdrSHA, sumB64)
+	}, in.SHA256, body)
 	if err != nil {
 		return err
 	}
@@ -143,10 +152,12 @@ func (s *S3) Put(ctx context.Context, key string, in Info, r io.Reader) error {
 	switch code := status(err); {
 	case code == http.StatusPreconditionFailed:
 		return ErrExists
-	case code == http.StatusBadRequest && strings.Contains(err.Error(), "SHA256"):
+	case code == http.StatusBadRequest && (strings.Contains(err.Error(), "SHA256") || strings.Contains(err.Error(), "BadDigest") || strings.Contains(err.Error(), "IncompleteBody")):
 		return ErrMismatch
 	case err == nil && hex.EncodeToString(sum.Sum(nil)) != in.SHA256:
-		return errors.Join(ErrMismatch, s.Delete(ctx, key))
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		return errors.Join(ErrMismatch, s.Delete(bg, key))
 	}
 	return err
 }
@@ -165,10 +176,14 @@ func (s *S3) Open(ctx context.Context, key string) (io.ReadCloser, int64, error)
 	return res.Body, res.ContentLength, nil
 }
 
-// missing reads a refusal as an absence: S3 answers 403 for a key that is
-// not there to whoever may not list the bucket, and the entry may not.
+// missing reads a refusal as an absence: S3 answers 403 AccessDenied for a key
+// that is not there to whoever may not list the bucket, and the entry may not.
 func missing(err error) error {
 	if code := status(err); code == http.StatusNotFound {
+		return ErrNotFound
+	}
+	var se *S3Error
+	if errors.As(err, &se) && se.Status == http.StatusForbidden && se.Code == "AccessDenied" {
 		return ErrNotFound
 	}
 	return err
@@ -177,6 +192,10 @@ func missing(err error) error {
 func (s *S3) Check(ctx context.Context, key string, in Info) error {
 	if err := checkKey(key); err != nil {
 		return err
+	}
+	wantB64, err := b64(in.SHA256)
+	if err != nil {
+		return ErrMismatch
 	}
 	res, err := s.do(ctx, "HEAD", key, nil, func(r *http.Request) { r.Header.Set("X-Amz-Checksum-Mode", "ENABLED") }, emptySHA, nil)
 	if err != nil {
@@ -192,7 +211,7 @@ func (s *S3) Check(ctx context.Context, key string, in Info) error {
 		return ErrMismatch
 	}
 	// Absent on R2, which has compared the digest when it took the file.
-	if sum := res.Header.Get(hdrSHA); sum != "" && sum != b64(in.SHA256) {
+	if sum := res.Header.Get(hdrSHA); sum != "" && sum != wantB64 {
 		return ErrMismatch
 	}
 	return nil
@@ -231,7 +250,7 @@ func (s *S3) List(ctx context.Context) (map[string]int64, error) {
 				Size int64
 			}
 		}
-		err = xml.NewDecoder(res.Body).Decode(&page)
+		err = xml.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&page)
 		res.Body.Close()
 		if err != nil {
 			return nil, fmt.Errorf("list the files: %w", err)
@@ -249,20 +268,30 @@ func (s *S3) List(ctx context.Context) (map[string]int64, error) {
 	}
 }
 
-func b64(hexSum string) string {
-	b, _ := hex.DecodeString(hexSum)
-	return base64.StdEncoding.EncodeToString(b)
+func b64(hexSum string) (string, error) {
+	if len(hexSum) != 64 {
+		return "", fmt.Errorf("sha256 must be 64 hex chars")
+	}
+	b, err := hex.DecodeString(hexSum)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(b), nil
 }
 
 func (s *S3) presign(ctx context.Context, method, key string, q url.Values, set http.Header, size int64, ttl time.Duration) (string, map[string]string, error) {
 	if err := checkKey(key); err != nil {
 		return "", nil, err
 	}
+	secs := int(ttl.Seconds())
+	if secs < 1 || secs > 604800 {
+		return "", nil, fmt.Errorf("presign ttl %s out of range [1s, 7d]", ttl)
+	}
 	c, err := s.Creds.Retrieve(ctx)
 	if err != nil {
 		return "", nil, fmt.Errorf("credentials for the files: %w", err)
 	}
-	q.Set("X-Amz-Expires", strconv.Itoa(int(ttl.Seconds())))
+	q.Set("X-Amz-Expires", strconv.Itoa(secs))
 	req, err := http.NewRequest(method, s.Endpoint+"/"+key+"?"+strings.ReplaceAll(q.Encode(), "+", "%20"), nil)
 	if err != nil {
 		return "", nil, err
@@ -290,10 +319,14 @@ func (s *S3) presign(ctx context.Context, method, key string, q url.Values, set 
 // SignPut signs the size, the type and the digest, and that the key is free:
 // the address takes this one file, and never replaces it.
 func (s *S3) SignPut(ctx context.Context, key string, in Info, ttl time.Duration) (string, map[string]string, error) {
+	sumB64, err := b64(in.SHA256)
+	if err != nil {
+		return "", nil, err
+	}
 	h := http.Header{}
 	h.Set("Content-Type", in.Type)
 	h.Set("If-None-Match", "*")
-	h.Set(hdrSHA, b64(in.SHA256))
+	h.Set(hdrSHA, sumB64)
 	return s.presign(ctx, "PUT", key, url.Values{}, h, in.Size, ttl)
 }
 

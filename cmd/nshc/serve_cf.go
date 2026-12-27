@@ -52,7 +52,16 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		return err
 	}
 	var site fs.FS
-	env := append(os.Environ(), "APP_NAME="+filepath.Base(dir))
+	var env []string
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(k) {
+		case "DEV_CODE", "SITE_ORIGIN", "FILES_DIR", "APP_NAME":
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "APP_NAME="+filepath.Base(dir))
 	if s := e.P.App.Site; s != nil {
 		site = os.DirFS(filepath.Join(dir, filepath.FromSlash(s.Dir)))
 		// The Worker's ASSETS binding: files, and the 404 page for the rest.
@@ -60,7 +69,7 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		if err != nil {
 			return err
 		}
-		assets := &http.Server{Handler: entry.SiteHandler(site)}
+		assets := &http.Server{Handler: entry.SiteHandler(site), ReadHeaderTimeout: 10 * time.Second}
 		go assets.Serve(ln)
 		defer assets.Close()
 		env = append(env, "SITE_ORIGIN=http://"+ln.Addr().String())
@@ -106,10 +115,22 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		}
 		exited <- cmd.Wait()
 	}()
+	stopWorker := func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		select {
+		case <-exited:
+		case <-time.After(3 * time.Second):
+		}
+	}
+	defer stopWorker()
 	select {
 	case <-ready:
 	case err := <-exited:
 		return fmt.Errorf("the Worker did not start under Node (it needs Node 24 or newer): %v", err)
+	case <-ctx.Done():
+		return ctx.Err()
 	case <-time.After(20 * time.Second):
 		return errors.New("the Worker did not start under Node within 20 seconds")
 	}
@@ -121,7 +142,7 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		worker.ServeHTTP(w, r)
 	})
 	fmt.Printf("nshc serve: Worker of %s (%s) on http://%s/api/\n", t.Name, t.Kind, addr)
-	srv := &http.Server{Addr: addr, Handler: rec.Handler(h)}
+	srv := &http.Server{Addr: addr, Handler: rec.Handler(h), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -130,7 +151,6 @@ func serveCF(ctx context.Context, e *migrate.Env, dir string, t *project.Target,
 		srv.Close()
 	}()
 	err = srv.ListenAndServe()
-	cmd.Process.Kill() // the Worker goes with its listener, however that ended
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

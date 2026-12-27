@@ -559,7 +559,7 @@ ID                                    TITLE           DONE
 $ nshc api todos list
 error: 401 unauthenticated`],
   'cli.entryRole': ['Synopsis', 'sh', `nshc entry-role [--target <name>]`],
-  'cli.serve': ['Synopsis', 'sh', `nshc serve [--target <name>] [--addr 127.0.0.1:8787] [--dev-code <6 digits>]`],
+  'cli.serve': ['Synopsis', 'sh', `nshc serve [--target <name>] [--addr 127.0.0.1:8787] [--dev-code <6 digits>] [--watch] [--greptime <url>|off]`],
   'cli.conformance': ['Synopsis', 'sh', `nshc conformance <origin>
 nshc -C <project> conformance <origin> --email <member> [--code <6 digits>] [--write]
 nshc -C <project> conformance <origin> --token <token> [--collection <name>] [--write]`],

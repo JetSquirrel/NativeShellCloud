@@ -7,11 +7,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"slices"
+	"syscall"
 	"time"
 
 	"nshc/internal/farm"
@@ -32,10 +34,13 @@ func main() {
 	result := fs.String("result", "", "write the result here, as JSON")
 	fs.Parse(args)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	start := time.Now()
 	err := func() error {
+		if *bundle == "" || *dir == "" {
+			return errors.New("--bundle and --dir are required")
+		}
 		b, err := os.ReadFile(*bundle)
 		if err != nil {
 			return err

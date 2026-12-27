@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -61,8 +62,44 @@ func entryBinary(arch string) ([]byte, error) {
 
 const rdsCAURL = "https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem"
 
+func awsPartition(region string) string {
+	switch {
+	case strings.HasPrefix(region, "cn-"):
+		return "aws-cn"
+	case strings.HasPrefix(region, "us-gov-"):
+		return "aws-us-gov"
+	default:
+		return "aws"
+	}
+}
+
+func lambdaLogsPolicyARN(region string) string {
+	return "arn:" + awsPartition(region) + ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
 func awsName(parts ...string) string {
-	return strings.ReplaceAll(strings.Join(parts, "-"), "_", "-")
+	raw := strings.ReplaceAll(strings.Join(parts, "-"), "_", "-")
+	var b strings.Builder
+	prevDash := true
+	for _, r := range strings.ToLower(raw) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		case r == '-' && !prevDash:
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	name := strings.Trim(b.String(), "-")
+	if name == "" {
+		name = "nshc"
+	}
+	if len(name) <= 63 {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	return strings.TrimRight(name[:54], "-") + "-" + hex.EncodeToString(sum[:4])
 }
 
 // instanceName is the project's RDS instance, and with "-pg" its security group.
@@ -119,7 +156,8 @@ func (a awsCLI) run(ctx context.Context, out any, args ...string) error {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return &awsError{msg: fmt.Sprintf("aws %s %s: %s", args[0], args[1], msg)}
+		cmd := strings.Join(args[:min(len(args), 2)], " ")
+		return &awsError{msg: fmt.Sprintf("aws %s: %s", cmd, msg)}
 	}
 	if out == nil || stdout.Len() == 0 {
 		return nil
@@ -154,6 +192,31 @@ func stateFile(s *Project, name string) (string, error) {
 	return filepath.Join(dir, name), os.MkdirAll(dir, 0o700)
 }
 
+// entryPassword returns a persistent per-target entry role password stored
+// under .nshc/ so redeploys do not revoke the live entry's database password
+// before the new deployment is active.
+func entryPassword(s *Project, target string) (string, error) {
+	path, err := stateFile(s, "entry-"+target+".pw")
+	if err != nil {
+		return "", err
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		if pw := strings.TrimSpace(string(b)); len(pw) >= 32 {
+			return pw, nil
+		}
+	}
+	pw, err := secret()
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, []byte(pw+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	return pw, nil
+}
+
+var rdsHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
 // rdsCA returns the path of the RDS certificate bundle, fetched once. The
 // connection to the instance is verified against it, on this machine and in
 // the Lambda.
@@ -165,8 +228,11 @@ func rdsCA(ctx context.Context, s *Project) (string, error) {
 	if st, err := os.Stat(path); err == nil && st.Size() > 0 {
 		return path, nil
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", rdsCAURL, nil)
-	res, err := http.DefaultClient.Do(req)
+	req, err := http.NewRequestWithContext(ctx, "GET", rdsCAURL, nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := rdsHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("fetch the RDS certificate bundle: %w", err)
 	}
@@ -175,7 +241,15 @@ func rdsCA(ctx context.Context, s *Project) (string, error) {
 	if err != nil || res.StatusCode != 200 || !bytes.Contains(b, []byte("BEGIN CERTIFICATE")) {
 		return "", fmt.Errorf("fetch the RDS certificate bundle from %s: HTTP %d (%v)", rdsCAURL, res.StatusCode, err)
 	}
-	return path, os.WriteFile(path, b, 0o600)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	return path, nil
 }
 
 // server returns the admin URL of the project's RDS instance. The URL, with
@@ -246,8 +320,8 @@ func (p aws) server(ctx context.Context, s *Project, target string, create bool)
 		if err := os.WriteFile(inFile, in, 0o600); err != nil {
 			return "", err
 		}
+		defer os.Remove(inFile)
 		err = a.run(ctx, nil, "rds", "create-db-instance", "--cli-input-json", "file://"+inFile)
-		os.Remove(inFile)
 		if err != nil {
 			os.Remove(pendingFile)
 			return "", err
@@ -290,21 +364,33 @@ func (a awsCLI) securityGroup(ctx context.Context, name string) (string, error) 
 	if len(vpcs.Vpcs) == 0 {
 		return "", fmt.Errorf("region %s has no default VPC to put the database in", a.region)
 	}
-	if id, err := a.groupID(ctx, name); err != nil || id != "" {
-		return id, err
-	}
-	var made struct{ GroupId string }
-	if err := a.run(ctx, &made, "ec2", "create-security-group", "--group-name", name, "--vpc-id", vpcs.Vpcs[0].VpcId,
-		"--description", "PostgreSQL of an nshc project, open to the internet"); err != nil {
+	vpcID := vpcs.Vpcs[0].VpcId
+	id, err := a.groupID(ctx, name, vpcID)
+	if err != nil {
 		return "", err
 	}
-	return made.GroupId, a.run(ctx, nil, "ec2", "authorize-security-group-ingress", "--group-id", made.GroupId,
-		"--protocol", "tcp", "--port", "5432", "--cidr", "0.0.0.0/0")
+	if id == "" {
+		var made struct{ GroupId string }
+		if err := a.run(ctx, &made, "ec2", "create-security-group", "--group-name", name, "--vpc-id", vpcID,
+			"--description", "PostgreSQL of an nshc project, open to the internet"); err != nil {
+			return "", err
+		}
+		id = made.GroupId
+	}
+	if err := a.run(ctx, nil, "ec2", "authorize-security-group-ingress", "--group-id", id,
+		"--protocol", "tcp", "--port", "5432", "--cidr", "0.0.0.0/0"); err != nil && !strings.Contains(err.Error(), "InvalidPermission.Duplicate") {
+		return "", err
+	}
+	return id, nil
 }
 
-func (a awsCLI) groupID(ctx context.Context, name string) (string, error) {
+func (a awsCLI) groupID(ctx context.Context, name, vpcID string) (string, error) {
+	filters := []string{"Name=group-name,Values=" + name}
+	if vpcID != "" {
+		filters = append(filters, "Name=vpc-id,Values="+vpcID)
+	}
 	var groups struct{ SecurityGroups []struct{ GroupId string } }
-	if err := a.run(ctx, &groups, "ec2", "describe-security-groups", "--filters", "Name=group-name,Values="+name); err != nil {
+	if err := a.run(ctx, &groups, append([]string{"ec2", "describe-security-groups", "--filters"}, filters...)...); err != nil {
 		return "", err
 	}
 	if len(groups.SecurityGroups) == 0 {
@@ -332,7 +418,7 @@ func (p aws) DeployEntry(ctx context.Context, s *Project, t *project.Target) (st
 	if err != nil {
 		return "", err
 	}
-	pw, err := secret()
+	pw, err := entryPassword(s, t.Name)
 	if err != nil {
 		return "", err
 	}
@@ -441,10 +527,7 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 
 	name := functionName(s, t)
 	if region, bucket, ok := s3Place(t.Files); ok {
-		partition := "aws"
-		if strings.HasPrefix(region, "cn-") {
-			partition = "aws-cn"
-		}
+		partition := awsPartition(region)
 		// Its own files, one at a time: it can neither list nor empty the bucket.
 		doc, _ := json.Marshal(map[string]any{
 			"Version": "2012-10-17",
@@ -478,7 +561,11 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 			if err = a.run(ctx, nil, create...); err == nil || !fresh || try == 12 || !strings.Contains(err.Error(), "assume") {
 				break
 			}
-			time.Sleep(5 * time.Second)
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(5 * time.Second):
+			}
 		}
 		if err != nil {
 			return "", err
@@ -515,24 +602,21 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 func (a awsCLI) entryRole(ctx context.Context, name string) (arn string, fresh bool, err error) {
 	var got struct{ Role struct{ Arn string } }
 	err = a.run(ctx, &got, "iam", "get-role", "--role-name", name)
-	if err == nil {
-		return got.Role.Arn, false, nil
-	}
-	if !awsGone(err) {
+	if awsGone(err) {
+		const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+		if err := a.run(ctx, &got, "iam", "create-role", "--role-name", name, "--assume-role-policy-document", trust); err != nil {
+			return "", false, err
+		}
+		fresh = true
+	} else if err != nil {
 		return "", false, err
 	}
-	const trust = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
-	if err := a.run(ctx, &got, "iam", "create-role", "--role-name", name, "--assume-role-policy-document", trust); err != nil {
-		return "", false, err
-	}
-	if err := a.run(ctx, nil, "iam", "attach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicy); err != nil {
-		return "", false, err
+	if err := a.run(ctx, nil, "iam", "attach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicyARN(a.region)); err != nil {
+		return "", fresh, err
 	}
 	const mail = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ses:SendEmail","Resource":"*"}]}`
-	return got.Role.Arn, true, a.run(ctx, nil, "iam", "put-role-policy", "--role-name", name, "--policy-name", "ses-send", "--policy-document", mail)
+	return got.Role.Arn, fresh, a.run(ctx, nil, "iam", "put-role-policy", "--role-name", name, "--policy-name", "ses-send", "--policy-document", mail)
 }
-
-const lambdaLogsPolicy = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 
 // functionURL returns the origin of the Lambda's public function URL,
 // created if needed.
@@ -574,7 +658,7 @@ func (aws) destroyEntryIn(ctx context.Context, a awsCLI, s *Project, t *project.
 	for _, args := range [][]string{
 		{"lambda", "delete-function", "--function-name", name},
 		{"logs", "delete-log-group", "--log-group-name", "/aws/lambda/" + name},
-		{"iam", "detach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicy},
+		{"iam", "detach-role-policy", "--role-name", name, "--policy-arn", lambdaLogsPolicyARN(a.region)},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", "ses-send"},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", dynamoPolicy},
 		{"iam", "delete-role-policy", "--role-name", name, "--policy-name", filesPolicy},
@@ -583,6 +667,9 @@ func (aws) destroyEntryIn(ctx context.Context, a awsCLI, s *Project, t *project.
 		if err := a.run(ctx, nil, args...); err != nil && !awsGone(err) {
 			return err
 		}
+	}
+	if pwFile, err := stateFile(s, "entry-"+t.Name+".pw"); err == nil {
+		_ = os.Remove(pwFile)
 	}
 	s.Log("Lambda " + name + ", its logs and its role deleted")
 	return nil
@@ -596,8 +683,8 @@ func (p aws) destroyServerIfEmpty(ctx context.Context, s *Project, t *project.Ta
 		return err
 	}
 	var left int
-	// In LIKE an underscore matches any character; these names have nothing else there.
-	err = conn.QueryRow(ctx, `SELECT count(*) FROM pg_database WHERE datname LIKE $1`, "nshc_"+s.Slug+"_aws_%").Scan(&left)
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s.Slug)
+	err = conn.QueryRow(ctx, `SELECT count(*) FROM pg_database WHERE datname LIKE $1 ESCAPE '\'`, `nshc\_`+esc+`\_aws\_%`).Scan(&left)
 	conn.Close(ctx)
 	if err != nil {
 		return err
@@ -619,7 +706,7 @@ func (p aws) destroyServerIfEmpty(ctx context.Context, s *Project, t *project.Ta
 	if err := a.run(ctx, nil, "rds", "wait", "db-instance-deleted", "--db-instance-identifier", name); err != nil {
 		return err
 	}
-	if id, err := a.groupID(ctx, name+"-pg"); err != nil {
+	if id, err := a.groupID(ctx, name+"-pg", ""); err != nil {
 		return err
 	} else if id != "" {
 		if err := a.run(ctx, nil, "ec2", "delete-security-group", "--group-id", id); err != nil && !awsGone(err) {

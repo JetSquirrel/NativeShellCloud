@@ -32,7 +32,7 @@ export default app({ auth: `+auth+`, todos: collection({ title: field.string().m
 	}
 	file := filepath.Join(t.TempDir(), "open.sqlite")
 	const player = "player@example.com"
-	id := &Identity{Provider: "cf", Subject: "otp:" + player, Email: player}
+	id := OTPIdentity("cf", player)
 
 	closed := open("auth.emailOTP()", file)
 	if err := closed.SignIn(ctx, id); err == nil {

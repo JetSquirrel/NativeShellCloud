@@ -114,7 +114,7 @@ function probe(c) {
 
 // A small highlighter: comments, strings, numbers, and a few words per language.
 function highlight(code, lang) {
-  if (lang === 'plain') return esc(code);
+  if (lang === 'plain' || lang === 'log') return esc(code);
   const words = lang === 'ts' ? /^(import|from|export|default|const|let|for|if|break|try|catch|switch|case|throw|class|extends|interface|type|readonly|instanceof|await|true|false|null)$/ : /^(nshc|cd|go|make|git|curl|export|scripts\/demo\.sh)$/;
   const re = lang === 'ts'
     ? /(\/\/[^\n]*)|('[^'\n]*')|(\b\d+\b)|([A-Za-z_]\w*(?=\())|([A-Za-z_]\w*)/g

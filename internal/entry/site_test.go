@@ -21,6 +21,7 @@ func TestSiteRules(t *testing.T) {
 		"zh-CN/404.html":    {Data: []byte("找不到")},
 		".env":              {Data: []byte("SECRET=1")},
 		".git/config":       {Data: []byte("x")},
+		".hidden/404.html":  {Data: []byte("secret-404")},
 	}
 	get := func(method, target string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
@@ -52,6 +53,7 @@ func TestSiteRules(t *testing.T) {
 		{"/zh-CN/nope", "找不到", "text/html", 404, ""},
 		{"/.env", "lost", "text/html", 404, ""},
 		{"/.git/config", "lost", "text/html", 404, ""},
+		{"/.hidden/anything", "lost", "text/html", 404, ""},
 		{"/assets/", "lost", "text/html", 404, ""}, // no directory listing
 	} {
 		w := get("GET", c.target)

@@ -46,6 +46,14 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	// What the databases say outranks the file: an end that accepts writes is
 	// never deleted here, whatever its record claims.
 	records := "unknown number of"
+	if t.Where != "" {
+		switch real := prov.Real(e.Creds); {
+		case t.Where == "local" && real:
+			return fmt.Errorf("%s is a stand-in on this machine, and here %s targets are real (%s); run without the remote switch to destroy it", t.Name, t.Kind, prov.Label(e.Creds))
+		case t.Where == "cloud" && !real:
+			return fmt.Errorf("%s was made in a cloud account, and here %s targets are stand-ins (%s); set what it was deployed with (docs/real-cloud.md)", t.Name, t.Kind, prov.Label(e.Creds))
+		}
+	}
 	if b, err := e.Open(ctx, t); err == nil {
 		state, _, serr := b.State(ctx)
 		if snap, xerr := b.Export(ctx); xerr == nil {
@@ -54,11 +62,17 @@ func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 		b.Close()
 		// A preview is open by design and was never the app's data.
 		if serr != nil {
+			if t.Status != "preparing" && !writeEnd && t.Status != "preview" {
+				return fmt.Errorf("could not verify live write state of %s (refusing to delete an end that may still accept writes): %w", name, serr)
+			}
 			e.printf("! could not check live write state of %s: %v\n", name, serr)
 		} else if state == backend.StateOpen && !writeEnd && t.Status != "preview" {
 			return fmt.Errorf("%s accepts writes (write state open); it was left alone", name)
 		}
 	} else {
+		if t.Status != "preparing" && !writeEnd && t.Status != "preview" {
+			return fmt.Errorf("could not open %s to verify live write state (refusing to delete an end that may still accept writes): %w", name, err)
+		}
 		e.printf("! could not open %s to check live write state: %v\n", name, err)
 	}
 	res, err := prov.Resources(ctx, e.site(), t)

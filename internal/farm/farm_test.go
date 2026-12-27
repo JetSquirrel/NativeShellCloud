@@ -1,6 +1,7 @@
 package farm
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -76,6 +77,10 @@ func TestPack(t *testing.T) {
 	if err := Unpack(evil(t), filepath.Join(t.TempDir(), "x")); err == nil {
 		t.Error("a bundle with ../ in a name was unpacked")
 	}
+	// Standard zip directory entries unpack cleanly alongside their files.
+	if err := Unpack(withDirEntry(t), filepath.Join(t.TempDir(), "withdir")); err != nil {
+		t.Errorf("a bundle with a directory entry failed: %v", err)
+	}
 	// Without the app's manifest there is nothing to run.
 	os.Remove(filepath.Join(dir, "nsh.json"))
 	if _, err := Pack(context.Background(), dir, other); err == nil {
@@ -85,18 +90,35 @@ func TestPack(t *testing.T) {
 
 func evil(t *testing.T) []byte {
 	t.Helper()
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "a.txt"), "x")
-	c := exec.Command("python3", "-c", `import zipfile,sys
-z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('../escaped.txt','x'); z.close()`, filepath.Join(dir, "e.zip"))
-	if err := c.Run(); err != nil {
-		t.Skip("python3 not available to make the archive")
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "e.zip"))
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("../escaped.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b
+	w.Write([]byte("x"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func withDirEntry(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if _, err := zw.Create("src/"); err != nil {
+		t.Fatal(err)
+	}
+	w, err := zw.Create("src/util.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("export const x = 1\n"))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestAllowHost(t *testing.T) {

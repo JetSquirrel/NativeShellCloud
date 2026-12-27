@@ -65,10 +65,12 @@ func SMTPMailer(rawURL, from, appName string) (Mailer, error) {
 			}
 			secure = true
 		}
+		ip := net.ParseIP(host)
+		isLocal := host == "localhost" || (ip != nil && ip.IsLoopback())
+		if !secure && !isLocal {
+			return errors.New("the mail server offers no TLS; the sign-in code was not sent")
+		}
 		if u.User != nil {
-			if !secure && host != "localhost" && net.ParseIP(host) == nil {
-				return errors.New("the mail server offers no TLS; the password was not sent")
-			}
 			pw, _ := u.User.Password()
 			// net/smtp's own check refuses a password without TLS except to localhost.
 			if err := c.Auth(smtp.PlainAuth("", u.User.Username(), pw, host)); err != nil {

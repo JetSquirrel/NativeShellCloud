@@ -17,12 +17,12 @@ func TestProbeSampleBounds(t *testing.T) {
 			{Name: "flag", Type: "boolean", Default: &def},
 		},
 	}
-	got := probeSample(c, "nshc-probe")
+	got := c.Sample("nshc-probe")
 	if _, err := model.NormalizeFields(&c, got, false); err != nil {
-		t.Fatalf("probeSample failed validation: %v (got %+v)", err, got)
+		t.Fatalf("Sample failed validation: %v (got %+v)", err, got)
 	}
-	got2 := probeSample(c, "after-switch")
+	got2 := c.Sample("after-switch")
 	if _, err := model.NormalizeFields(&c, got2, false); err != nil {
-		t.Fatalf("probeSample(after-switch) failed validation: %v (got %+v)", err, got2)
+		t.Fatalf("Sample(after-switch) failed validation: %v (got %+v)", err, got2)
 	}
 }

@@ -57,10 +57,17 @@ func EnsurePG(ctx context.Context, given string, log func(string)) (string, erro
 	}
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if pingPG(ctx, u, 2*time.Second) == nil {
 			return u, nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 	return "", errors.New("local PostgreSQL did not become ready in 60s")
 }
@@ -135,17 +142,30 @@ func EntryRoleName(db string) string {
 // database (gen.PGEntryRole) with the given password, and returns the role's
 // name. Privileged side only.
 func (p *PGLocal) SetEntryRole(ctx context.Context, password string) (string, error) {
+	if strings.ContainsRune(password, '\x00') {
+		return "", errors.New("entry role password must not contain NUL bytes")
+	}
 	var db string
 	if err := p.pool.QueryRow(ctx, `SELECT current_database()`).Scan(&db); err != nil {
 		return "", err
 	}
 	role := EntryRoleName(db)
 	lit := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-	_, err := p.pool.Exec(ctx, strings.NewReplacer(
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL standard_conforming_strings = on`); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, strings.NewReplacer(
 		"__PASSWORD__", lit(password), "__DB__", pgx.Identifier{db}.Sanitize(),
 		"__ROLE_NAME__", lit(role), "__ROLE__", pgx.Identifier{role}.Sanitize(),
-	).Replace(gen.PGEntryRole))
-	return role, err
+	).Replace(gen.PGEntryRole)); err != nil {
+		return "", err
+	}
+	return role, tx.Commit(ctx)
 }
 
 // DropPGDatabase removes a local target database (tests and cleanup).
@@ -577,6 +597,9 @@ func (p *PGLocal) mapErr(ctx context.Context, id *Identity, err error) error {
 		msg := err.Error()
 		if strings.Contains(msg, "link_required") {
 			return apiErr(403, "link_required", "no invite for this email, or the member already has an identity; use the link flow")
+		}
+		if strings.Contains(msg, "not_member") {
+			return apiErr(403, "not_member", "")
 		}
 		return apiErr(403, "forbidden", "")
 	case "55000":

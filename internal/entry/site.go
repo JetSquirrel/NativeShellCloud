@@ -97,14 +97,32 @@ func serveSite(site fs.FS, w http.ResponseWriter, r *http.Request) bool {
 	return sendFile(site, w, r, name, http.StatusOK)
 }
 
+func hasDotSegment(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if strings.HasPrefix(seg, ".") {
+			return true
+		}
+	}
+	return false
+}
+
 // serveNotFound answers with the nearest 404.html above the requested path,
 // and reports whether there was one.
 func serveNotFound(site fs.FS, w http.ResponseWriter, r *http.Request) bool {
-	dir := path.Dir(path.Clean("/" + r.URL.Path))
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	p := path.Clean("/" + r.URL.Path)
+	dir := p
+	if !strings.HasSuffix(r.URL.Path, "/") {
+		dir = path.Dir(p)
+	}
 	for {
-		name := strings.TrimPrefix(path.Join(dir, "404.html"), "/")
-		if isFile(site, name) {
-			return sendFile(site, w, r, name, http.StatusNotFound)
+		if !hasDotSegment(dir) {
+			name := strings.TrimPrefix(path.Join(dir, "404.html"), "/")
+			if isFile(site, name) {
+				return sendFile(site, w, r, name, http.StatusNotFound)
+			}
 		}
 		if dir == "/" {
 			return false

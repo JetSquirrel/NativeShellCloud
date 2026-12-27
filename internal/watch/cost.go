@@ -124,7 +124,7 @@ func readPrices(ctx context.Context, base, region string) (Prices, error) {
 		for _, term := range list.Terms.OnDemand[sku] {
 			for _, d := range term.PriceDimensions {
 				var usd float64
-				if _, err := fmt.Sscanf(d.PricePerUnit["USD"], "%g", &usd); err == nil && d.BeginRange == "0" {
+				if _, err := fmt.Sscanf(d.PricePerUnit["USD"], "%g", &usd); err == nil && (d.BeginRange == "0" || d.BeginRange == "") {
 					*into = max(*into, usd)
 				}
 			}
@@ -148,6 +148,9 @@ func (e Estimate) Total() float64 { return e.Canary + e.Lambda + e.Logs + e.Aler
 
 // EstimateMonth is the cost of a run every so many minutes.
 func EstimateMonth(p Prices, every time.Duration) Estimate {
+	if every <= 0 {
+		return Estimate{}
+	}
 	runs := int(monthMinutes / every.Minutes())
 	n := float64(runs)
 	return Estimate{

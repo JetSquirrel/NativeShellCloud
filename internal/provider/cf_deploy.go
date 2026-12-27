@@ -171,21 +171,22 @@ func (p cf) Destroy(ctx context.Context, s *Project, t *project.Target) error {
 		return nil
 	}
 	api, account := p.api(s, t)
+	escAcct := url.PathEscape(account)
 	name := workerName(s, t)
 	var domains []struct {
 		Hostname string `json:"hostname"`
 	}
-	if err := api.call(ctx, "GET", "/accounts/"+account+"/workers/domains?service="+url.QueryEscape(name), nil, &domains); err != nil {
+	if err := api.call(ctx, "GET", "/accounts/"+escAcct+"/workers/domains?service="+url.QueryEscape(name), nil, &domains); err != nil {
 		return err
 	}
 	if len(domains) > 0 {
 		return fmt.Errorf("Worker %s still serves %s; point that address elsewhere first", name, domains[0].Hostname)
 	}
 	// The Worker first: it is bound to the database.
-	if err := api.call(ctx, "DELETE", "/accounts/"+account+"/workers/scripts/"+name, nil, nil); err != nil && !gone(err) {
+	if err := api.call(ctx, "DELETE", "/accounts/"+escAcct+"/workers/scripts/"+url.PathEscape(name), nil, nil); err != nil && !gone(err) {
 		return err
 	}
-	if err := api.call(ctx, "DELETE", "/accounts/"+account+"/d1/database/"+db, nil, nil); err != nil && !gone(err) {
+	if err := api.call(ctx, "DELETE", "/accounts/"+escAcct+"/d1/database/"+url.PathEscape(db), nil, nil); err != nil && !gone(err) {
 		return err
 	}
 	return nil
