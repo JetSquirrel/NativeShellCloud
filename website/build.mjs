@@ -58,8 +58,6 @@ export default app({
   }).owner()
 })`;
 
-// This site's own cloud.ts, shown beside the demo as it is on disk.
-const SITE_CLOUD_TS = (await readFile(here('cloud.ts'), 'utf8')).replace(/^\/\/.*\n/gm, '').replace(/\n\n+/g, '\n\n').trim();
 
 // `nshc conformance https://nativeshell.cloud`, 2026-12-27, as printed.
 const CONFORMANCE = `$ nshc conformance https://nativeshell.cloud
@@ -145,7 +143,7 @@ const codePanel = (file, code, lang, c, copy = false) => `
 
 // The mark: a cloud with a command prompt in it. nshc is a command line that
 // makes clouds, and that is all the mark says.
-const LOGO = `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M9.5 25.5a6.5 6.5 0 0 1-1.2-12.9 8.6 8.6 0 0 1 16.3-1.5A7.3 7.3 0 0 1 23.2 25.5Z" fill="#93c821"/><path d="M11.5 14.5l4 3.5-4 3.5M17.5 21.5h4" stroke="#17181c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOGO = `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M9.1 26A6.5 6.5 0 0 1 7.19 13.29A8.6 8.6 0 0 1 24.03 12.37A6.9 6.9 0 0 1 22.5 26Z" fill="#93c821"/><path d="M11.7 13.4l3.9 3.7-3.9 3.7M17.8 20.8h3.9" stroke="#17181c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function timeline(c) {
   const seen = new Map(PROBE);
@@ -176,55 +174,6 @@ function timeline(c) {
 
 const GITHUB = 'https://github.com/JetSquirrel/NativeShellCloud';
 const OCTOCAT = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>';
-
-function demo(c) {
-  const d = c.demo;
-  return `
-  <section class="band" id="demo">
-    <div class="band__inner">
-      <h2>${esc(d.title)}</h2>
-      <p class="lead">${esc(d.lead)}</p>
-      <div class="split">
-        <div class="panel demo" data-demo data-state="boot">
-          <div class="panel__bar"><b>${esc(d.bar)}</b><span class="tag is-out" data-demo-tag>${esc(d.tagOut)}</span></div>
-          <div class="panel__body">
-            <noscript><p class="demo__hint">${esc(d.noscript)}</p></noscript>
-            <form class="demo__form" data-step="out">
-              <label for="demo-email">${esc(d.email)}</label>
-              <div class="demo__row"><input id="demo-email" name="email" type="email" required autocomplete="email" placeholder="${esc(d.emailPh)}"><button class="button button--accent" type="submit">${esc(d.send)}</button></div>
-              <p class="demo__hint">${esc(d.members)}</p>
-            </form>
-            <form class="demo__form" data-step="code">
-              <p class="demo__hint" data-demo-sent></p>
-              <label for="demo-code">${esc(d.code)}</label>
-              <div class="demo__row"><input id="demo-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"><button class="button button--accent" type="submit">${esc(d.verify)}</button></div>
-              <button class="demo__link" type="button" data-demo-back>${esc(d.back)}</button>
-            </form>
-            <div data-step="in">
-              <div class="demo__who"><span data-demo-who></span><button class="demo__link" type="button" data-demo-out>${esc(d.signOut)}</button></div>
-              <form class="demo__form" data-demo-add>
-                <div class="demo__row"><input name="text" maxlength="200" required aria-label="${esc(d.notePh)}" placeholder="${esc(d.notePh)}"><button class="button button--accent" type="submit">${esc(d.add)}</button></div>
-              </form>
-              <ul class="demo__notes" data-demo-notes aria-live="polite"></ul>
-              <p class="demo__foot"><span><b data-demo-count>0</b> ${esc(d.count)}</span><button class="demo__link" type="button" data-demo-reload>${esc(d.reload)}</button></p>
-            </div>
-            <p class="demo__error" data-demo-error role="alert" hidden></p>
-            <p class="demo__wire" data-demo-wire>${esc(d.idle)}</p>
-          </div>
-          <script type="application/json" data-demo-copy>${JSON.stringify({ sent: d.sent, tagIn: d.tagIn, tagOut: d.tagOut, empty: d.empty, remove: d.remove, errors: d.errors }).replace(/</g, '\\u003c')}</script>
-        </div>
-        <div>
-          <ul class="rows">${d.points.map(([t, b]) => `
-            <li><b>${esc(t)}</b><span>${esc(b)}</span></li>`).join('')}
-          </ul>
-          <div style="margin-top:1.5rem">${codePanel('cloud.ts', SITE_CLOUD_TS, 'ts', c)}</div>
-          <p class="note" style="margin-top:0.8rem">${esc(d.file)}</p>
-        </div>
-      </div>
-    </div>
-  </section>
-`;
-}
 
 const table = (cols, rows, strongLast = false) => `
       <div class="table-wrap">
@@ -306,7 +255,6 @@ function frame(c, lang, path, title, description, main) {
         [c.docs.nav, [[`${at}docs/`, c.docs.overview], [`${at}docs/start/`, c.docs.guides.start[0]]]],
         [c.menu.project, [[`${GITHUB}/blob/main/docs/verification.md`, c.menu.record], [GITHUB, 'GitHub']]],
       ])}
-      <a href="${at}#demo">${esc(c.nav.demo)}</a>
     </nav>`}
     <div class="site-nav__end">
       <a class="icon-link" href="${GITHUB}" aria-label="${esc(c.nav.github)}">${OCTOCAT}</a>
@@ -316,8 +264,7 @@ function frame(c, lang, path, title, description, main) {
       <details class="nav-menu" data-menu>
         <summary aria-label="${esc(c.nav.menu)}">${BARS}</summary>
         <nav aria-label="${esc(c.nav.menu)}">${products}
-          <a class="is-first" href="${at}#demo">${esc(c.nav.demo)}</a>
-          <a href="${at}deploy/#migration">${esc(c.nav.migration)}</a>
+          <a class="is-first" href="${at}deploy/#migration">${esc(c.nav.migration)}</a>
           <a href="${at}deploy/#security">${esc(c.nav.security)}</a>
           <a class="is-first" href="${at}docs/"${current('docs')}>${esc(c.docs.nav)}</a>
           <a href="${at}docs/deploy/">${esc(c.nav.guide)}</a>
@@ -340,7 +287,6 @@ function frame(c, lang, path, title, description, main) {
     </div>
     <nav aria-label="${esc(c.footer.cols[0])}">
       <h2>${esc(c.footer.cols[0])}</h2>${products}
-      <a href="${at}#demo">${esc(c.nav.demo)}</a>
       <a href="${at}deploy/#migration">${esc(c.nav.migration)}</a>
       <a href="${at}deploy/#security">${esc(c.nav.security)}</a>
       <a href="${at}deploy/#status">${esc(c.nav.status)}</a>
@@ -743,8 +689,7 @@ const scopeFigure = (c) => `
         <ul>${c.products.watch.sections[0].rows.map(([name, what]) => `
           <li><b>${esc(name)}</b><span>${esc(what)}</span></li>`).join('')}
         </ul>
-      </div>
-      <p class="note">${esc(c.products.watch.scope)}</p>`;
+      </div>`;
 
 // ---- the home page: one section a product ---------------------------------
 // The cards above say what each is for; a section shows it and gives its measured
@@ -869,7 +814,7 @@ function page(c, lang) {
         <p class="hero__lead rise" style="--i:2">${esc(c.hero.lead)}</p>
         <div class="hero__actions rise" style="--i:3">
           <a class="button button--accent" href="docs/start/">${esc(c.start)}</a>
-          <a class="button button--secondary" href="#demo">${esc(c.nav.demo)}</a>
+          <a class="button button--secondary" href="docs/">${esc(c.docs.nav)}</a>
         </div>
       </div>
       <figure class="mark rise" style="--i:3" data-mark aria-hidden="true">${LOGO}</figure>
@@ -888,7 +833,6 @@ function page(c, lang) {
 ${homeDeploy(c)}
 ${homeFarm(c)}
 ${homeWatch(c)}
-${demo(c)}
 
   <section class="band closing" id="start" data-ground>
     <div class="band__inner">

@@ -18,9 +18,6 @@
   --line: #1f222a;
   --band-tinted: #12141b;
   --citrus: #c8f26d;
-  --on-citrus: #13160c;
-  --accent-fill: #c8f26d;
-  --accent-edge: transparent;
   --up: #45d49a;
   --danger: #ff6170;
   --info: #7ea8ff;
@@ -56,9 +53,6 @@ html.light {
   --line: #ececef;
   --band-tinted: #f7f8fa;
   --citrus: #4f6e0c;
-  --accent-fill: #b4e04a;
-  --accent-edge: #8cba22;
-  --on-citrus: #1b2207;
   --up: #138a5a;
   --danger: #d43a4a;
   --info: #3d63d1;
@@ -91,7 +85,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 .site-nav { position: sticky; top: 0; z-index: 20; height: var(--nav-height); border-bottom: 1px solid var(--line); background: var(--nav-bg); -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px); }
 .site-nav__inner { display: flex; align-items: center; gap: 1.25rem; width: min(1280px, calc(100% - 3rem)); height: 100%; margin: 0 auto; }
 .brand { display: inline-flex; align-items: center; gap: 0.55rem; font-weight: 620; text-decoration: none; white-space: nowrap; }
-.brand svg { width: 24px; height: 24px; flex: none; }
+.brand svg { width: 28px; height: 28px; flex: none; }
 .site-nav__links { display: flex; gap: 0.25rem; margin-inline-start: 0.5rem; }
 .site-nav__links a { padding: 0.35rem 0.65rem; border-radius: 8px; color: var(--muted-foreground); font-size: 0.9rem; text-decoration: none; }
 .site-nav__links a:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 5%, transparent); }
@@ -118,11 +112,7 @@ html[lang^="zh"] p { text-wrap-style: pretty; }
 
 /* Buttons */
 .button { display: inline-flex; align-items: center; gap: 0.45rem; height: 2.6rem; padding: 0 1.1rem; border: 1px solid transparent; border-radius: 10px; font: inherit; font-size: 0.95rem; font-weight: 560; text-decoration: none; cursor: pointer; }
-.button--accent { border-color: var(--accent-edge); background: var(--accent-fill); color: var(--on-citrus); box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%), 0 1px 2px rgb(0 0 0 / 25%); }
-.button--accent:hover { filter: brightness(1.05); }
 .button:disabled { opacity: 0.55; cursor: default; filter: none; }
-.button--secondary { border-color: var(--border); background: var(--raised); color: var(--foreground); box-shadow: inset 0 1px 0 var(--highlight); }
-.button--secondary:hover { border-color: color-mix(in srgb, var(--border) 70%, var(--foreground)); }
 
 /* Hero */
 .hero { position: relative; overflow: hidden; background: var(--hero-bg); }
@@ -262,36 +252,6 @@ td strong { color: var(--citrus); font-weight: 560; }
 
 .measured { max-width: 46rem; margin-top: 2.25rem; }
 
-/* The live demo: a form, a list, and the last request as it went over the wire. */
-.demo [data-step] { display: none; }
-.demo[data-state="out"] [data-step="out"], .demo[data-state="code"] [data-step="code"], .demo[data-state="in"] [data-step="in"] { display: block; }
-.demo[data-state="boot"] .panel__body { min-height: 9rem; }
-.demo label { display: block; margin-bottom: 0.4rem; font-size: 0.86rem; font-weight: 560; }
-.demo__row { display: flex; gap: 0.5rem; }
-.demo input { flex: 1 1 0; min-width: 0; height: 2.6rem; padding: 0 0.8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--inset); color: var(--foreground); font: inherit; font-size: 0.95rem; }
-.demo input::placeholder { color: var(--faint); }
-.demo input:focus-visible { outline: 2px solid var(--citrus); outline-offset: 1px; border-color: transparent; }
-.demo input[name="code"] { font-family: var(--font-mono); letter-spacing: 0.3em; }
-.demo__hint { margin-top: 0.8rem; color: var(--muted-foreground); font-size: 0.86rem; line-height: 1.55; }
-.demo [data-demo-sent] { margin: 0 0 0.9rem; }
-.demo__link { padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 0.84rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.demo__link:hover { color: var(--foreground); }
-.demo [data-demo-back] { margin-top: 0.8rem; }
-.demo__who { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.9rem; font-size: 0.9rem; }
-.demo__who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
-.demo__notes { display: grid; gap: 0.5rem; margin: 0.9rem 0 0; padding: 0; list-style: none; }
-.demo__notes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.8rem; align-items: baseline; padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
-.demo__notes li.is-empty { display: block; border-style: dashed; background: none; color: var(--muted-foreground); font-size: 0.9rem; }
-.demo__notes p { overflow-wrap: anywhere; }
-.demo__notes small { grid-column: 1; color: var(--faint); font-family: var(--font-mono); font-size: 0.7rem; }
-.demo__notes button { grid-row: 1; grid-column: 2; }
-.demo__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1rem; margin-top: 0.9rem; color: var(--muted-foreground); font-size: 0.84rem; }
-.demo__foot b { color: var(--foreground); font-family: var(--font-display); font-size: 1.05rem; }
-.demo__error { margin-top: 0.9rem; padding: 0.6rem 0.8rem; border-radius: 10px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-size: 0.88rem; }
-.demo__wire { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); color: var(--faint); font-family: var(--font-mono); font-size: 0.74rem; overflow-wrap: anywhere; }
-.demo__wire b { color: var(--up); font-weight: 500; }
-.demo__wire b.is-bad { color: var(--danger); }
-.demo .tag.is-out { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--muted-foreground); }
 
 .closing .band__inner { text-align: center; }
 .closing h2 { max-width: none; margin: 0 auto; }
@@ -472,11 +432,7 @@ html[lang^="zh"] .docs__main :is(h1, h2) { letter-spacing: 0; }
 
 /* ---- the bar: a few section links, then Docs and Get started as two buttons ---- */
 .brand__sub { margin-inline-start: -0.5rem; padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--border); color: var(--muted-foreground); font-size: 0.9rem; text-decoration: none; }
-.site-nav__end .nav-btn { display: inline-flex; align-items: center; height: 2rem; padding: 0 0.8rem; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 0.88rem; font-weight: 540; }
-.site-nav__end .nav-btn:hover { border-color: color-mix(in srgb, var(--border) 60%, var(--foreground)); }
-.site-nav__end .nav-btn[aria-current] { background: var(--raised); }
-.site-nav__end .nav-btn--primary { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
-.site-nav__end .nav-btn--primary:hover { color: var(--background); opacity: 0.88; }
+.site-nav__end .nav-btn { display: inline-flex; align-items: center; height: 2rem; padding: 0 0.8rem; font-size: 0.88rem; font-weight: 540; }
 .site-nav__end .lang-link { margin-inline-end: 0.35rem; }
 
 /* ---- a pillar: one large heading, the thing itself, and what it is made of beside it ---- */
@@ -629,7 +585,7 @@ html:not(.light) .timeline { --t-ok: #c8f26d; --t-relogin: #8fbf2c; }
 
 /* Beside a long list, the shorter side stays in view while the list is read. */
 @media (min-width: 1081px) and (min-height: 720px) {
-  .pillar__show, .split > .demo, .beside__say { position: sticky; top: calc(var(--nav-height) + 2rem); }
+  .pillar__show, .beside__say { position: sticky; top: calc(var(--nav-height) + 2rem); }
 }
 
 @media (max-width: 640px) {
@@ -730,3 +686,16 @@ html[lang^="zh"] .hero--page h1 { word-break: normal; overflow-wrap: normal; }
   .hero__split { min-height: 23rem; }
 }
 @media (min-width: 941px) { .hero--product .facts dt { min-height: 3em; } }
+
+/* ---- buttons: the same glass as the pictures, a pill of citrus and a clear one ---- */
+:root { --glass: linear-gradient(180deg, #4a4f5c, #343843 45%, #2b2f39); --glass-rim: rgb(205 214 235 / 26%); --glass-top: rgb(255 255 255 / 34%); --glass-low: rgb(0 0 0 / 45%); --glass-drop: 0 8px 18px -8px rgb(0 0 0 / 70%); --citrus-drop: 0 8px 20px -8px rgb(170 230 50 / 45%); }
+html.light { --glass: linear-gradient(180deg, #ffffff, #fbfbfd 45%, #eef0f4); --glass-rim: rgb(130 138 156 / 34%); --glass-top: #ffffff; --glass-low: rgb(116 126 148 / 30%); --glass-drop: 0 8px 16px -8px rgb(20 24 34 / 28%); --citrus-drop: 0 8px 18px -8px rgb(96 142 6 / 60%); }
+.button, .site-nav__end .nav-btn { position: relative; isolation: isolate; border: 0; border-radius: 999px; background: var(--glass); color: var(--foreground); text-decoration: none; box-shadow: inset 0 0 0 1px var(--glass-rim), inset 0 2px 2px -1px var(--glass-top), inset 0 -4px 5px -3px var(--glass-low), inset 7px 0 8px -8px var(--glass-low), inset -7px 0 8px -8px var(--glass-low), var(--glass-drop); transition: filter 0.15s, transform 0.15s; }
+.button--accent, .site-nav__end .nav-btn--primary { background: linear-gradient(180deg, #c4ee58, #aede38 42%, #9fd42b 66%, #8bc119); color: #17200a; box-shadow: inset 0 0 0 1px rgb(84 124 4 / 42%), inset 0 2px 2px -1px rgb(255 255 255 / 85%), inset 0 -5px 6px -3px rgb(62 96 0 / 50%), inset 8px 0 9px -8px rgb(62 96 0 / 60%), inset -8px 0 9px -8px rgb(62 96 0 / 60%), var(--citrus-drop); }
+/* The lamp overhead, seen in the glass. */
+.button::before, .site-nav__end .nav-btn::before { content: ""; position: absolute; z-index: -1; inset: 2.5px 0.75em auto; height: 36%; border-radius: 999px; background: linear-gradient(180deg, var(--glass-top), transparent); opacity: 0.55; pointer-events: none; }
+.button--accent::before, .site-nav__end .nav-btn--primary::before { background: linear-gradient(180deg, rgb(255 255 255 / 90%), transparent); }
+:is(.button, .site-nav__end .nav-btn):hover { filter: brightness(1.05); transform: translateY(-1px); }
+:is(.button, .site-nav__end .nav-btn):active { filter: brightness(0.96); transform: translateY(1px); }
+.button:disabled { filter: none; transform: none; }
+@media (prefers-reduced-motion: reduce) { .button, .site-nav__end .nav-btn { transition: none; } :is(.button, .site-nav__end .nav-btn):is(:hover, :active) { transform: none; } }

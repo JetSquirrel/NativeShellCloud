@@ -78,7 +78,9 @@ read as one family:
   Hierarchy comes from type, hairlines and surface depth.
 - Bands are full-bleed sections separated by a hairline. A heading stands alone: no small label above it, and one
   scale for every band.
-- Beside a longer list, the code or the demo stays in view (sticky) on a wide, tall window.
+- Every button is a glass pill like the pictures: citrus for the main action, clear for the other one. It is plain CSS
+  (end of `assets/site.css`), so it looks the same without WebGL.
+- Beside a longer list, the code stays in view (sticky) on a wide, tall window.
 - Small text uses `--faint`, which keeps 4.5:1 on every ground. Do not lighten it.
 - In the words of the home page and the product pages, a flag is set as code by `say()` in `build.mjs`.
 - **Show the real thing.** The hero is the record of a real migration: one cell for each write sent during the
@@ -95,19 +97,16 @@ read as one family:
 - Chinese headings do not end with "。".
 - The hosted service is described as a design until it exists.
 
-## The live demo
+## The site's own backend
 
-The home page has a demo that writes to the site's own backend. The site is an Native Shell Cloud app (`cloud.ts`): its
-pages are the static site, and `notes` is its one collection. The demo's script (`assets/site.js`) signs in with an
-emailed code and then lists, adds and deletes notes through `/api`, the same protocol every entry speaks.
+The site is a Native Shell Cloud app (`cloud.ts`): its pages are the static site, and `notes` is its one collection.
+The home page had a demo that wrote notes; it was taken out in December 2026 and is in the git history. The backend stays:
+the path of a request asks it which cloud answers, and the security section sends it five requests.
 
-- Sign-in is by invitation, like every Native Shell Cloud app: a code goes only to an address in the member list. The
-  committed `cloud.members.json` holds a placeholder; deploy with `--members-file <path outside the repository>` to
+- The committed `cloud.members.json` holds a placeholder; deploy with `--members-file <path outside the repository>` to
   keep real addresses out of version control.
 - Codes are mailed only when the deployment has a sender (`NSHC_MAIL_FROM`, on a domain onboarded to Cloudflare
-  Email Service). Without one the demo says so.
-- To try it locally: `node build.mjs`, then in this directory `nshc deploy --target cf`, and
-  `nshc serve --dev-code 123456` (every code is then 123456; never expose that listener).
+  Email Service).
 
 ## The hero
 
@@ -125,8 +124,8 @@ product has a picture of its own kind, which says how that product works:
   Container is the `docker` target. The page asks its own `/api/health` which cloud answered and marks that one.
 - **Farm**, `MATRIX`: every test on every device. The keys fill device by device, because nshc farm runs one device at a
   time; when it runs them at once, let them fill at once. Seven devices and three tests are what passed.
-- **Watch**, `SCOPE`: checks along a line and three gauges. It is an illustration and its caption says so: the page has
-  no live data of a Watch.
+- **Watch**, `SCOPE`: checks along a line and three gauges. It is an illustration: the page has no live data of a
+  Watch. The alarm after two failures in a row is the rule nshc watch follows.
 
 All three take their places from the HTML, so words and columns are changed in `build.mjs`, `copy/` and `site.css`. The
 plain version stays in the page for browsers without WebGL.
@@ -136,8 +135,7 @@ The mark is a cloud with a command prompt in it (`LOGO` in `build.mjs`, `assets/
 ## The home page and the product pages
 
 The home page belongs to no product. Under the cards it has one section a product (`homeProduct()` in `build.mjs`), named
-after it: the thing itself, three numbers, and a link to its page. Then the live
-demo. Detail goes on the product's page: the commands, `cloud.ts`, the table of clouds, the migration and the security
+after it: the thing itself, three numbers, and a link to its page. Detail goes on the product's page: the commands, `cloud.ts`, the table of clouds, the migration and the security
 checks are on Deploy (`deployBands()`). Every product page ends with what was run for real and what was not (`done` and
 `open` of the product in `copy/`).
 
@@ -154,7 +152,6 @@ shows the thing itself, not a description of it.
 | Claim | What the visitor can check |
 |---|---|
 | The same backend runs on either cloud | The path of a request marks the cloud answering this page; the migration section shows the measured log of a move |
-| This page has a backend | The notes demo, writing to the site's own database |
 | One protocol on both clouds | `nshc conformance` output against this site, as printed |
 | Rules you can test from outside | Five requests sent from the visitor's browser, each next to what must come back |
 

@@ -162,7 +162,7 @@ vec4 dots(vec2 p, vec2 root, float s, float beside){
 const HERO = `
 uniform vec4 uBox;       // the stage in CSS pixels: x, y, width, height
 const float K = 17.;
-vec2 mark(vec2 q){ return (q - vec2(280., 235.)) / K + vec2(15.6, 15.7); }
+vec2 mark(vec2 q){ return (q - vec2(280., 235.)) / K + vec2(16., 16.); }
 // The skin is never quite still.
 vec2 skin(vec2 q){ return mark(q + 9. * (vec2(vn(q * .011 + vec2(uT * .22, 3.)), vn(q * .011 + vec2(7., uT * .19))) - .5)); }
 // Two circles and the belt round them: the flat floor of the cloud, without a corner in it.
@@ -174,7 +174,7 @@ float belt(vec2 p, vec2 a, float ra, vec2 b, float rb){
   if (t > l * c) return length(p - b) - rb;
   return x * k + y * c - ra;
 }
-float sdBody(vec2 p){ return smin(belt(p, vec2(9.43, 19.), 6.5, vec2(22.92, 18.2), 7.3), length(p - vec2(16.69, 14.48)) - 8.6, 1.3); }
+float sdBody(vec2 p){ return smin(belt(p, vec2(9.1, 19.5), 6.5, vec2(22.5, 19.1), 6.9), length(p - vec2(15.7, 14.5)) - 8.6, 1.3); }
 // Drops that leave it and come back: x, y, radius.
 vec3 drop1(){ return vec3(27.6 + 1.5 * sin(uT * .37), 8.6 - 1.3 * sin(uT * .37), 1.25); }
 vec3 drop2(){ return vec3(29.9 + 1.1 * sin(uT * .29 + 2.), 5.2 - .7 * sin(uT * .29 + 2.), .7); }
@@ -194,8 +194,8 @@ float curve(vec2 q){
 }
 float sdPrompt(vec2 q, float cursor){
   vec2 p = mark(q);
-  float d = smin(seg(p, vec2(11.5, 14.5), vec2(15.5, 18.)), seg(p, vec2(15.5, 18.), vec2(11.5, 21.5)), .5);
-  return ((cursor > .5 ? seg(p, vec2(17.5, 21.5), vec2(21.5, 21.5)) : d) - 1.2) * K;
+  float d = smin(seg(p, vec2(11.7, 13.4), vec2(15.6, 17.1)), seg(p, vec2(15.6, 17.1), vec2(11.7, 20.8)), .5);
+  return ((cursor > .5 ? seg(p, vec2(17.8, 20.8), vec2(21.7, 20.8)) : d) - 1.3) * K;
 }
 vec2 gPrompt(vec2 q, float c){
   const vec2 e = vec2(.6, 0.);
