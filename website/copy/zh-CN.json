@@ -3824,7 +3824,8 @@
                 "list",
                 [
                   "远端机器不持有账号的任何凭据。它读取包和运行程序、写回日志和结果，用的是四个一小时内有效的地址。",
-                  "文件放在私有桶 `nshc-farm-<账号>-<区域>` 里，首次使用时创建。桶里的文件一天后过期。",
+                  "文件放在私有桶 `nshc-farm-<账号>-<区域>` 里，首次使用时创建并通过 `--expected-bucket-owner` 校验归属。桶里的文件一天后过期。",
+                  "远端主机会按项目或上级目录（至 `.git` 为止）的 `.nsh_version`（缺失时回退到本机 `nsh --version`）直接从 GitHub Releases 下载对应版本的 `nsh` 归档及 `.sha256` 文件做 SHA-256 校验，并对辅助归档（`ubuntu-base`、`patchelf`、Android `cmdline-tools`）校验固定 SHA-256 摘要。",
                   "后端监听设备旁边那台机器的回环地址。手机经 `adb reverse` 访问它。",
                   "一次运行最长 40 分钟。不管命令发生什么，机器稍晚都会自己关机；中断命令会删除机器。"
                 ]
@@ -4490,7 +4491,7 @@
               ],
               [
                 "p",
-                "集合的类型按 PascalCase 命名：`todos` 对应 `Todos`，`audit_notes` 对应 `AuditNotes`。`Create` 类型里布尔字段是可选的，字符串都是必填的，包括允许为空的字符串。"
+                "集合的类型按 PascalCase 命名：`todos` 对应 `Todos`，`audit_notes` 对应 `AuditNotes`。`Create` 类型里有默认值的字段（布尔字段以及 `min` 为 `0` 的字符串）是可选的（`?`），其余字符串为必填。"
               ],
               [
                 "p",
@@ -4518,11 +4519,11 @@
           },
           {
             "id": "configure",
-            "title": "运行时换一个入口",
+            "title": "运行时切换入口或会话存储",
             "blocks": [
               [
                 "p",
-                "`configure({ endpoint })` 让客户端改为访问同一个应用的另一个入口。适用于每个使用者自己运行后端、登录时填写地址的应用。"
+                "`configure({ endpoint?, storage? })` 可在运行时切换同一应用的另一个入口（适用于每个使用者自己运行后端的应用），或替换保存会话令牌的 `SessionStorage`（例如接入平台钥匙串/安全存储封装，而无需向 `generated/cloud.ts` 引入任何外部依赖）。"
               ],
               [
                 "code",
@@ -4532,8 +4533,9 @@
                 "list",
                 [
                   "传入一个来源：`https://host` 或 `https://host:port`。其他写法会抛出 `CloudError`，错误码 `invalid`。传 `''` 回到编进去的地址。",
+                  "传入实现 `SessionStorage`（`getItem`、`setItem`、`removeItem`，支持同步与异步）的 `storage` 即可替代 `nsh` 默认的 `Storage`。省略任一项时保持其当前配置不变。",
                   "每个入口在设备上有各自的会话。令牌只发给签发它的入口，切回某个入口时它的会话还在。",
-                  "切换时尚未返回的调用以 `unauthenticated` 失败，它的应答不会被使用。",
+                  "切换入口或存储时尚未返回的调用以 `unauthenticated` 失败，它的应答不会被使用。",
                   "走 `http` 时，会话令牌在网络上是明文。只用于你所在的这台机器。",
                   "Web 构建只能调用在 [origins](doc:protocol/browsers) 里列出了页面来源的入口。在所有宿主上，nsh 只放行 `nsh.json` 允许的主机，所以让使用者自己填地址的应用要在那里放开。"
                 ]
@@ -4900,16 +4902,18 @@
                   ],
                   [
                     "见[通用约定](doc:cli#conventions)。"
+                  ],
+                  [
+                    "将请求与周期健康检查写入 GreptimeDB，供 [GrepDash](doc:watch/grepdash) 查看。"
+                  ],
+                  [
+                    "GreptimeDB 地址（默认 `http://localhost:4000`，可用 `?db=<库名>` 指定库），或传 `off` 关闭。"
                   ]
                 ]
               ],
               [
                 "note",
                 "`dev` 只创建替身。如果这种目标在当前 shell 里是真实资源（设了 `NSHC_CF_REMOTE=1`、`NSHC_AWS_REMOTE=1` 或 `NSHC_PG_URL`），它在创建任何东西之前就停下。"
-              ],
-              [
-                "p",
-                "加上 `--watch` 还会为 GrepDash 记录请求和检查结果，见 [Watch](doc:watch/grepdash)。"
               ]
             ]
           },
@@ -5002,6 +5006,12 @@
                   ],
                   [
                     "让每个验证码都是这 6 位数字。不写的话验证码随机生成，打印在终端里。"
+                  ],
+                  [
+                    "将请求与周期健康检查写入 GreptimeDB，供 [GrepDash](doc:watch/grepdash) 查看。"
+                  ],
+                  [
+                    "GreptimeDB 地址（默认 `http://localhost:4000`，可用 `?db=<库名>` 指定库），或传 `off` 关闭。"
                   ]
                 ]
               ],

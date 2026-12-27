@@ -113,9 +113,12 @@ With `NSHC_AWS_REMOTE=1`, in the account the `aws` command line uses:
 | `android` | a phone of AWS Device Farm (`us-west-2`), `--device <name>` to choose | one run, metered by the minute |
 
 The machines hold no credentials: they read the bundle and write their log and result through addresses that work
-for an hour, in a private bucket (`nshc-farm-<account>-<region>`) whose files are deleted after a day. The backend is
-on the machine next to the device, so no entry is deployed and the sign-in code never leaves that machine; a phone
-reaches it through `adb reverse`. `--here` keeps every device on this machine.
+for an hour, in a private bucket (`nshc-farm-<account>-<region>`) whose files are deleted after a day. Remote hosts
+install the `nsh` release pinned in `.nsh_version` (in the project or an ancestor up to `.git`, falling back to the
+local `nsh --version`) directly from GitHub Releases with SHA-256 verification, and verify helper archives
+(`ubuntu-base`, `patchelf`, Android `cmdline-tools`) against pinned SHA-256 digests. The backend is on the machine
+next to the device, so no entry is deployed and the sign-in code never leaves that machine; a phone reaches it
+through `adb reverse`. `--here` keeps every device on this machine.
 
 ## Is the app up
 

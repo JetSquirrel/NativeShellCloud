@@ -167,11 +167,11 @@ flowchart TD
 
 沿用 Amplify 的同仓、声明式体验。nshc 只解析允许的 TS 声明，不在持有部署权限的进程中执行项目脚本。生成类型、客户端及目标原生 IaC。SQL、索引、权限与不可变迁移文件可审计，日常开发默认隐藏。历史按目标冻结，不能拿 D1 的 SQL 文件直接交给 PostgreSQL。首次引入另一目标时按同一模型版本生成该平台的基线，记录在发布产物中。
 
-**客户端通道**　`generated/cloud.ts` 在应用内运行，只用所有目标都有的三样东西：全局 `fetch`、`crypto` 和 nsh 的 `Storage`。不使用 `host.call`：nsh 规定没有外层应用承载时该调用失败，独立安装的原生应用因此用不了宿主方案。每个请求带 `Authorization: Bearer <令牌>`，不使用 Cookie，所以没有跨站请求伪造的入口。Web 产物默认与 API 同源，入口不发 CORS 头；托管在别处的 Web 产物要在 `cloud.ts` 的 `origins` 里逐个列出来源，入口只对名单内的来源应答跨域请求，不支持通配符（`docs/protocol.md` 的 “Other origins”）。自托管的应用用 `configure({ endpoint })` 在运行时指定入口，每个入口的会话分开保存，令牌只发给签发它的入口。禁止通用 URL 代理、原始 SQL 与导出令牌。
+**客户端通道**　`generated/cloud.ts` 在应用内运行，只用所有目标都有的三样东西：全局 `fetch`、`crypto` 和 nsh 的 `Storage`。不使用 `host.call`：nsh 规定没有外层应用承载时该调用失败，独立安装的原生应用因此用不了宿主方案。每个请求带 `Authorization: Bearer <令牌>`，不使用 Cookie，所以没有跨站请求伪造的入口。Web 产物默认与 API 同源，入口不发 CORS 头；托管在别处的 Web 产物要在 `cloud.ts` 的 `origins` 里逐个列出来源，入口只对名单内的来源应答跨域请求，不支持通配符（`docs/protocol.md` 的 “Other origins”）。自托管的应用用 `configure({ endpoint, storage })` 在运行时指定入口或自定义 `SessionStorage`，每个入口的会话分开保存，令牌只发给签发它的入口。禁止通用 URL 代理、原始 SQL 与导出令牌。
 
 `nsh.json` 的 `capabilities.network.hosts` 只列入口域名。nsh 按这份白名单放行请求，名单外的地址发不出去（已实测）。
 
-**会话**　登录成功后 Worker 返回一个随机令牌，有效期 30 天，服务端只存它的 SHA-256。客户端把令牌存进 `Storage`。`Storage` 是普通键值存储，不是系统钥匙串：nsh 核心目前没有安全存储接口，原生端的令牌以明文留在应用数据里。要进钥匙串需另写 nshm 原生模块，列为后续项。
+**会话**　登录成功后 Worker 返回一个随机令牌，有效期 30 天，服务端只存它的 SHA-256。客户端默认把令牌存进 `nsh` 的 `Storage`（普通键值存储，不引入任何外部依赖），同时导出 `SessionStorage` 接口并支持通过 `configure({ storage })` 接入平台钥匙串/安全存储封装（支持同步与异步实现）。
 
 **退出与换账号**　`signOut` 先清本机会话，再通知服务端作废令牌；离线时本机照样退出。退出后发出的请求返回 401；退出时仍在途的响应被丢弃，不会把旧会话写回来。两端验收同一组用例：退出后私有请求返回 401；A 退出、B 登录后界面不出现 A 的迟到响应。
 
