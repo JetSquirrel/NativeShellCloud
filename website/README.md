@@ -78,7 +78,8 @@ read as one family:
   Hierarchy comes from type, hairlines and surface depth.
 - Bands are full-bleed sections separated by a hairline. A heading stands alone: no small label above it, and one
   scale for every band.
-- Every button is a glass pill like the pictures: citrus for the main action, clear for the other one. It is plain CSS
+- Every button is a flat glass pill: citrus for the main action, clear for the other one. Light sits on two corners of
+  the edge, as on the cloud; no gloss on the face and no full ring (that is nsh.dev's button). It is plain CSS
   (end of `assets/site.css`), so it looks the same without WebGL.
 - Beside a longer list, the code stays in view (sticky) on a wide, tall window.
 - Small text uses `--faint`, which keeps 4.5:1 on every ground. Do not lighten it.
