@@ -64,12 +64,14 @@ func Open(c Config) (*sql.DB, error) {
 
 type connector struct{ c Config }
 
+var defaultHTTPClient = &http.Client{Timeout: 60 * time.Second}
+
 func (k connector) Driver() driver.Driver { return drv{} }
 func (k connector) Connect(context.Context) (driver.Conn, error) {
 	return &conn{
 		url:   k.c.Origin() + "/client/v4/accounts/" + k.c.Account + "/d1/database/" + k.c.Database + "/raw",
 		token: k.c.Token,
-		http:  &http.Client{Timeout: 60 * time.Second},
+		http:  defaultHTTPClient,
 	}, nil
 }
 
@@ -88,6 +90,7 @@ type conn struct {
 	url, token string
 	http       *http.Client
 	inTx       bool
+	txCtx      context.Context
 	pending    []stmt
 	results    []*result
 }
@@ -215,34 +218,43 @@ func (c *conn) Prepare(q string) (driver.Stmt, error) { return &prepared{c, q}, 
 func (c *conn) Close() error                          { return nil }
 func (c *conn) Begin() (driver.Tx, error)             { return c.BeginTx(context.Background(), driver.TxOptions{}) }
 
-func (c *conn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+func (c *conn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.Tx, error) {
 	if c.inTx {
 		return nil, errors.New("d1http: nested transaction")
 	}
-	c.inTx, c.pending, c.results = true, nil, nil
+	c.inTx, c.txCtx, c.pending, c.results = true, ctx, nil, nil
 	return c, nil
 }
 
 func (c *conn) Commit() error {
-	pending, results := c.pending, c.results
-	c.inTx, c.pending, c.results = false, nil, nil
+	pending, results, ctx := c.pending, c.results, c.txCtx
+	c.inTx, c.txCtx, c.pending, c.results = false, nil, nil, nil
 	if len(pending) == 0 {
 		return nil
 	}
-	sets, err := c.send(context.Background(), map[string]any{"batch": pending})
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	sets, err := c.send(ctx, map[string]any{"batch": pending})
 	if err != nil {
 		return err
 	}
-	for i, s := range sets {
-		if i < len(results) {
+	switch {
+	case len(sets) == len(results):
+		for i, s := range sets {
 			results[i].changes, results[i].lastID = s.Meta.Changes, s.Meta.LastRowID
+		}
+	case len(results) == 1:
+		for _, s := range sets {
+			results[0].changes += s.Meta.Changes
+			results[0].lastID = s.Meta.LastRowID
 		}
 	}
 	return nil
 }
 
 func (c *conn) Rollback() error {
-	c.inTx, c.pending, c.results = false, nil, nil
+	c.inTx, c.txCtx, c.pending, c.results = false, nil, nil, nil
 	return nil
 }
 
@@ -336,7 +348,7 @@ func CreateDatabase(ctx context.Context, c Config, name string) (string, error) 
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	res, err := defaultHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("d1http: %w", err)
 	}
@@ -350,7 +362,7 @@ func CreateDatabase(ctx context.Context, c Config, name string) (string, error) 
 			UUID string `json:"uuid"`
 		} `json:"result"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || !out.Success || out.Result.UUID == "" {
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&out); err != nil || !out.Success || out.Result.UUID == "" {
 		msg := fmt.Sprintf("HTTP %d", res.StatusCode)
 		if len(out.Errors) > 0 {
 			msg = out.Errors[0].Message

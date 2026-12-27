@@ -124,53 +124,62 @@ func (d *D1Local) Export(ctx context.Context) (*Snapshot, error) {
 	if err := d.db.QueryRowContext(ctx, `SELECT value FROM _nshc_meta WHERE key = 'model_digest'`).Scan(&s.ModelDigest); err != nil {
 		return nil, err
 	}
-	rows, err := d.db.QueryContext(ctx, `SELECT id, coalesce(email, ''), status, probe, created_at FROM _nshc_app_users ORDER BY id`)
+	users, err := d.users(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var u AppUser
-		if err := rows.Scan(&u.ID, &u.Email, &u.Status, &u.Probe, &u.CreatedAt); err != nil {
-			return nil, err
-		}
-		s.Users = append(s.Users, u)
-	}
-	rows.Close()
-	rows, err = d.db.QueryContext(ctx, `SELECT provider, subject, app_user_id, created_at FROM _nshc_identities ORDER BY provider, subject`)
-	if err != nil {
+	s.Users = users
+	if err := d.exportIdentities(ctx, s); err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var i IdentityRow
-		if err := rows.Scan(&i.Provider, &i.Subject, &i.AppUserID, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		s.Identities = append(s.Identities, i)
-	}
-	rows.Close()
 	for ci := range d.app.Collections {
-		c := &d.app.Collections[ci]
-		cols := []string{"id", "owner_id", "request_id", "request_hash", "created_at", "updated_at"}
-		for _, f := range c.Fields {
-			cols = append(cols, `"`+f.Name+`"`)
-		}
-		rows, err := d.db.QueryContext(ctx, fmt.Sprintf(`SELECT %s FROM %q ORDER BY id`, strings.Join(cols, ", "), c.Name))
-		if err != nil {
+		if err := d.exportCollection(ctx, &d.app.Collections[ci], s); err != nil {
 			return nil, err
 		}
-		var out []Record
-		for rows.Next() {
-			r, err := scanD1(c, rows, true)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, r)
-		}
-		rows.Close()
-		s.Data[c.Name] = out
 	}
 	s.Sort()
 	return s, nil
+}
+
+func (d *D1Local) exportIdentities(ctx context.Context, s *Snapshot) error {
+	rows, err := d.db.QueryContext(ctx, `SELECT provider, subject, app_user_id, created_at FROM _nshc_identities ORDER BY provider, subject`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var i IdentityRow
+		if err := rows.Scan(&i.Provider, &i.Subject, &i.AppUserID, &i.CreatedAt); err != nil {
+			return err
+		}
+		s.Identities = append(s.Identities, i)
+	}
+	return rows.Err()
+}
+
+func (d *D1Local) exportCollection(ctx context.Context, c *model.Collection, s *Snapshot) error {
+	cols := []string{"id", "owner_id", "request_id", "request_hash", "created_at", "updated_at"}
+	for _, f := range c.Fields {
+		cols = append(cols, `"`+f.Name+`"`)
+	}
+	rows, err := d.db.QueryContext(ctx, fmt.Sprintf(`SELECT %s FROM %q ORDER BY id`, strings.Join(cols, ", "), c.Name))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var out []Record
+	for rows.Next() {
+		r, err := scanD1(c, rows, true)
+		if err != nil {
+			return err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.Data[c.Name] = out
+	return nil
 }
 
 type scanner interface{ Scan(...any) error }
@@ -271,11 +280,20 @@ func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
 }
 
 func (d *D1Local) users(ctx context.Context) ([]AppUser, error) {
-	s, err := d.Export(ctx)
+	rows, err := d.db.QueryContext(ctx, `SELECT id, coalesce(email, ''), status, probe, created_at FROM _nshc_app_users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
-	return s.Users, nil
+	defer rows.Close()
+	var out []AppUser
+	for rows.Next() {
+		var u AppUser
+		if err := rows.Scan(&u.ID, &u.Email, &u.Status, &u.Probe, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 func (d *D1Local) PlanMembers(ctx context.Context, emails []string) (MemberDiff, error) {
@@ -552,6 +570,9 @@ func (d *D1Local) Update(ctx context.Context, id *Identity, coll, recID string, 
 		if _, ok := patch[f.Name]; ok {
 			names = append(names, f.Name)
 		}
+	}
+	if len(names) == 0 {
+		return Record{}, apiErr(400, "invalid", "no fields to update")
 	}
 	var args []any
 	for _, n := range names {

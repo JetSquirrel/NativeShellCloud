@@ -164,6 +164,20 @@ func TestEntryFunctionConforms(t *testing.T) {
 	if !found {
 		t.Errorf("no frozen-write check passed: %+v", rs)
 	}
+
+	// A moved end refuses the write and names the new location.
+	must(p.SetState(ctx, backend.StateMoved, "https://next.example.com"))
+	rs = conformance.Run(ctx, options(app, srv.URL, floor))
+	if n := conformance.Failed(rs); n != 0 {
+		t.Errorf("%d checks failed on a moved end: %+v", n, rs)
+	}
+	foundMoved := false
+	for _, r := range rs {
+		foundMoved = foundMoved || (r.OK && r.Name == "a write while moved is 409 moved")
+	}
+	if !foundMoved {
+		t.Errorf("no moved-write check passed: %+v", rs)
+	}
 }
 
 // An entry that breaks the protocol is reported, check by check.

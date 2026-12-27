@@ -253,6 +253,13 @@ func Run(ctx context.Context, o Options) []Result {
 	if c := o.Collection; c != nil {
 		a = r.call("GET", "/api/"+c.Name, nil, "")
 		r.check("a collection without a token is 401 unauthenticated", a.is(401, "unauthenticated"), a)
+		a = r.call("POST", "/api/"+c.Name, map[string]any{"request_id": "anon", "fields": map[string]any{}}, "")
+		r.check("creating without a token is 401 unauthenticated", a.is(401, "unauthenticated"), a)
+		ghost := "00000000-0000-4000-8000-000000000000"
+		a = r.call("PATCH", "/api/"+c.Name+"/"+ghost, map[string]any{}, "")
+		r.check("updating without a token is 401 unauthenticated", a.is(401, "unauthenticated"), a)
+		a = r.call("DELETE", "/api/"+c.Name+"/"+ghost, nil, "")
+		r.check("deleting without a token is 401 unauthenticated", a.is(401, "unauthenticated"), a)
 	}
 
 	// ---------- sign-in ----------
@@ -405,6 +412,8 @@ func (r *run) data(c *model.Collection, token, state string) {
 		}
 		r.check("update takes a flat field object and returns the record", same, a)
 	}
+	a = r.call("PATCH", path+"/"+id, map[string]any{}, token)
+	r.check("update with no fields is 400 invalid", a.is(400, "invalid"), a)
 	ghost := "00000000-0000-4000-8000-" + random(6)
 	a = r.call("PATCH", path+"/"+ghost, fields, token)
 	r.check("update of a record that is not the member's is 404 not_found_or_forbidden", a.is(404, "not_found_or_forbidden"), a)
