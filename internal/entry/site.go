@@ -29,6 +29,24 @@ import (
 var siteTypes = map[string]string{
 	".ico": "image/x-icon", ".woff": "font/woff", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 	".webmanifest": "application/manifest+json", ".map": "application/json", ".xml": "application/xml",
+	// Not left to the host's table, which differs between a Mac and a container.
+	".sh": "text/x-sh; charset=utf-8",
+}
+
+// ServeSiteFile answers r with a file of the site (or the redirect to its
+// canonical address) and reports whether it did.
+func ServeSiteFile(site fs.FS, w http.ResponseWriter, r *http.Request) bool {
+	return serveSite(site, w, r)
+}
+
+// SiteHandler serves the site alone: a file, or else the nearest 404 page.
+func SiteHandler(site fs.FS) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if serveSite(site, w, r) || serveNotFound(site, w, r) {
+			return
+		}
+		http.NotFound(w, r)
+	})
 }
 
 func isFile(site fs.FS, name string) bool {

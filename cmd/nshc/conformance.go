@@ -51,19 +51,31 @@ func cmdConformance(ctx context.Context, dir string, args []string) error {
 	// a project the sign-in checks still run.
 	if app, err := model.LoadFile(filepath.Join(dir, "cloud.ts")); err == nil {
 		o.Site = app.Site != nil
-		if len(app.Collections) > 0 {
-			o.Collection = &app.Collections[0]
+		for i := range app.Collections {
+			if c := &app.Collections[i]; c.Storage != nil {
+				if o.Storage == nil {
+					o.Storage = c
+				}
+			} else if o.Collection == nil {
+				o.Collection = c
+			}
 		}
 		if *coll != "" {
-			if o.Collection = app.Collection(*coll); o.Collection == nil {
+			c := app.Collection(*coll)
+			switch {
+			case c == nil:
 				return fmt.Errorf("unknown collection %q", *coll)
+			case c.Storage != nil:
+				o.Collection, o.Storage = nil, c
+			default:
+				o.Collection, o.Storage = c, nil
 			}
 		}
 	} else if *coll != "" || *write {
 		return fmt.Errorf("the data checks need the app's cloud.ts (run with -C <project>): %w", err)
 	}
 	if *write {
-		fmt.Printf("writes allowed: one record is created, changed and deleted on %s\n", o.Origin)
+		fmt.Printf("writes allowed: one record is created, changed and deleted on %s, and one small file if the app has a storage\n", o.Origin)
 	}
 	rs := conformance.Run(ctx, o)
 	passed, skipped := 0, 0

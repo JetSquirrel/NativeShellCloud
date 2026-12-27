@@ -13,6 +13,7 @@ const (
 	nNumber
 	nBool
 	nObject
+	nArray // items are in args
 	nMember
 	nCall
 )
@@ -192,6 +193,23 @@ func (p *parser) parsePrimary() (*node, error) {
 	case tPunct:
 		if t.text == "{" {
 			return p.parseObject(t.pos)
+		}
+		if t.text == "[" {
+			arr := &node{kind: nArray, pos: t.pos}
+			for !p.isPunct("]") {
+				v, err := p.parseExpr()
+				if err != nil {
+					return nil, err
+				}
+				arr.args = append(arr.args, v)
+				if p.isPunct(",") {
+					p.next()
+				} else if !p.isPunct("]") {
+					return nil, p.errf(p.peek().pos, "expected `,` or `]`")
+				}
+			}
+			p.next()
+			return arr, nil
 		}
 	}
 	return nil, p.errf(t.pos, "unexpected %q", t.text)

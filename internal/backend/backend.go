@@ -51,6 +51,16 @@ type AuthStore interface {
 	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
+// Session is one signed-in session as an entry keeps it: the hash of the
+// token, never the token. Both entries hash the same way, so a session
+// copied to another target is good there.
+type Session struct {
+	TokenHash string
+	Email     string
+	ExpiresAt int64 // UTC ms
+	CreatedAt int64
+}
+
 // Record is the portable form of one row (RFC §05 data format).
 type Record struct {
 	ID        string `json:"id"`
@@ -132,10 +142,24 @@ func apiErr(status int, code, detail string) *APIError {
 	return &APIError{Status: status, Code: code, Detail: detail}
 }
 
+// Cursor is a place in the order of List: that of a record.
+type Cursor struct {
+	CreatedAt int64
+	ID        string
+}
+
+// PageSize is the most records one List answers, oldest first.
+const PageSize = 500
+
 // API is the end-user surface: what a host can do with a session.
 type API interface {
 	SignIn(ctx context.Context, id *Identity) error
+	// List returns the caller's oldest records, one page (PageSize) at most.
 	List(ctx context.Context, id *Identity, coll string) ([]Record, error)
+	// ListAfter is List from a cursor on, the record there not included.
+	ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error)
+	// Get returns one record of the caller's, or 404 not_found_or_forbidden.
+	Get(ctx context.Context, id *Identity, coll, recID string) (Record, error)
 	Create(ctx context.Context, id *Identity, coll string, fields map[string]any, requestID string) (Record, error)
 	Update(ctx context.Context, id *Identity, coll, recID string, patch map[string]any) (Record, error)
 	Delete(ctx context.Context, id *Identity, coll, recID string) error
@@ -177,6 +201,10 @@ type Backend interface {
 	ApplyMembers(ctx context.Context, d MemberDiff) error
 	AddProbe(ctx context.Context, id *Identity) error
 	RemoveProbes(ctx context.Context) (rows int, err error)
+	// Sessions returns the sessions that have not expired at now (UTC ms).
+	Sessions(ctx context.Context, now int64) ([]Session, error)
+	// AddSessions stores sessions; one that is already there is left alone.
+	AddSessions(ctx context.Context, ss []Session) error
 	API() API
 	Close() error
 }

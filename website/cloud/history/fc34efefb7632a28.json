@@ -1,0 +1,22 @@
+{
+  "auth": "email_otp",
+  "collections": [
+    {
+      "name": "notes",
+      "access": "owner",
+      "enforce": "app",
+      "fields": [
+        {
+          "name": "text",
+          "type": "string",
+          "trim": true,
+          "min": 1,
+          "max": 200
+        }
+      ]
+    }
+  ],
+  "site": {
+    "dir": "dist"
+  }
+}

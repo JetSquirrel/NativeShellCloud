@@ -26,14 +26,22 @@ func (cf) IdentityKind() string { return "cf" }
 
 func (cf) Caps() model.CapSet {
 	return model.CapSet{
-		Caps: []string{model.CapEmailOTP, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite},
+		Caps: []string{model.CapEmailOTP, model.CapSignup, model.CapOwnerApp, model.CapString, model.CapBoolean, model.CapSite, model.CapStorage},
 		Why: map[string]string{
 			model.CapOwnerRLS: "D1 has no row-level security; isolation on CF is enforced by the generated Worker only",
 		},
+		Native: map[string]string{"auth": "Email Service", "collection": "D1", "storage": "R2", "site": "Workers static assets", "api": "Worker"},
 	}
 }
 
 func (cf) Real(c Credentials) bool { return c.Lookup("", KeyCFRemote) == "1" }
+
+func (p cf) filesIn(c Credentials) string {
+	if p.Real(c) {
+		return filesR2
+	}
+	return filesDir
+}
 
 func (p cf) Label(c Credentials) string {
 	if p.Real(c) {
@@ -42,7 +50,7 @@ func (p cf) Label(c Credentials) string {
 	return "D1 (local SQLite stand-in)"
 }
 
-func (cf) RealNote() string {
+func (cf) RealNote(Credentials) string {
 	return "D1 and the Worker in the Cloudflare account — nshc deploys both, and attaches the project's endpoint as a custom domain"
 }
 

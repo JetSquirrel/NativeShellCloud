@@ -43,6 +43,8 @@ func (s *stubBackend) SessionEmail(context.Context, string, int64) (string, bool
 	return "a@x.io", true, nil
 }
 func (s *stubBackend) DeleteSession(context.Context, string) error { return nil }
+func (s *stubBackend) Sessions(context.Context, int64) ([]backend.Session, error) { return nil, nil }
+func (s *stubBackend) AddSessions(context.Context, []backend.Session) error { return nil }
 
 func TestEntryParityAndValidation(t *testing.T) {
 	b := &stubBackend{state: backend.StateMoved, moved: "https://new.example"}

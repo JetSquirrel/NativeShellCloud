@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -100,6 +101,41 @@ func TestNormalizeMatchesJSTrim(t *testing.T) {
 	}
 }
 
+func TestSignup(t *testing.T) {
+	parse := func(auth string) (*App, error) {
+		return Parse("cloud.ts", strings.Replace(todoTS, "auth.emailOTP()", auth, 1))
+	}
+	members, err := parse("auth.emailOTP()")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := parse("auth.emailOTP({ signup: 'members' })")
+	if err != nil || same.OpenSignup() || members.OpenSignup() {
+		t.Fatalf("members is the default: %v", err)
+	}
+	open, err := parse("auth.emailOTP({ signup: 'open' })")
+	if err != nil || !open.OpenSignup() {
+		t.Fatalf("signup open: %v", err)
+	}
+	if open.Digest() != members.Digest() {
+		t.Error("who may join is not part of the data model: the digest must not change")
+	}
+	if _, ok := members.Required()[CapSignup]; ok {
+		t.Error("a members-only app must not ask for the sign-up capability")
+	}
+	bl, err := open.Check([]string{"no"}, func(string) (CapSet, bool) {
+		return CapSet{Caps: []string{CapEmailOTP, CapOwnerApp, CapString, CapBoolean}}, true
+	})
+	if err != nil || len(bl) != 1 || bl[0].Cap != CapSignup {
+		t.Errorf("blockers: %v %v", bl, err)
+	}
+	for _, bad := range []string{"auth.emailOTP({ signup: 'everyone' })", "auth.emailOTP({ signup: true })", "auth.emailOTP({ open: 'open' })", "auth.emailOTP('open')", "auth.emailOTP({}, {})"} {
+		if _, err := parse(bad); err == nil {
+			t.Errorf("%s: accepted", bad)
+		}
+	}
+}
+
 func TestReservedCollectionName(t *testing.T) {
 	src := "import { app, auth, collection, field } from 'nsh-cloud'\nexport default app({ auth: auth.emailOTP(), session: collection({ title: field.string().max(10) }).owner() })\n"
 	_, err := Parse("cloud.ts", src)
@@ -180,5 +216,53 @@ export default app({
 	}
 	if _, err := Evolution(old, next); err == nil || !strings.Contains(err.Error(), "reordered") {
 		t.Fatalf("expected reorder error, got %v", err)
+	}
+}
+
+func TestOrigins(t *testing.T) {
+	with := func(list string) string {
+		return strings.Replace(todoTS, "auth: auth.emailOTP(),", "auth: auth.emailOTP(),\n  origins: "+list+",", 1)
+	}
+	plain, err := Parse("cloud.ts", todoTS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := Parse("cloud.ts", with("['https://app.example.com', 'http://localhost:5173', 'https://b.example.com:8443',]"))
+	if err != nil || len(a.Origins) != 3 || a.Origins[1] != "http://localhost:5173" {
+		t.Fatalf("app with origins: %+v %v", a, err)
+	}
+	// Who may call the entry is a setting of the entry, not of the data.
+	if a.Digest() != plain.Digest() {
+		t.Error("origins changed the model digest")
+	}
+	if e, err := Parse("cloud.ts", with("[]")); err != nil || len(e.Origins) != 0 {
+		t.Errorf("empty list: %+v %v", e, err)
+	}
+	for _, list := range []string{
+		"'https://app.example.com'",          // not a list
+		"['*']", "['https://*.example.com']", // wildcards
+		"['https://app.example.com/']",               // a path
+		"['https://app.example.com/app']",            //
+		"['https://app.example.com?x=1']",            //
+		"['app.example.com']",                        // no scheme
+		"['ftp://app.example.com']",                  //
+		"['https://App.example.com']",                // not as a browser sends it
+		"['https://app.example.com:443']",            // default port
+		"['http://localhost:80']",                    //
+		"['http://app.example.com']",                 // plain http off this machine
+		"['https://u:p@app.example.com']",            //
+		"['https://a.example', 'https://a.example']", // twice
+		"[1]", "[field.string()]",
+	} {
+		if _, err := Parse("cloud.ts", with(list)); err == nil {
+			t.Errorf("origins: %s accepted", list)
+		}
+	}
+	many := make([]string, MaxOrigins+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("'https://a%d.example'", i)
+	}
+	if _, err := Parse("cloud.ts", with("["+strings.Join(many, ", ")+"]")); err == nil {
+		t.Errorf("%d origins accepted", len(many))
 	}
 }

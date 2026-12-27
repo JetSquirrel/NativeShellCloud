@@ -3,9 +3,14 @@
 //
 //	NSHC_MODEL         the app model (generated/model.json), as JSON
 //	NSHC_DATABASE_URL  PostgreSQL DSN of the target, with the nshc_entry role
-//	NSHC_MAIL_FROM     verified SES sender; with NSHC_MAIL_REGION and NSHC_APP_NAME
+//	NSHC_DYNAMO_TABLE  instead of a DSN: the DynamoDB table of the target, in
+//	                   the function's own region and reached with its role
+//	NSHC_MAIL_FROM     sender of sign-in codes: through SES (NSHC_MAIL_REGION), or
+//	                   through the mail server of NSHC_SMTP_URL when that is set
+//	NSHC_SITE_DIR      directory of the app's site, if it has one
 //
-// Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it listens on NSHC_ADDR, for tests.
+// Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it is an HTTP server on
+// NSHC_ADDR: that is how it runs in a container, and in tests.
 package main
 
 import (
@@ -31,6 +36,7 @@ import (
 
 	"nshc/internal/backend"
 	"nshc/internal/entry"
+	"nshc/internal/files"
 	"nshc/internal/model"
 )
 
@@ -40,15 +46,30 @@ func main() {
 	if err := json.Unmarshal([]byte(os.Getenv("NSHC_MODEL")), &app); err != nil || app.Auth == "" {
 		log.Fatalf("NSHC_MODEL: not a model (%v)", err)
 	}
-	b, err := backend.OpenPG(ctx, &app, os.Getenv("NSHC_DATABASE_URL"))
+	var b backend.Backend
+	var err error
+	if table := os.Getenv("NSHC_DYNAMO_TABLE"); table != "" {
+		b, err = backend.OpenDynamo(ctx, &app, backend.DynamoConfig{Table: table, Endpoint: os.Getenv("NSHC_DDB_ENDPOINT")})
+	} else {
+		b, err = backend.OpenPG(ctx, &app, os.Getenv("NSHC_DATABASE_URL"))
+	}
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
-	o := entry.Options{StartFloor: entry.DefaultStartFloor}
+	o := entry.Options{StartFloor: entry.DefaultStartFloor, Origins: app.Origins, Storages: app.Storages()}
 	if from := os.Getenv("NSHC_MAIL_FROM"); from != "" {
-		o.Mail, err = sesMailer(ctx, from, os.Getenv("NSHC_MAIL_REGION"), os.Getenv("NSHC_APP_NAME"))
+		if smtpURL := os.Getenv("NSHC_SMTP_URL"); smtpURL != "" {
+			o.Mail, err = entry.SMTPMailer(smtpURL, from, os.Getenv("NSHC_APP_NAME"))
+		} else {
+			o.Mail, err = sesMailer(ctx, from, os.Getenv("NSHC_MAIL_REGION"), os.Getenv("NSHC_APP_NAME"))
+		}
 		if err != nil {
 			log.Fatalf("mail: %v", err)
+		}
+	}
+	if place := os.Getenv("NSHC_FILES"); place != "" {
+		if o.Files, err = files.At(ctx, place); err != nil {
+			log.Fatalf("NSHC_FILES: %v", err)
 		}
 	}
 	// The site's files travel in the deployment package.
@@ -120,18 +141,19 @@ func sesMailer(ctx context.Context, from, region, appName string) (entry.Mailer,
 		return nil, err
 	}
 	if appName == "" {
-		appName = "NSH Cloud"
+		appName = "Native Shell Cloud"
 	}
 	c := sesv2.NewFromConfig(cfg)
 	return func(ctx context.Context, to, code string) error {
 		// The code goes to the mailbox only: it is never logged.
+		subject, body := entry.CodeMail(appName, code)
 		_, err := c.SendEmail(ctx, &sesv2.SendEmailInput{
 			FromEmailAddress: aws.String(fmt.Sprintf("%s <%s>", appName, from)),
 			Destination:      &types.Destination{ToAddresses: []string{to}},
 			Content: &types.EmailContent{Simple: &types.Message{
-				Subject: &types.Content{Data: aws.String(appName + " 登录验证码 " + code), Charset: aws.String("UTF-8")},
+				Subject: &types.Content{Data: aws.String(subject), Charset: aws.String("UTF-8")},
 				Body: &types.Body{
-					Text: &types.Content{Data: aws.String("你的登录验证码是 " + code + "，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。"), Charset: aws.String("UTF-8")},
+					Text: &types.Content{Data: aws.String(body), Charset: aws.String("UTF-8")},
 				},
 			}},
 		})

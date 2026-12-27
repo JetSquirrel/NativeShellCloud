@@ -1,0 +1,3 @@
+`make build` puts the entry function here, for Linux, as `entry-arm64.gz` and `entry-amd64.gz`, before it builds
+nshc, which embeds this directory. The binaries are not committed. An nshc built without them deploys no Lambda
+and no container, and says so.

@@ -279,6 +279,40 @@ func (d *D1Local) Import(ctx context.Context, s *Snapshot) error {
 	return tx.Commit()
 }
 
+func (d *D1Local) Sessions(ctx context.Context, now int64) ([]Session, error) {
+	rows, err := d.db.QueryContext(ctx, `SELECT token_hash, email, expires_at, created_at FROM _nshc_sessions WHERE expires_at > ?1 ORDER BY token_hash`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.TokenHash, &s.Email, &s.ExpiresAt, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (d *D1Local) AddSessions(ctx context.Context, ss []Session) error {
+	if len(ss) == 0 {
+		return nil
+	}
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, s := range ss {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO _nshc_sessions (token_hash, email, expires_at, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (token_hash) DO NOTHING`, s.TokenHash, s.Email, s.ExpiresAt, s.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (d *D1Local) users(ctx context.Context) ([]AppUser, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT id, coalesce(email, ''), status, probe, created_at FROM _nshc_app_users ORDER BY id`)
 	if err != nil {
@@ -301,7 +335,13 @@ func (d *D1Local) PlanMembers(ctx context.Context, emails []string) (MemberDiff,
 	if err != nil {
 		return MemberDiff{}, err
 	}
-	return diffMembers(emails, us), nil
+	diff := diffMembers(emails, us)
+	if d.app.OpenSignup() {
+		// Whoever signed up is a member without being in the file, so the
+		// file says who is invited and not who has to go.
+		diff.Disable = nil
+	}
+	return diff, nil
 }
 
 func (d *D1Local) ApplyMembers(ctx context.Context, m MemberDiff) error {
@@ -430,6 +470,11 @@ func (d *D1Local) SignIn(ctx context.Context, id *Identity) error {
 			return err
 		}
 		defer tx.Rollback()
+		if d.app.OpenSignup() {
+			if _, err := tx.ExecContext(ctx, q.SignUp, NewUUID(), strings.ToLower(id.Email), NowMS()); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, q.BindIdentity, id.Subject, strings.ToLower(id.Email), NowMS()); err != nil {
 			return err
 		}
@@ -461,6 +506,10 @@ func (d *D1Local) coll(name string) (*model.Collection, error) {
 }
 
 func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return d.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (d *D1Local) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := d.coll(coll)
 	if err != nil {
 		return nil, err
@@ -469,7 +518,7 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).List, u.id, 500)
+	rows, err := d.db.QueryContext(ctx, gen.CFQueries(c).ListAfter, u.id, after.CreatedAt, after.ID, PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -484,6 +533,23 @@ func (d *D1Local) List(ctx context.Context, id *Identity, coll string) ([]Record
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func (d *D1Local) Get(ctx context.Context, id *Identity, coll, recID string) (Record, error) {
+	c, err := d.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	u, err := d.member(ctx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	r, err := scanD1(c, d.db.QueryRowContext(ctx, gen.CFQueries(c).ByID, u.id, recID), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, apiErr(404, "not_found_or_forbidden", "")
+	}
+	r.OwnerID = u.id
+	return r, err
 }
 
 func (d *D1Local) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {

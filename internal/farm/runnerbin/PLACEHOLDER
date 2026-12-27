@@ -1,0 +1,3 @@
+`make build` puts nshc-runner here, gzipped, for the systems `nshc farm` sends runs to (`runner-linux-amd64.gz`,
+`runner-windows-amd64.gz`), before it builds nshc, which embeds this directory. The binaries are not committed. An
+nshc built without them runs devices on this machine only, and says so.

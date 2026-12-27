@@ -14,10 +14,6 @@ import (
 	"nshc/internal/project"
 )
 
-type mapCreds map[string]string
-
-func (m mapCreds) Lookup(_, key string) string { return m[key] }
-
 func TestRegistryAndCheck(t *testing.T) {
 	kinds := Kinds()
 	if len(kinds) < 2 {

@@ -9,10 +9,11 @@ import (
 	"nshc/internal/provider"
 )
 
-// Destroy deletes a target that is not the write end: its database and what
-// the adapter deployed for it. The target's record stays, marked destroyed,
-// so its name is never given to another.
-func (e *Env) Destroy(ctx context.Context, name string) error {
+// Destroy deletes a target: its database and what the adapter deployed for
+// it. The target's record stays, marked destroyed, so its name is never
+// given to another. The write end holds the app's only live data, so it is
+// deleted only with writeEnd, which is how an app is taken down for good.
+func (e *Env) Destroy(ctx context.Context, name string, writeEnd bool) error {
 	unlock, err := e.lock("destroy")
 	if err != nil {
 		return err
@@ -24,11 +25,19 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 		return fmt.Errorf("no target named %s; run `nshc status`", name)
 	case t.Status == "destroyed":
 		return fmt.Errorf("%s was already destroyed", name)
-	case t.Name == e.S.Active || t.Status == "active":
-		return fmt.Errorf("%s is the write end; migrate away from it first", name)
+	case (t.Name == e.S.Active || t.Status == "active") && !writeEnd:
+		return fmt.Errorf("%s is the write end; migrate away from it first, or take the app down with --write-end", name)
+	case writeEnd && e.S.Active == "":
+		return fmt.Errorf("the project has no write end; %s is destroyed without --write-end", name)
+	case writeEnd && t.Name != e.S.Active:
+		return fmt.Errorf("%s is not the write end (%s is); --write-end is for that one only", name, e.S.Active)
 	}
 	if m := e.S.OpenMigration(); m != nil && (m.From == name || m.To == name) {
 		return fmt.Errorf("%s is part of unfinished migration %s; run `nshc migrate --abort` first", name, m.ID)
+	}
+	if w := e.S.Watch; writeEnd && w != nil {
+		// Left behind, it would check an app that is gone, and be billed for it.
+		return fmt.Errorf("the app is watched from AWS (%s, %s), about $%.2f a month; run `nshc watch disable` first", w.Name, w.Region, w.Monthly)
 	}
 	prov, err := provider.Get(t.Kind)
 	if err != nil {
@@ -43,9 +52,10 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 			records = fmt.Sprint(snap.Count())
 		}
 		b.Close()
+		// A preview is open by design and was never the app's data.
 		if serr != nil {
 			e.printf("! could not check live write state of %s: %v\n", name, serr)
-		} else if state == backend.StateOpen {
+		} else if state == backend.StateOpen && !writeEnd && t.Status != "preview" {
 			return fmt.Errorf("%s accepts writes (write state open); it was left alone", name)
 		}
 	} else {
@@ -54,6 +64,9 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 	res, err := prov.Resources(ctx, e.site(), t)
 	if err != nil {
 		return err
+	}
+	if f := provider.FilesResource(e.site(), t); f != "" {
+		res = append(res, f)
 	}
 	e.row("Destroy", "%s  %s  · %s · %s records", t.Name, e.label(t.Kind), t.Status, records)
 	for _, r := range res {
@@ -71,13 +84,24 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 			break
 		}
 	}
-	if !e.confirm("Delete " + name + "? This cannot be undone.") {
+	question := "Delete " + name + "? This cannot be undone."
+	if writeEnd {
+		e.printf("! %s is the write end. Its records and members are the app's only live copy, and the app stops working.\n", name)
+		question = "Take the app down and delete " + name + "? This cannot be undone."
+	}
+	if !e.confirm(question) {
 		return fmt.Errorf("cancelled; nothing was deleted")
 	}
 	if err := prov.Destroy(ctx, e.site(), t); err != nil {
 		return fmt.Errorf("%s was not destroyed, or only in part: %w", name, err)
 	}
+	if err := provider.DropFiles(ctx, e.site(), t); err != nil {
+		return fmt.Errorf("%s was destroyed except for its files: %w", name, err)
+	}
 	t.Status = "destroyed"
+	if writeEnd {
+		e.S.Active = ""
+	}
 	if err := e.save(); err != nil {
 		return err
 	}

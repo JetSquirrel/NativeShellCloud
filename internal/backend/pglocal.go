@@ -423,6 +423,40 @@ func (p *PGLocal) Import(ctx context.Context, s *Snapshot) error {
 	return tx.Commit(ctx)
 }
 
+func (p *PGLocal) Sessions(ctx context.Context, now int64) ([]Session, error) {
+	rows, err := p.pool.Query(ctx, `SELECT token_hash, email, expires_at, created_at FROM app_private.sessions WHERE expires_at > $1 ORDER BY token_hash`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.TokenHash, &s.Email, &s.ExpiresAt, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (p *PGLocal) AddSessions(ctx context.Context, ss []Session) error {
+	if len(ss) == 0 {
+		return nil
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, s := range ss {
+		if _, err := tx.Exec(ctx, `INSERT INTO app_private.sessions (token_hash, email, expires_at, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (token_hash) DO NOTHING`, s.TokenHash, s.Email, s.ExpiresAt, s.CreatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 func (p *PGLocal) PlanMembers(ctx context.Context, emails []string) (MemberDiff, error) {
 	us, err := p.users(ctx)
 	if err != nil {
@@ -635,6 +669,10 @@ func (p *PGLocal) coll(name string) (*model.Collection, error) {
 }
 
 func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record, error) {
+	return p.ListAfter(ctx, id, coll, Cursor{})
+}
+
+func (p *PGLocal) ListAfter(ctx context.Context, id *Identity, coll string, after Cursor) ([]Record, error) {
 	c, err := p.coll(coll)
 	if err != nil {
 		return nil, err
@@ -647,7 +685,11 @@ func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record
 			}
 		}
 		// No owner filter here on purpose: RLS is the only thing scoping rows.
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q ORDER BY created_at, id LIMIT 500`, p.cols(c), c.Name))
+		where, args := "", []any{}
+		if after != (Cursor{}) {
+			where, args = "WHERE (created_at, id) > ($1, $2::uuid)", []any{time.UnixMilli(after.CreatedAt), after.ID}
+		}
+		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q %s ORDER BY created_at, id LIMIT %d`, p.cols(c), c.Name, where, PageSize), args...)
 		if err != nil {
 			return err
 		}
@@ -662,6 +704,28 @@ func (p *PGLocal) List(ctx context.Context, id *Identity, coll string) ([]Record
 		return rows.Err()
 	})
 	return out, p.mapErr(ctx, id, err)
+}
+
+func (p *PGLocal) Get(ctx context.Context, id *Identity, coll, recID string) (Record, error) {
+	c, err := p.coll(coll)
+	if err != nil {
+		return Record{}, err
+	}
+	var r Record
+	err = p.AsUser(ctx, id, func(tx pgx.Tx) error {
+		if id != nil {
+			if err := p.memberCheck(ctx, tx); err != nil {
+				return err
+			}
+		}
+		var err error
+		r, err = scanPG(c, tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM public.%q WHERE id = $1`, p.cols(c), c.Name), recID), false)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apiErr(404, "not_found_or_forbidden", "")
+		}
+		return err
+	})
+	return r, p.mapErr(ctx, id, err)
 }
 
 func (p *PGLocal) Create(ctx context.Context, id *Identity, coll string, in map[string]any, requestID string) (Record, error) {
