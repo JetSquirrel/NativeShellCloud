@@ -8,59 +8,89 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
-// TestMain intercepts invocations when this test binary is linked/copied onto
-// PATH as a fake `aws` executable, keeping AWS CLI unit tests 100% pure Go
-// and cross-platform (Linux, macOS, Windows) with no shell dependency.
+var (
+	fakeAWSBinOnce sync.Once
+	fakeAWSBinDir  string
+	fakeAWSBinErr  error
+)
+
+// TestMain intercepts invocations when this test binary is copied onto PATH
+// as a fake `aws` executable, keeping AWS CLI unit tests 100% pure Go and
+// cross-platform (Linux, macOS, Windows) with no shell dependency.
 func TestMain(m *testing.M) {
 	if mode := os.Getenv("NSHC_FAKE_AWS_MODE"); mode != "" {
 		os.Exit(runFakeAWS(mode, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if fakeAWSBinDir != "" {
+		_ = os.RemoveAll(fakeAWSBinDir)
+	}
+	os.Exit(code)
 }
 
-// installFakeAWS puts a copy/link of the current test binary as `aws` (or
-// `aws.exe` on Windows) first on PATH and configures it via env vars.
-func installFakeAWS(t *testing.T, mode string, env map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := "aws"
-	if runtime.GOOS == "windows" {
-		name = "aws.exe"
-	}
-	dst := filepath.Join(dir, name)
-	if err := os.Link(exe, dst); err != nil {
+func ensureFakeAWSBin() (string, error) {
+	fakeAWSBinOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "nshc-fake-aws-")
+		if err != nil {
+			fakeAWSBinErr = err
+			return
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			fakeAWSBinErr = err
+			return
+		}
+		name := "aws"
+		if runtime.GOOS == "windows" {
+			name = "aws.exe"
+		}
+		dst := filepath.Join(dir, name)
 		src, err := os.Open(exe)
 		if err != nil {
-			t.Fatal(err)
+			fakeAWSBinErr = err
+			return
 		}
 		out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 		if err != nil {
 			src.Close()
-			t.Fatal(err)
+			fakeAWSBinErr = err
+			return
 		}
 		_, cerr := io.Copy(out, src)
 		src.Close()
 		werr := out.Close()
 		if cerr != nil {
-			t.Fatal(cerr)
+			fakeAWSBinErr = cerr
+			return
 		}
 		if werr != nil {
-			t.Fatal(werr)
+			fakeAWSBinErr = werr
+			return
 		}
+		fakeAWSBinDir = dir
+	})
+	return fakeAWSBinDir, fakeAWSBinErr
+}
+
+// installFakeAWS puts a copy of the current test binary as `aws` (or `aws.exe`
+// on Windows) first on PATH and configures per-test state in a fresh TempDir.
+func installFakeAWS(t *testing.T, mode string, env map[string]string) string {
+	t.Helper()
+	binDir, err := ensureFakeAWSBin()
+	if err != nil {
+		t.Fatal(err)
 	}
+	dir := t.TempDir()
 	t.Setenv("NSHC_FAKE_AWS_MODE", mode)
 	t.Setenv("NSHC_FAKE_AWS_DIR", dir)
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return dir
 }
 
