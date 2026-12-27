@@ -159,3 +159,26 @@ export default app({ auth: auth.emailOTP(), site: site.static('dist') })
 		t.Error("an app with neither collections nor a site was accepted")
 	}
 }
+
+func TestEvolutionRejectsFieldReorder(t *testing.T) {
+	old, err := Parse("cloud.ts", todoTS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reordered := `import { app, auth, collection, field } from 'nsh-cloud'
+export default app({
+  auth: auth.emailOTP(),
+  todos: collection({
+    done: field.boolean(false),
+    title: field.string().trim().min(1).max(200)
+  }).owner()
+})
+`
+	next, err := Parse("cloud.ts", reordered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Evolution(old, next); err == nil || !strings.Contains(err.Error(), "reordered") {
+		t.Fatalf("expected reorder error, got %v", err)
+	}
+}

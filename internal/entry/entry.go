@@ -182,7 +182,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not_found")
 		return
 	}
-	if parts[1] == "health" && len(parts) == 2 {
+	if r.URL.Path == "/api/health" {
 		// Which database this entry is in front of, for nshc migrate: the entry
 		// of a target being prepared must answer before the source is frozen.
 		state, _, err := h.b.State(r.Context())
@@ -241,7 +241,10 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		Email any `json:"email"`
 		Code  any `json:"code"`
 	}
-	_ = body(r, &in)
+	if !body(r, &in) {
+		writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "body must be an object"})
+		return
+	}
 	es, _ := in.Email.(string)
 	email := strings.ToLower(strings.TrimSpace(es))
 	if len(email) > 254 || !emailRe.MatchString(email) {
@@ -262,9 +265,11 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		began := time.Now()
 		status := h.issue(ctx, email, now)
 		if wait := h.o.StartFloor - time.Since(began); wait > 0 {
+			timer := time.NewTimer(wait)
 			select {
-			case <-time.After(wait):
+			case <-timer.C:
 			case <-ctx.Done():
+				timer.Stop()
 			}
 		}
 		if status != 200 {
@@ -321,6 +326,10 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 		return
 	}
 	coll := parts[1]
+	if len(parts) > 3 {
+		fail(w, 404, "not_found")
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 2:
 		q := r.URL.Query()
@@ -366,10 +375,17 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			RequestID any            `json:"request_id"`
 			Fields    map[string]any `json:"fields"`
 		}
-		_ = body(r, &in)
+		if !body(r, &in) {
+			writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "body must be an object"})
+			return
+		}
 		rid, _ := in.RequestID.(string)
 		if len(rid) < 1 || len(rid) > 64 {
 			writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "request_id required"})
+			return
+		}
+		if in.Fields == nil {
+			writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "body must be an object"})
 			return
 		}
 		rec, err := api.Create(ctx, id, coll, in.Fields, rid)
@@ -401,18 +417,16 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 	}
 }
 
-// page is what a browser sees outside /api/: the moved notice, or nothing.
+// page is what a browser sees outside /api/: the moved notice, a static site, or nothing.
 func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
-	// A file of the site is served whatever the write state: the files are
-	// the same on both ends of a migration.
-	if h.o.Site != nil && serveSite(h.o.Site, w, r) {
-		return
-	}
 	st, moved, err := h.b.State(r.Context())
 	if err == nil && st == backend.StateMoved {
 		m := html.EscapeString(moved)
 		w.Header().Set("content-type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5;url=%s"><p>已迁至 <a href="%s">%s</a>，5 秒后跳转。</p>`, m, m, m)
+		return
+	}
+	if h.o.Site != nil && serveSite(h.o.Site, w, r) {
 		return
 	}
 	if h.o.Site != nil && serveNotFound(h.o.Site, w, r) {

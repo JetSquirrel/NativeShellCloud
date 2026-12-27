@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"nshc/internal/entry"
 	"nshc/internal/migrate"
@@ -63,7 +64,7 @@ func cmdServe(ctx context.Context, dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("nshc serve: entry of %s (%s) on http://%s/api/\n", t.Name, t.Kind, *addr)
-	srv := &http.Server{Addr: *addr, Handler: h}
+	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() { <-ctx.Done(); srv.Close() }()
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err

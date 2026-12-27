@@ -121,9 +121,6 @@ func (e *Env) Deploy(ctx context.Context, kind string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := Generate(e.Dir, e.P); err != nil {
-		return err
-	}
 	active := e.S.ActiveTarget()
 	if active != nil && active.Kind != kind {
 		return fmt.Errorf("the write end is %s (%s); move it with `nshc migrate --to %s`", active.Name, active.Kind, kind)
@@ -167,8 +164,15 @@ func (e *Env) Deploy(ctx context.Context, kind string) error {
 	if len(changes) > 0 && !e.confirm("Add these to "+active.Name+"? An addition cannot be taken back.") {
 		return fmt.Errorf("cancelled; nothing was changed")
 	}
+	if _, err := Generate(e.Dir, e.P); err != nil {
+		return err
+	}
 	if active == nil {
 		if t, err = e.NewTarget(ctx, kind); err != nil {
+			return err
+		}
+		e.S.Targets = append(e.S.Targets, t)
+		if err := e.save(); err != nil {
 			return err
 		}
 	} else if e.Entry != "" {
@@ -205,7 +209,7 @@ func (e *Env) Deploy(ctx context.Context, kind string) error {
 	t.SourceDigest = digest
 	t.ModelDigest = e.P.App.Digest()
 	if active == nil {
-		e.S.Targets = append(e.S.Targets, t)
+		*e.S.Target(t.Name) = t
 	} else {
 		*active = t
 	}

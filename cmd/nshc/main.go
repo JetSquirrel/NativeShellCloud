@@ -63,21 +63,46 @@ type multi []string
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
-func main() {
-	args := os.Args[1:]
+func extractDirFlag(args []string) (string, []string, error) {
 	dir := "."
-	for len(args) >= 2 && args[0] == "-C" {
-		dir, args = args[1], args[2:]
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			out = append(out, args[i:]...)
+			break
+		}
+		if a == "-C" {
+			if i+1 >= len(args) {
+				return "", nil, errors.New("flag -C requires a directory")
+			}
+			dir = args[i+1]
+			i++
+			continue
+		}
+		if val, ok := strings.CutPrefix(a, "-C="); ok {
+			dir = val
+			continue
+		}
+		out = append(out, a)
+	}
+	return dir, out, nil
+}
+
+func main() {
+	dir, args, err := extractDirFlag(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Print(usage)
 		return
 	}
 	ctx := context.Background()
-	var err error
 	switch args[0] {
 	case "init":
-		err = cmdInit(args[1:])
+		err = cmdInit(dir, args[1:])
 	case "check":
 		err = cmdCheck(dir, args[1:])
 	case "gen":
@@ -183,7 +208,7 @@ func checkEndpoint(ep string) (*url.URL, error) {
 	return u, nil
 }
 
-func cmdInit(args []string) error {
+func cmdInit(dir string, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	owner := fs.String("owner", "", "owner email (required)")
 	ep := fs.String("endpoint", "https://todo.example.com", "API origin the app talks to")
@@ -198,15 +223,19 @@ func cmdInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := project.Init(pos[0], *owner, u.Hostname()); err != nil {
+	targetDir := pos[0]
+	if dir != "." && !filepath.IsAbs(targetDir) {
+		targetDir = filepath.Join(dir, targetDir)
+	}
+	if err := project.Init(targetDir, *owner, u.Hostname()); err != nil {
 		return err
 	}
 	st := &project.State{Endpoint: strings.TrimRight(*ep, "/")}
-	if err := st.Save(pos[0]); err != nil {
+	if err := st.Save(targetDir); err != nil {
 		return err
 	}
-	fmt.Printf("✓ Todo template written to %s (local files only)\n", pos[0])
-	fmt.Printf("Next: cd %s && nshc deploy --target cf\n", pos[0])
+	fmt.Printf("✓ Todo template written to %s (local files only)\n", targetDir)
+	fmt.Printf("Next: cd %s && nshc deploy --target cf\n", targetDir)
 	return nil
 }
 
@@ -402,6 +431,15 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 		if len(pos) != 2 {
 			return fmt.Errorf("usage: nshc members %s <email>", pos[0])
 		}
+		unlock, err := project.FileStore{Dir: dir}.Lock("members")
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		// Re-read after taking the lock.
+		if m, err = project.LoadMembers(path); err != nil {
+			return err
+		}
 		email := strings.ToLower(pos[1])
 		idx := -1
 		for i, x := range m.Members {
@@ -430,15 +468,15 @@ func cmdMembers(ctx context.Context, dir string, args []string) error {
 }
 
 func saveValidated(path string, m *project.Members) error {
-	tmp := path + ".check"
+	tmp := path + ".tmp"
 	if err := project.SaveMembers(tmp, m); err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
 	if _, err := project.LoadMembers(tmp); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return project.SaveMembers(path, m)
+	return os.Rename(tmp, path)
 }
 
 func cmdDestroy(ctx context.Context, dir string, args []string) error {
@@ -471,19 +509,26 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 	fmt.Printf("Write end   %s\n\n", e.S.Active)
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(w, "TARGET\tKIND\tSTATUS\tWRITE STATE\tRECORDS\tENTRY")
+	var errs []string
 	for i := range e.S.Targets {
 		t := &e.S.Targets[i]
 		ws, n := "?", "?"
 		if t.Status == "destroyed" {
 			ws, n = "-", "-"
-		} else if b, err := e.Open(ctx, t); err == nil {
-			if s, m, err := b.State(ctx); err == nil {
+		} else if b, err := e.Open(ctx, t); err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", t.Name, err))
+		} else {
+			if s, m, err := b.State(ctx); err != nil {
+				errs = append(errs, fmt.Sprintf("%s state: %v", t.Name, err))
+			} else {
 				ws = s
 				if m != "" {
 					ws += " → " + m
 				}
 			}
-			if s, err := b.Export(ctx); err == nil {
+			if s, err := b.Export(ctx); err != nil {
+				errs = append(errs, fmt.Sprintf("%s export: %v", t.Name, err))
+			} else {
 				n = fmt.Sprint(s.Count())
 			}
 			b.Close()
@@ -491,6 +536,9 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, t.Kind, t.Status, ws, n, t.URL())
 	}
 	w.Flush()
+	for _, msg := range errs {
+		fmt.Fprintf(os.Stderr, "! %s\n", msg)
+	}
 	if len(e.S.Migrations) > 0 {
 		fmt.Println()
 		w = tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
