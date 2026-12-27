@@ -15,7 +15,6 @@
     "dark": "Dark",
     "theme": "Theme",
     "otherLang": "简体中文",
-    "demo": "Live demo",
     "github": "GitHub",
     "guide": "Guide"
   },
@@ -322,55 +321,6 @@
       "Docs",
       "More"
     ]
-  },
-  "demo": {
-    "title": "This site is a Native Shell Cloud app",
-    "lead": "The pages are static files and the notes are rows in a database, behind one address, defined by one cloud.ts and deployed with nshc deploy. Sign in and write one.",
-    "points": [
-      [
-        "Email sign-in",
-        "A 6-digit code. No password, no cookie."
-      ],
-      [
-        "Idempotent writes",
-        "One note, one row. A retried request never writes a second."
-      ],
-      [
-        "Row ownership",
-        "Who reads which row is decided by the backend, not the page."
-      ]
-    ],
-    "file": "This site's entire backend",
-    "bar": "this site · /api",
-    "tagOut": "signed out",
-    "tagIn": "signed in",
-    "email": "Email",
-    "emailPh": "you@example.com",
-    "send": "Send code",
-    "code": "Code from the email",
-    "verify": "Sign in",
-    "back": "Use another address",
-    "sent": "If this address is on the member list, a code is on its way. It lasts 10 minutes.",
-    "members": "Sign-in is by invitation: codes go only to this app’s member list, so a stranger cannot make it send mail. Not on the list? “Get started” runs a backend of your own.",
-    "signOut": "Sign out",
-    "notePh": "Write a note",
-    "add": "Save",
-    "remove": "Delete",
-    "empty": "No notes yet. The first one you save is stored in the database.",
-    "count": "rows of yours in the database",
-    "reload": "Reload from the database",
-    "idle": "Requests to the backend show here.",
-    "noscript": "The demo needs JavaScript. The rest of the page does not.",
-    "errors": {
-      "offline": "The backend did not answer. This copy of the page may not be served by an Native Shell Cloud entry.",
-      "invalid": "That does not look right. Check it and try again.",
-      "invalid_code": "Wrong or expired code.",
-      "mail_not_configured": "This deployment has no mail sender, so it cannot send codes.",
-      "frozen": "A migration is copying this data right now. Writes come back in under a minute.",
-      "moved": "This data has moved to another cloud. Reload the page.",
-      "unauthenticated": "The session ended. Sign in again.",
-      "other": "The backend refused that."
-    }
   },
   "probe": {
     "title": "Try to get in without signing in",
@@ -4522,7 +4472,7 @@
               ],
               [
                 "p",
-                "The client uses three things: the global `fetch`, the global `crypto`, and `Storage` from `nsh`. That is what lets one file run on every Native Shell host. It also means the file is for Native Shell apps. A plain web page calls [the HTTP protocol](doc:protocol) with `fetch`, as the demo on this site's home page does."
+                "The client uses three things: the global `fetch`, the global `crypto`, and `Storage` from `nsh`. That is what lets one file run on every Native Shell host. It also means the file is for Native Shell apps. A plain web page calls [the HTTP protocol](doc:protocol) with `fetch`, as the security checks on this site's Deploy page do."
               ]
             ]
           },
@@ -5489,8 +5439,7 @@
       },
       "done": [
         "Checks of this site from AWS CloudWatch: an outage set off the alarm, and nshc watch disable left nothing in the account"
-      ],
-      "scope": "An illustration. Each point is one check; two failures in a row set off the alarm."
+      ]
     },
     "about": "More about {name}"
   },

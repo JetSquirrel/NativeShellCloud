@@ -15,7 +15,6 @@
     "dark": "深色",
     "theme": "主题",
     "otherLang": "English",
-    "demo": "在线示例",
     "github": "GitHub",
     "guide": "部署指南"
   },
@@ -322,55 +321,6 @@
       "文档",
       "更多"
     ]
-  },
-  "demo": {
-    "title": "这个网站就是一个 Native Shell Cloud 应用",
-    "lead": "页面是静态文件，笔记是数据库里的行，两者在同一个地址后面，由一份 cloud.ts 定义，用 nshc deploy 部署。登录后写一条试试。",
-    "points": [
-      [
-        "邮箱登录",
-        "6 位验证码。没有密码，没有 Cookie。"
-      ],
-      [
-        "幂等写入",
-        "一条笔记一行，请求重试不会写出第二行。"
-      ],
-      [
-        "行级归属",
-        "谁能读哪一行由后端决定，不由页面决定。"
-      ]
-    ],
-    "file": "本站的完整后端",
-    "bar": "本站 · /api",
-    "tagOut": "未登录",
-    "tagIn": "已登录",
-    "email": "邮箱",
-    "emailPh": "you@example.com",
-    "send": "发送验证码",
-    "code": "邮件里的验证码",
-    "verify": "登录",
-    "back": "换一个邮箱",
-    "sent": "如果这个邮箱在成员名单里，验证码已经发出，10 分钟内有效。",
-    "members": "登录需要邀请：验证码只发给本应用成员名单里的邮箱，所以陌生人没法让它乱发邮件。不在名单里？从“快速开始”可以跑一个你自己的后端。",
-    "signOut": "退出",
-    "notePh": "写一条笔记",
-    "add": "保存",
-    "remove": "删除",
-    "empty": "还没有笔记。保存的第一条会存进数据库。",
-    "count": "行属于你，存在数据库里",
-    "reload": "从数据库重新读取",
-    "idle": "发给后台的请求会显示在这里。",
-    "noscript": "示例需要 JavaScript，页面其余部分不需要。",
-    "errors": {
-      "offline": "后台没有应答。这份页面可能不是由 Native Shell Cloud 入口提供的。",
-      "invalid": "格式不对，检查后再试。",
-      "invalid_code": "验证码错误或已过期。",
-      "mail_not_configured": "这个部署没有配置发信，发不了验证码。",
-      "frozen": "正在迁移，数据复制中。不到一分钟后可以继续写入。",
-      "moved": "数据已迁到另一朵云，请刷新页面。",
-      "unauthenticated": "会话已结束，请重新登录。",
-      "other": "后台拒绝了这个请求。"
-    }
   },
   "probe": {
     "title": "不登录，试着闯进来",
@@ -4522,7 +4472,7 @@
               ],
               [
                 "p",
-                "客户端只依赖三样东西：全局的 `fetch`、全局的 `crypto`，以及 `nsh` 的 `Storage`。所以同一个文件能在所有 Native Shell 宿主上运行，也意味着它是给 Native Shell 应用用的。普通网页直接用 `fetch` 调 [HTTP 协议](doc:protocol)，本站首页的示例就是这么做的。"
+                "客户端只依赖三样东西：全局的 `fetch`、全局的 `crypto`，以及 `nsh` 的 `Storage`。所以同一个文件能在所有 Native Shell 宿主上运行，也意味着它是给 Native Shell 应用用的。普通网页直接用 `fetch` 调 [HTTP 协议](doc:protocol)，本站 Deploy 页的安全检查就是这么做的。"
               ]
             ]
           },
@@ -5489,8 +5439,7 @@
       },
       "done": [
         "从 AWS CloudWatch 定时检查本站：检查失败后告警触发，nshc watch disable 之后账号里没有剩余"
-      ],
-      "scope": "示意图。每个点是一次检查，连续两次失败就触发告警。"
+      ]
     },
     "about": "了解 {name}"
   },
