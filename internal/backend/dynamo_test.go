@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
 // dynamoOrSkip returns the endpoint of a DynamoDB stand-in: the one of
@@ -433,5 +435,47 @@ func TestDynamoApplyKeepsStateAndEvolveRecordsModel(t *testing.T) {
 	}
 	if err := d.Drop(ctx); err != nil {
 		t.Errorf("dropping a table that is gone: %v", err)
+	}
+}
+
+// A table written before members had email items gets them with the next
+// deploy, so the members it has can still sign in.
+func TestDynamoIndexesOldMembers(t *testing.T) {
+	ctx, d := freshDynamo(t, StateOpen)
+	old := []AppUser{
+		{ID: NewUUID(), Email: "invited@x.io", Status: "invited", CreatedAt: 1},
+		{ID: NewUUID(), Email: "active@x.io", Status: "active", CreatedAt: 1},
+		{ID: NewUUID(), Email: "disabled@x.io", Status: "disabled", CreatedAt: 1},
+		{ID: NewUUID(), Email: "probe@x.io", Status: "active", Probe: true, CreatedAt: 1},
+	}
+	var reqs []types.WriteRequest
+	for _, u := range old {
+		reqs = append(reqs, put(userItem(u)))
+	}
+	if err := d.batch(ctx, reqs); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second deploy finds them there
+		if err := d.Apply(ctx, StateOpen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for email, want := range map[string]bool{"invited@x.io": true, "active@x.io": true, "disabled@x.io": false, "probe@x.io": false, "stranger@x.io": false} {
+		if ok, err := d.CanSignIn(ctx, email); err != nil || ok != want {
+			t.Errorf("%s may sign in: %v %v, want %v", email, ok, err, want)
+		}
+	}
+	if err := d.SignIn(ctx, SimIdentity(dynamoIdentity, "invited@x.io")); err != nil {
+		t.Errorf("first sign-in of an old invitation: %v", err)
+	}
+	if err := d.ApplyMembers(ctx, MemberDiff{Reactivate: []string{"disabled@x.io"}}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := d.CanSignIn(ctx, "disabled@x.io"); err != nil || !ok {
+		t.Errorf("a member let in again: %v %v", ok, err)
+	}
+	its, err := d.query(ctx, pkEmail, "", 0)
+	if err != nil || len(its) != 3 {
+		t.Errorf("%d email items, want 3 (%v)", len(its), err)
 	}
 }
