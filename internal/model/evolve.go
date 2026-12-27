@@ -45,6 +45,7 @@ func Evolution(old, next *App) ([]Change, error) {
 		if oc.Access != nc.Access || oc.Enforce != nc.Enforce {
 			bad = append(bad, fmt.Sprintf("collection %s changed its access rule", oc.Name))
 		}
+		lastIdx := -1
 		for j := range oc.Fields {
 			of := oc.Fields[j]
 			nf := nc.Field(of.Name)
@@ -52,6 +53,17 @@ func Evolution(old, next *App) ([]Change, error) {
 				bad = append(bad, fmt.Sprintf("field %s.%s was removed", oc.Name, of.Name))
 				continue
 			}
+			curIdx := -1
+			for k := range nc.Fields {
+				if nc.Fields[k].Name == of.Name {
+					curIdx = k
+					break
+				}
+			}
+			if curIdx < lastIdx {
+				bad = append(bad, fmt.Sprintf("collection %s reordered existing field %s; reordering changes request hashes", oc.Name, of.Name))
+			}
+			lastIdx = curIdx
 			a, b := of, *nf
 			a.Pos, b.Pos = Pos{}, Pos{}
 			if !reflect.DeepEqual(a, b) {

@@ -45,7 +45,7 @@ func cmdConformance(ctx context.Context, dir string, args []string) error {
 		if strings.TrimSpace(line) == "" {
 			return "", errors.Join(errors.New("empty"), err)
 		}
-		return line, nil
+		return strings.TrimSpace(line), nil
 	}
 	// The collection and what its fields accept come from cloud.ts. Without
 	// a project the sign-in checks still run.

@@ -5,9 +5,29 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"nshc/internal/backend"
+	"nshc/internal/model"
 )
+
+func probeSample(c model.Collection, tag string) map[string]any {
+	sample := map[string]any{}
+	for _, f := range c.Fields {
+		if f.Type != "string" {
+			continue
+		}
+		s := tag
+		if len(s) > f.Max {
+			s = s[:f.Max]
+		}
+		if len(s) < f.Min {
+			s += strings.Repeat("a", f.Min-len(s))
+		}
+		sample[f.Name] = s
+	}
+	return sample
+}
 
 func apiCode(err error) string {
 	var ae *backend.APIError
@@ -65,12 +85,7 @@ func (e *Env) probe(ctx context.Context, tb backend.Backend, expected *backend.S
 		return n, nil
 	}
 	coll := e.P.App.Collections[0]
-	sample := map[string]any{}
-	for _, f := range coll.Fields {
-		if f.Type == "string" {
-			sample[f.Name] = "nshc probe"
-		}
-	}
+	sample := probeSample(coll, "nshc-probe")
 	check := func(name string, ok bool, detail string) error {
 		if !ok {
 			return fmt.Errorf("%s: %s", name, detail)
@@ -182,12 +197,7 @@ func (e *Env) checkOldEnd(ctx context.Context, sb backend.Backend, kind string, 
 			continue
 		}
 		id := &backend.Identity{Provider: kind, Subject: i.Subject, Email: email, EmailVerified: true}
-		sample := map[string]any{}
-		for _, f := range e.P.App.Collections[0].Fields {
-			if f.Type == "string" {
-				sample[f.Name] = "after switch"
-			}
-		}
+		sample := probeSample(e.P.App.Collections[0], "after-switch")
 		_, err := sb.API().Create(ctx, id, e.P.App.Collections[0].Name, sample, "old-end-check")
 		if apiCode(err) != "moved" {
 			return fmt.Errorf("old end answered %s, want moved", apiCode(err))

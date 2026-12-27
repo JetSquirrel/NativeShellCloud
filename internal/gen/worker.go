@@ -124,6 +124,17 @@ async function writeGate(env: Env, user: { probe: number }): Promise<Response | 
   return err(409, 'frozen')
 }
 
+async function runWrite(env: Env, user: { probe: number }, fn: () => Promise<Response>): Promise<Response> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('nshc: writes frozen')) {
+      return (await writeGate(env, user)) ?? err(409, 'frozen')
+    }
+    throw e
+  }
+}
+
 async function resolveUser(env: Env, sql: any, ident: Identity): Promise<any> {
   return env.DB.prepare(sql.ResolveIdentity).bind(ident.subject).first()
 }
@@ -159,6 +170,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
   const u = await resolveUser(env, sql, ident)
   if (!u || u.status !== 'active') return err(403, 'not_member')
   const owner = u.id
+  if (parts.length > 3) return err(404, 'not_found')
   const id = parts[2]
 
   if (req.method === 'GET' && !id) {
@@ -178,37 +190,43 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
   const gate = req.method === 'GET' ? null : await writeGate(env, u)
   if (gate) return gate
   if (req.method === 'POST' && !id) {
-    const body: any = await req.json().catch(() => null)
-    const requestId = body?.request_id
-    if (typeof requestId !== 'string' || requestId.length < 1 || requestId.length > 64) return err(400, 'invalid', { detail: 'request_id required' })
-    const fields = normalize(col, body?.fields, false)
-    if (typeof fields === 'string') return err(400, 'invalid', { detail: fields })
-    const now = Date.now()
-    const vals = col.fields.map((f: any) => fields[f.name])
-    const hash = await requestHash(col, fields)
-    await env.DB.prepare(sql.InsertIgnore).bind(crypto.randomUUID(), owner, ...vals, requestId, now, hash).run()
-    // A retry returns the row as it is now; it conflicts only if the first
-    // request with this id carried different content.
-    const row: any = await env.DB.prepare(sql.ByRequest).bind(owner, requestId).first()
-    if (row.request_hash !== hash) return err(409, 'request_conflict')
-    return json(201, toRecord(col, row))
+    return runWrite(env, u, async () => {
+      const body: any = await req.json().catch(() => null)
+      const requestId = body?.request_id
+      if (typeof requestId !== 'string' || requestId.length < 1 || requestId.length > 64) return err(400, 'invalid', { detail: 'request_id required' })
+      const fields = normalize(col, body?.fields, false)
+      if (typeof fields === 'string') return err(400, 'invalid', { detail: fields })
+      const now = Date.now()
+      const vals = col.fields.map((f: any) => fields[f.name])
+      const hash = await requestHash(col, fields)
+      await env.DB.prepare(sql.InsertIgnore).bind(crypto.randomUUID(), owner, ...vals, requestId, now, hash).run()
+      // A retry returns the row as it is now; it conflicts only if the first
+      // request with this id carried different content.
+      const row: any = await env.DB.prepare(sql.ByRequest).bind(owner, requestId).first()
+      if (row.request_hash !== hash) return err(409, 'request_conflict')
+      return json(201, toRecord(col, row))
+    })
   }
   if (req.method === 'PATCH' && id) {
-    const patch = normalize(col, await req.json().catch(() => null), true)
-    if (typeof patch === 'string') return err(400, 'invalid', { detail: patch })
-    const names = Object.keys(patch)
-    const sets = names.map((n, i) => '"' + n + '" = ?' + (i + 1))
-    const n = names.length
-    const stmt = 'UPDATE "' + parts[1] + '" SET ' + sets.join(', ') + ', updated_at = ?' + (n + 1) + ' WHERE id = ?' + (n + 2) + ' AND owner_id = ?' + (n + 3)
-    const res = await env.DB.prepare(stmt).bind(...names.map(k => patch[k]), Date.now(), id, owner).run()
-    if (res.meta.changes === 0) return err(404, 'not_found_or_forbidden')
-    const row = await env.DB.prepare(sql.ByID).bind(owner, id).first()
-    return json(200, toRecord(col, row))
+    return runWrite(env, u, async () => {
+      const patch = normalize(col, await req.json().catch(() => null), true)
+      if (typeof patch === 'string') return err(400, 'invalid', { detail: patch })
+      const names = Object.keys(patch)
+      const sets = names.map((n, i) => '"' + n + '" = ?' + (i + 1))
+      const n = names.length
+      const stmt = 'UPDATE "' + parts[1] + '" SET ' + sets.join(', ') + ', updated_at = ?' + (n + 1) + ' WHERE id = ?' + (n + 2) + ' AND owner_id = ?' + (n + 3)
+      const res = await env.DB.prepare(stmt).bind(...names.map(k => patch[k]), Date.now(), id, owner).run()
+      if (res.meta.changes === 0) return err(404, 'not_found_or_forbidden')
+      const row = await env.DB.prepare(sql.ByID).bind(owner, id).first()
+      return json(200, toRecord(col, row))
+    })
   }
   if (req.method === 'DELETE' && id) {
-    const res = await env.DB.prepare(sql.Delete).bind(id, owner).run()
-    if (res.meta.changes === 0) return err(404, 'not_found_or_forbidden')
-    return json(200, { ok: true })
+    return runWrite(env, u, async () => {
+      const res = await env.DB.prepare(sql.Delete).bind(id, owner).run()
+      if (res.meta.changes === 0) return err(404, 'not_found_or_forbidden')
+      return json(200, { ok: true })
+    })
   }
   return err(405, 'method_not_allowed')
 }

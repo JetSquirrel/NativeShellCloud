@@ -43,9 +43,13 @@ func (e *Env) Destroy(ctx context.Context, name string) error {
 			records = fmt.Sprint(snap.Count())
 		}
 		b.Close()
-		if serr == nil && state == backend.StateOpen {
+		if serr != nil {
+			e.printf("! could not check live write state of %s: %v\n", name, serr)
+		} else if state == backend.StateOpen {
 			return fmt.Errorf("%s accepts writes (write state open); it was left alone", name)
 		}
+	} else {
+		e.printf("! could not open %s to check live write state: %v\n", name, err)
 	}
 	res, err := prov.Resources(ctx, e.site(), t)
 	if err != nil {

@@ -226,7 +226,7 @@ declare module 'nsh-cloud' {
   interface Collection { owner(opts?: { enforce?: 'app' | 'database' }): Collection }
   interface Site { readonly kind: 'site' }
   interface AuthMethod { readonly kind: 'email_otp' }
-  export const field: { string(): StringField; boolean(defaultValue: boolean): BooleanField }
+  export const field: { string(): StringField; boolean(defaultValue?: boolean): BooleanField }
   export const auth: { emailOTP(): AuthMethod }
   /** A directory of built files, relative to the project, served outside /api. Everything in it is public. */
   export const site: { static(dir: string): Site }

@@ -141,5 +141,30 @@ r = await http(mail, 'GET', '/api/health'); expect('health reports the write sta
 raw.exec("UPDATE _nshc_meta SET value = 'import' WHERE key = 'write_state'")
 r = await http(mail, 'GET', '/api/health'); expect('health follows the database', r.body.write_state === 'import' && Object.keys(r.body).length === 2, r)
 raw.exec("UPDATE _nshc_meta SET value = 'open' WHERE key = 'write_state'")
+r = await call(A, 'GET', '/api/todos/123/extra'); expect('4-segment path is 404', r.status === 404, r)
+// Simulate write_state flipping to frozen between writeGate() and D1 INSERT trigger
+const raceDB = {
+  prepare(sql) {
+    const s = DB.prepare(sql)
+    if (sql.startsWith('INSERT INTO')) {
+      return {
+        bind(...a) {
+          const bound = s.bind(...a)
+          return {
+            async run() {
+              raw.exec("UPDATE _nshc_meta SET value = 'frozen' WHERE key = 'write_state'")
+              return bound.run()
+            }
+          }
+        }
+      }
+    }
+    return s
+  },
+  batch: DB.batch,
+}
+r = await handleApi(new Request('https://w.example/api/todos', { method: 'POST', body: JSON.stringify({ request_id: 'r-race', fields: { title: 'race' } }) }), { DB: raceDB }, A)
+expect('trigger abort during write returns 409 frozen', r.status === 409 && (await r.json()).error === 'frozen', r.status)
+raw.exec("UPDATE _nshc_meta SET value = 'open' WHERE key = 'write_state'")
 raw.exec("UPDATE _nshc_sessions SET expires_at = 1")
 console.log('ok', n, 'checks')
