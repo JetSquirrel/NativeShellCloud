@@ -94,6 +94,7 @@ const secureStore = {
   removeItem: k => { vault.delete(k) },
 }
 expect('invalid storage is refused', await code(async () => configure({ storage: {} })) === 'invalid', null)
+expect('null is not a storage', await code(async () => configure({ storage: null })) === 'invalid', null)
 configure({ storage: secureStore })
 expect('switching storage clears cached default session', await auth.currentUser() === null)
 await auth.verify('sec@x.io', '123456')
