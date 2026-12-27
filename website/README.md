@@ -14,6 +14,7 @@ make -C .. site     # builds, then serves http://localhost:4322
 | `copy/en.json`, `copy/zh-CN.json` | Every word on the page. Same keys in both, or the build fails |
 | `services.json` | What `cloud.ts` declares and the service behind it on each cloud. Written by `make services` from the lists `nshc deploy` decides by; a Go test fails when it is stale |
 | `assets/site.css` | Tokens and styles |
+| `assets/hero.js` | The home page's pictures as one material, in WebGL: the mark in the hero, a picture for each product, the branches under the last words. Without it the page shows the flat mark, boxes and lines |
 | `assets/site.js` | Theme switch, copy button, the timeline's readout, the narrow screen's menu, the docs sidebar's marker. The page reads without it |
 | `cloud.ts`, `cloud.members.json` | The site as an nshc project; `cloud/history/` is the model history nshc writes |
 
@@ -110,14 +111,40 @@ emailed code and then lists, adds and deletes notes through `/api`, the same pro
 
 ## The hero
 
-The site's subject is deploying one backend to more than one cloud. Migration is one section, not the headline.
+The hero is for the platform, not for one product: Deploy, Farm and Watch each have a page, and more products may come.
+Its words say what the platform is for, and its picture is the mark, which no new product changes. A new product goes
+into the sections under it.
 
-The picture is drawn by `targets()` in `build.mjs`: `cloud.ts` and `nshc deploy` at the root, one bar for the one
-protocol, and a branch up to each cloud. A solid branch is a target nshc deploys to today; Container is the `docker` target, any machine that runs containers; Kubernetes is planned, which the picture's description and the container page of the docs say. The dashed branch (Azure) is planned
-and not built; when it works, make it solid and change the first number under the lead. The page asks its own
-`/api/health` which cloud answered and marks that branch.
+`assets/hero.js` draws the mark as liquid glass: the same shape as `LOGO`, the dot field bent through it, a few drops that
+leave it and come back, and a cursor that blinks. When `LOGO` changes, change `sdBody()` and `sdPrompt()` with it.
+
+The other pictures use the same pieces (`KIT`): one for each product, and the branches at the end of the page. Each
+product has a picture of its own kind, which says how that product works:
+
+- **Deploy**, `PATH`: from the app through the fixed entry to a cloud. A solid cloud is a target nshc deploys to today;
+  Container is the `docker` target. The page asks its own `/api/health` which cloud answered and marks that one.
+- **Farm**, `MATRIX`: every test on every device. The keys fill device by device, because nshc farm runs one device at a
+  time; when it runs them at once, let them fill at once. Seven devices and three tests are what passed.
+- **Watch**, `SCOPE`: checks along a line and three gauges. It is an illustration and its caption says so: the page has
+  no live data of a Watch.
+
+All three take their places from the HTML, so words and columns are changed in `build.mjs`, `copy/` and `site.css`. The
+plain version stays in the page for browsers without WebGL.
 
 The mark is a cloud with a command prompt in it (`LOGO` in `build.mjs`, `assets/favicon.svg`).
+
+## The home page and the product pages
+
+The home page belongs to no product. Under the cards it has one section a product (`homeProduct()` in `build.mjs`), named
+after it: the thing itself, three numbers, and a link to its page. Then the live
+demo. Detail goes on the product's page: the commands, `cloud.ts`, the table of clouds, the migration and the security
+checks are on Deploy (`deployBands()`). Every product page ends with what was run for real and what was not (`done` and
+`open` of the product in `copy/`).
+
+A new product is a key in `PRODUCTS`, its words in both languages, and one more `homeProduct()`.
+
+A migration that fails before the switch is rolled back by nshc; after the new end has taken a write, nothing is. Say
+"automatic rollback" only for the first.
 
 ## What each section has to show
 
@@ -126,7 +153,7 @@ shows the thing itself, not a description of it.
 
 | Claim | What the visitor can check |
 |---|---|
-| The same backend runs on either cloud | The hero marks the cloud answering this page; the migration section shows the measured log of a move |
+| The same backend runs on either cloud | The path of a request marks the cloud answering this page; the migration section shows the measured log of a move |
 | This page has a backend | The notes demo, writing to the site's own database |
 | One protocol on both clouds | `nshc conformance` output against this site, as printed |
 | Rules you can test from outside | Five requests sent from the visitor's browser, each next to what must come back |

@@ -1,6 +1,6 @@
 {
-  "title": "Native Shell Cloud — Write once, deploy to clouds",
-  "description": "Declare sign-in and data in one cloud.ts. nshc deploys it to Cloudflare, AWS or a container on your own server. One HTTP protocol everywhere, and no app code changes when you switch clouds.",
+  "title": "Native Shell Cloud — The cloud for Native Shell",
+  "description": "The cloud for Native Shell: deploy the backend, test on real devices and watch it in production from one command line, in your own cloud account.",
   "skip": "Skip to content",
   "nav": {
     "menu": "Menu",
@@ -20,7 +20,7 @@
     "guide": "Guide"
   },
   "badge": "Proof of concept",
-  "slogan": "Write once, deploy to clouds",
+  "slogan": "The cloud for Native Shell",
   "yourAccount": "your own account",
   "start": "Get started",
   "how": "How to deploy",
@@ -175,8 +175,8 @@
     "note": "The first five talked to the generated Worker on one machine. Linux, Windows and Android ran through nshc farm, against the entry program on a database file. These are development hosts; packaged installers are untested. Tokens are kept in nsh Storage, not the system keychain."
   },
   "migrate": {
-    "title": "Seven phases, each one reversible",
-    "lead": "There is one write end at any moment. The source keeps serving until the new end is ready and answering; only then do writes stop, data copy, checks run and the switch happen.",
+    "title": "Fails before the switch? Automatic rollback",
+    "lead": "There is one write end at any moment. The source keeps serving until the new end is ready and answering; only then do writes stop, data copy, checks run and the switch happen. If any step before the switch fails, nshc closes the new end and the source goes on taking writes.",
     "steps": [
       {
         "title": "Plan",
@@ -280,31 +280,7 @@
     "title": "Verified and not verified",
     "lead": "Native Shell Cloud is a proof of concept and runs on local stand-ins by default. The left column was also run on real accounts, unless an item says one machine only.",
     "doneTitle": "Run for real",
-    "done": [
-      "A migration in each direction between Cloudflare (Worker, D1) and AWS (Lambda, RDS)",
-      "One app build, one hostname, before and after a migration",
-      "Sign-in mail delivered through the SES sandbox",
-      "Deploying the new entry before writes stop: about 28 seconds without writes",
-      "The same app test on the headless engine, macOS, terminal, web and the iOS simulator",
-      "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later",
-      "A sign-in code sent by Cloudflare Email Service from this site's Worker, received in a real mailbox",
-      "AWS in one command: nshc creates the Lambda, its function URL and a DynamoDB table or an RDS instance, and deletes them again",
-      "A container target for any machine that runs Docker: entry in a container, any PostgreSQL, codes by SMTP. Run on one machine only",
-      "A code mailed by the Lambda on AWS through SES arrived in a real mailbox",
-      "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers",
-      "The app's tests on Linux and Windows machines (EC2) and on a real Android phone (AWS Device Farm), sent there by nshc farm",
-      "Checks of this site from AWS CloudWatch: an outage set off the alarm, and nshc watch disable left nothing in the account",
-      "A migration with files: 2,000 records and about 40 MB of files from AWS (DynamoDB, S3) to Cloudflare (D1, R2) and back, contents identical",
-      "Sessions stay behind by default. With nshc migrate --keep-sessions, one sign-in stayed good from AWS to Cloudflare and back",
-      "The packaged web and terminal apps sign in and read todos, with the backend on one machine only"
-    ],
-    "openTitle": "Not yet",
-    "open": [
-      "Larger databases: at most 10,000 records were moved to DynamoDB, about 75 seconds without writes, and 2,000 to D1",
-      "iOS on a real phone. The iOS simulator and macOS packages were only seen to start; Android, Windows and Linux packages were not tried",
-      "Queues and functions: only what every target passes is promised",
-      "Whether the alert mail of nshc watch arrives; logs and metrics of a backend"
-    ]
+    "openTitle": "Not yet"
   },
   "roadmap": {
     "title": "Next: a hosted service",
@@ -330,8 +306,8 @@
   },
   "closing": {
     "title": [
-      "Write once, ",
-      "deploy to clouds"
+      "Start with ",
+      "one command"
     ],
     "body": "Build nshc and have a backend running on your machine in two minutes. No cloud account needed.",
     "copy": "Copy",
@@ -347,7 +323,6 @@
       "More"
     ]
   },
-  "archNote": "nshc reads one cloud.ts and builds the same backend on every target. Cloudflare, AWS and containers work today; containers run through Docker. Kubernetes and Azure are planned.",
   "demo": {
     "title": "This site is a Native Shell Cloud app",
     "lead": "The pages are static files and the notes are rows in a database, behind one address, defined by one cloud.ts and deployed with nshc deploy. Sign in and write one.",
@@ -420,12 +395,7 @@
     "lead": "nshc conformance uses HTTP only, so it runs against any entry. This is its output for this site on 2026-12-27, not signed in."
   },
   "tree": {
-    "bar": "one protocol",
-    "here": "this page",
-    "live": "This page is answered by {cloud} right now, write state {state}.",
-    "planned": "planned",
-    "docker": "Container",
-    "dockerSub": "any server · PostgreSQL"
+    "here": "this page"
   },
   "docs": {
     "nav": "Docs",
@@ -455,7 +425,7 @@
         "Native Shell Cloud is a proof of concept. There is no released binary: you build `nshc` from the repository.",
         "Without an environment switch every target is a stand-in on your machine and no cloud account is touched. How to use a real account is in [Deploy](doc:deploy).",
         "A model has two field types, `string` and `boolean`, and one access rule: a row belongs to the member who created it.",
-        "What was verified, and what was not, is listed on the [home page](home:#status)."
+        "What was verified, and what was not, is listed on the [Deploy page](home:deploy/#status)."
       ],
       "services": "Which service of Cloudflare, AWS and the container target is behind each feature."
     },
@@ -3751,7 +3721,7 @@
                     "AWS back to Cloudflare under one fixed hostname: the database switch. The hostname reached the new end 11 seconds after it was repointed, and every connection did by 83 seconds."
                   ],
                   [
-                    "Cloudflare to AWS with `--entry-cmd`, `--entry-check` and `--switch-cmd`: the time without writes at the fixed hostname. The Lambda was deployed in the 28 seconds before it, while writes still succeeded. The timeline on the home page is this run."
+                    "Cloudflare to AWS with `--entry-cmd`, `--entry-check` and `--switch-cmd`: the time without writes at the fixed hostname. The Lambda was deployed in the 28 seconds before it, while writes still succeeded. The timeline on the Deploy page is this run."
                   ],
                   [
                     "A local Cloudflare target to real AWS, with nshc creating the RDS instance and the Lambda inside the migration: the whole command, nearly all of it waiting for RDS while the source took writes."
@@ -5121,39 +5091,10 @@
     "stages": "Stages",
     "rules": "Rules"
   },
-  "numbers": {
-    "title": "Measured, not promised",
-    "lead": "Taken with a small Todo app, on one machine. The migration time is from real Cloudflare and AWS accounts. What has not been run is listed next to what has.",
-    "more": "How each was measured",
-    "items": [
-      [
-        "28",
-        "s",
-        "Writes paused during a real move from Cloudflare to AWS, on a fixed hostname"
-      ],
-      [
-        "1",
-        "command",
-        "From cloud.ts to a running backend: database, sign-in, entry and address"
-      ],
-      [
-        "8",
-        "hosts",
-        "The same app test passed on the headless engine, macOS, the terminal, Web, the iOS simulator, Linux, Windows and a real Android phone"
-      ],
-      [
-        "0",
-        "lines",
-        "Of app code changed when the backend moved to another cloud"
-      ]
-    ]
-  },
   "products": {
     "nav": "Products",
-    "title": "One platform, three products",
-    "lead": "Ship your backend, test on every device and see how it runs. Everything stays in your own cloud account.",
+    "title": "Products",
     "more": "Learn more",
-    "notYet": "On the roadmap",
     "docs": "Read the docs",
     "deploy": {
       "name": "Deploy",
@@ -5164,64 +5105,6 @@
       "h1": "Deploy your backend to Cloudflare, AWS or a container",
       "lead": "Describe sign-in and data once. Deploy ships it to your own Cloudflare or AWS account, or to a container on your own server, and moves it between them when your needs change.",
       "sections": [
-        {
-          "title": "Define your backend in one file",
-          "lead": "Sign-in, collections and access rules live in a single cloud.ts next to your app. No cloud-specific code.",
-          "rows": [
-            [
-              "Sign-in",
-              "Email codes out of the box. Manage members from a list in your repository."
-            ],
-            [
-              "Private data",
-              "Typed collections. Each record is visible only to the member who created it."
-            ],
-            [
-              "Typed client",
-              "A generated client for your app. No cloud SDK to learn."
-            ]
-          ]
-        },
-        {
-          "title": "Ship with one command",
-          "lead": "Pick a target and deploy. The same file runs as a Worker on Cloudflare, a Lambda on AWS, or a container on your own servers.",
-          "rows": [
-            [
-              "Cloudflare",
-              "A Worker with a D1 database."
-            ],
-            [
-              "AWS",
-              "A Lambda with DynamoDB, or RDS PostgreSQL when you want it."
-            ],
-            [
-              "Container",
-              "Run through Docker today, with any PostgreSQL. Sign-in mail over SMTP."
-            ],
-            [
-              "One protocol",
-              "Every target speaks the same HTTP API, so your app works with all of them."
-            ]
-          ]
-        },
-        {
-          "title": "Switch clouds without touching your app",
-          "lead": "Migrate members and data to another target with one command. Your app keeps its address and its code.",
-          "rows": [
-            [
-              "Fast",
-              "About 28 seconds without writes in a real move from Cloudflare to AWS."
-            ],
-            [
-              "Verified",
-              "Data is compared and the new backend is checked before it takes writes."
-            ],
-            [
-              "Reversible",
-              "The old backend stays in place until you remove it."
-            ]
-          ]
-        },
         {
           "title": "Develop locally, for free",
           "lead": "Run the whole backend on your machine with nshc dev. No cloud account, no bill.",
@@ -5238,24 +5121,24 @@
         }
       ],
       "open": [
-        "Queues and functions",
-        "Migrations of large databases",
-        "Azure as a fourth target"
+        "Larger databases: at most 10,000 records were moved to DynamoDB, about 75 seconds without writes, and 2,000 to D1",
+        "Queues and functions: only what every target passes is promised",
+        "Azure and Kubernetes"
       ],
       "cta": {
-        "title": "Start deploying in minutes",
+        "title": "Write once, deploy to clouds",
         "body": "Install nshc and run a backend on your machine. No cloud account needed."
       },
       "facts": [
         [
-          "3",
-          "targets",
-          "Cloudflare, AWS and containers"
-        ],
-        [
           "28",
           "s",
-          "Without writes in a real move from Cloudflare to AWS"
+          "Without writes while a small Todo app really moved from Cloudflare to AWS"
+        ],
+        [
+          "1",
+          "command",
+          "From cloud.ts to a running backend: database, sign-in, entry and address"
         ],
         [
           "0",
@@ -5291,7 +5174,22 @@
             "Planned"
           ]
         ]
-      }
+      },
+      "done": [
+        "A migration in each direction between Cloudflare (Worker, D1) and AWS (Lambda, RDS)",
+        "One app build, one hostname, before and after a migration",
+        "Sign-in mail delivered through the SES sandbox",
+        "Deploying the new entry before writes stop: about 28 seconds without writes",
+        "This site: its pages and its notes collection, deployed by nshc deploy; the collection was added to the live D1 database later",
+        "A sign-in code sent by Cloudflare Email Service from this site's Worker, received in a real mailbox",
+        "AWS in one command: nshc creates the Lambda, its function URL and a DynamoDB table or an RDS instance, and deletes them again",
+        "A container target for any machine that runs Docker: entry in a container, any PostgreSQL, codes by SMTP. Run on one machine only",
+        "A code mailed by the Lambda on AWS through SES arrived in a real mailbox",
+        "nshc deploys the Lambda itself during a migration, and the source takes writes until it answers",
+        "A migration with files: 2,000 records and about 40 MB of files from AWS (DynamoDB, S3) to Cloudflare (D1, R2) and back, contents identical",
+        "Sessions stay behind by default. With nshc migrate --keep-sessions, one sign-in stayed good from AWS to Cloudflare and back",
+        "The packaged web and terminal apps sign in and read todos, with the backend on one machine only"
+      ]
     },
     "farm": {
       "name": "Farm",
@@ -5380,7 +5278,7 @@
         }
       ],
       "open": [
-        "iOS on real phones",
+        "iOS on a real phone. The iOS simulator and macOS packages were only seen to start; Android, Windows and Linux packages were not tried",
         "Running devices in parallel",
         "Apps with Rust crates, and apps without a cloud.ts"
       ],
@@ -5439,6 +5337,28 @@
             "Planned"
           ]
         ]
+      },
+      "done": [
+        "The same app test on the headless engine, macOS, terminal, web and the iOS simulator",
+        "The app's tests on Linux and Windows machines (EC2) and on a real Android phone (AWS Device Farm), sent there by nshc farm"
+      ],
+      "matrix": {
+        "tests": [
+          "Sign in, edit todos",
+          "Session survives restart",
+          "Wrong code is refused"
+        ],
+        "devices": [
+          "Headless",
+          "Web",
+          "Terminal",
+          "macOS",
+          "Linux",
+          "Windows",
+          "Android"
+        ],
+        "here": "This machine",
+        "there": "Your AWS account"
       }
     },
     "watch": {
@@ -5566,8 +5486,13 @@
             "Planned"
           ]
         ]
-      }
-    }
+      },
+      "done": [
+        "Checks of this site from AWS CloudWatch: an outage set off the alarm, and nshc watch disable left nothing in the account"
+      ],
+      "scope": "An illustration. Each point is one check; two failures in a row set off the alarm."
+    },
+    "about": "More about {name}"
   },
   "menu": {
     "products": "Products",
@@ -5583,9 +5508,9 @@
   },
   "hero": {
     "title": [
-      "Write once,",
-      "deploy to clouds"
+      "The cloud for",
+      "Native Shell"
     ],
-    "lead": "Sign-in and private data for your Native Shell app, from one cloud.ts. Deploy to your own Cloudflare or AWS account, or to a container on your own server, and move later without changing the app's code."
+    "lead": "Deploy the backend, test on real devices and watch it in production, all from one command line. Everything runs in your own cloud account."
   }
 }

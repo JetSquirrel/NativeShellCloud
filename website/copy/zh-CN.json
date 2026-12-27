@@ -1,6 +1,6 @@
 {
-  "title": "Native Shell Cloud — 一次编写，多云可部署",
-  "description": "用一份 cloud.ts 声明登录和数据，nshc 把它部署到 Cloudflare、AWS 或你自己服务器上的容器。同一套 HTTP 协议，换云不改应用代码。",
+  "title": "Native Shell Cloud — Native Shell 云平台",
+  "description": "Native Shell 云平台：用一个命令行部署后端、跑真机测试、监控线上状态，所有资源都在你自己的云账号里。",
   "skip": "跳到正文",
   "nav": {
     "menu": "菜单",
@@ -20,7 +20,7 @@
     "guide": "部署指南"
   },
   "badge": "概念验证",
-  "slogan": "一次编写，多云可部署",
+  "slogan": "Native Shell 云平台",
   "yourAccount": "你自己的账号",
   "start": "快速开始",
   "how": "怎么部署",
@@ -175,8 +175,8 @@
     "note": "前五个在本机连接生成的 Worker。Linux、Windows 和 Android 经 nshc farm 运行，连接的是跑在数据库文件上的入口程序。以上为开发宿主，打包后的安装包尚未测试。令牌存于 nsh Storage，不是系统钥匙串。"
   },
   "migrate": {
-    "title": "七个阶段，每一步都可回退",
-    "lead": "任何时刻只有一个写端。新端就绪并开始应答之前，源端照常服务；之后才停写、复制、校验、切换。",
+    "title": "切换前失败，自动回滚",
+    "lead": "任何时刻只有一个写端。新端就绪并开始应答之前，源端照常服务；之后才停写、复制、校验、切换。切换前任何一步失败，nshc 都会关闭新端，让源端继续接收写入。",
     "steps": [
       {
         "title": "Plan",
@@ -280,31 +280,7 @@
     "title": "已验证与未验证",
     "lead": "Native Shell Cloud 是概念验证，默认运行在本机替身上。左列另在真实账号上跑过，除非该条注明仅在本机。",
     "doneTitle": "真实环境跑过",
-    "done": [
-      "Cloudflare（Worker、D1）与 AWS（Lambda、RDS）之间，两个方向各一次迁移",
-      "同一个应用构建产物、同一个域名，迁移前后都能用",
-      "登录邮件经 SES 沙箱实际送达",
-      "先部署新入口、后停写：不可写时间约 28 秒",
-      "同一份应用测试在无界面引擎、macOS、终端、Web 和 iOS 模拟器上通过",
-      "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的",
-      "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到",
-      "AWS 一条命令部署：nshc 自己创建 Lambda、Function URL，以及 DynamoDB 表或 RDS 实例，也能再把它们删掉",
-      "容器目标，面向任何能跑 Docker 的机器：入口跑在容器里，数据库是任意 PostgreSQL，验证码走 SMTP。只在一台机器上跑过",
-      "AWS 上的 Lambda 经 SES 发出的验证码，真实邮箱已收到",
-      "迁移过程中由 nshc 自己部署 Lambda，源端在它应答之前一直可写",
-      "应用的测试在 Linux 和 Windows 机器（EC2）以及 Android 真机（AWS Device Farm）上通过，由 nshc farm 送过去",
-      "从 AWS CloudWatch 定时检查本站：检查失败后告警触发，nshc watch disable 之后账号里没有剩余",
-      "带文件的迁移：2000 条记录和约 40 MB 文件，从 AWS（DynamoDB、S3）到 Cloudflare（D1、R2）再迁回，内容一致",
-      "会话默认不随迁移。加上 nshc migrate --keep-sessions 后，同一个登录在 Cloudflare 与 AWS 之间来回迁移后仍然有效",
-      "Web 和终端的安装包能登录并读取待办，后端仅在本机"
-    ],
-    "openTitle": "还没有",
-    "open": [
-      "更大的库：到 DynamoDB 最多迁过 10000 条，停写约 75 秒；到 D1 最多 2000 条",
-      "iOS 真机。iOS 模拟器和 macOS 的安装包只确认能启动，Android、Windows 和 Linux 的安装包没有试过",
-      "队列和函数：只承诺每个目标都通过验证的能力",
-      "nshc watch 的告警邮件是否送达；后端的日志和指标"
-    ]
+    "openTitle": "还没有"
   },
   "roadmap": {
     "title": "下一步：托管服务",
@@ -330,8 +306,8 @@
   },
   "closing": {
     "title": [
-      "一次编写，",
-      "多云可部署"
+      "从一条命令",
+      "开始"
     ],
     "body": "构建 nshc，两分钟内在本机跑起一个后端。不需要任何云账号。",
     "copy": "复制",
@@ -347,7 +323,6 @@
       "更多"
     ]
   },
-  "archNote": "nshc 读取一份 cloud.ts，在每个目标上构建同一个后端。Cloudflare、AWS 和容器已可用，容器目前通过 Docker 运行；Kubernetes 和 Azure 计划中。",
   "demo": {
     "title": "这个网站就是一个 Native Shell Cloud 应用",
     "lead": "页面是静态文件，笔记是数据库里的行，两者在同一个地址后面，由一份 cloud.ts 定义，用 nshc deploy 部署。登录后写一条试试。",
@@ -420,12 +395,7 @@
     "lead": "nshc conformance 只走 HTTP，对任何入口都能跑。以下是 2026-12-27 对本站的输出，未登录。"
   },
   "tree": {
-    "bar": "同一个协议",
-    "here": "本页在这里",
-    "live": "此刻回答本页的是 {cloud}，写入状态 {state}。",
-    "planned": "计划中",
-    "docker": "Container",
-    "dockerSub": "任意服务器 · PostgreSQL"
+    "here": "本页在这里"
   },
   "docs": {
     "nav": "文档",
@@ -455,7 +425,7 @@
         "Native Shell Cloud 是概念验证。目前没有发布好的可执行文件，`nshc` 要从仓库自己构建。",
         "不设环境开关时，所有目标都是本机上的替身，不会碰任何云账号。真实账号怎么用，见 [Deploy](doc:deploy)。",
         "模型只有两种字段类型：`string` 和 `boolean`；访问规则只有一条：记录归创建它的成员所有。",
-        "哪些验证过、哪些没有，列在[首页](home:#status)。"
+        "哪些验证过、哪些没有，列在 [Deploy 页](home:deploy/#status)。"
       ],
       "services": "每项功能在 Cloudflare、AWS 和容器目标上分别由哪个服务承担。"
     },
@@ -3751,7 +3721,7 @@
                     "固定域名下从 AWS 迁回 Cloudflare：数据库切换。域名改绑后 11 秒开始由新端应答，83 秒时所有连接都到了新端。"
                   ],
                   [
-                    "带 `--entry-cmd`、`--entry-check`、`--switch-cmd` 的 Cloudflare 到 AWS：固定域名上不可写的时间。Lambda 是在这之前的 28 秒里部署的，那段时间写入照常成功。首页的时间线就是这一次。"
+                    "带 `--entry-cmd`、`--entry-check`、`--switch-cmd` 的 Cloudflare 到 AWS：固定域名上不可写的时间。Lambda 是在这之前的 28 秒里部署的，那段时间写入照常成功。Deploy 页的时间线就是这一次。"
                   ],
                   [
                     "本机 Cloudflare 目标到真实 AWS，由 nshc 在迁移过程中创建 RDS 实例和 Lambda：整条命令。绝大部分时间在等 RDS，这期间源端一直可写。"
@@ -5121,39 +5091,10 @@
     "stages": "迁移阶段",
     "rules": "规则"
   },
-  "numbers": {
-    "title": "实测，不是承诺",
-    "lead": "用一个小的待办应用在一台机器上测得，其中迁移时间来自真实的 Cloudflare 和 AWS 账号。没跑过的部分和跑过的列在一起。",
-    "more": "每个数字怎么测的",
-    "items": [
-      [
-        "28",
-        "秒",
-        "固定域名下从 Cloudflare 真实迁到 AWS，写入暂停的时间"
-      ],
-      [
-        "1",
-        "条命令",
-        "从 cloud.ts 到可用的后端：数据库、登录、入口和地址"
-      ],
-      [
-        "8",
-        "种宿主",
-        "同一份应用测试在无界面引擎、macOS、终端、Web、iOS 模拟器、Linux、Windows 和 Android 真机上通过"
-      ],
-      [
-        "0",
-        "行",
-        "后端换到另一朵云时，应用代码改动的行数"
-      ]
-    ]
-  },
   "products": {
     "nav": "产品",
-    "title": "一个平台，三个产品",
-    "lead": "部署后端、在每种设备上测试、看清运行状况，一切都在你自己的云账号里。",
+    "title": "产品",
     "more": "了解更多",
-    "notYet": "路线图",
     "docs": "阅读文档",
     "deploy": {
       "name": "Deploy",
@@ -5164,64 +5105,6 @@
       "h1": "把后端部署到 Cloudflare、AWS 或容器",
       "lead": "登录和数据只需描述一次。Deploy 把它部署到你自己账号下的 Cloudflare、AWS，或自己服务器上的容器，需求变化时还能在它们之间迁移。",
       "sections": [
-        {
-          "title": "用一个文件定义后端",
-          "lead": "登录、集合和访问规则都写在应用旁边的 cloud.ts 里，不含任何云厂商专属代码。",
-          "rows": [
-            [
-              "登录",
-              "内置邮箱验证码登录。成员名单就放在你的仓库里。"
-            ],
-            [
-              "私有数据",
-              "带类型的集合。每条记录只有创建它的成员可见。"
-            ],
-            [
-              "类型化客户端",
-              "为应用自动生成客户端，无需学习任何云 SDK。"
-            ]
-          ]
-        },
-        {
-          "title": "一条命令完成部署",
-          "lead": "选好目标即可部署。同一个文件在 Cloudflare 上是 Worker，在 AWS 上是 Lambda，在你自己的服务器上是容器。",
-          "rows": [
-            [
-              "Cloudflare",
-              "Worker 加 D1 数据库。"
-            ],
-            [
-              "AWS",
-              "Lambda 加 DynamoDB，需要时也可以用 RDS PostgreSQL。"
-            ],
-            [
-              "Container",
-              "目前通过 Docker 运行，加任意 PostgreSQL，登录邮件走 SMTP。"
-            ],
-            [
-              "同一套协议",
-              "所有目标提供相同的 HTTP 接口，你的应用与每个目标都兼容。"
-            ]
-          ]
-        },
-        {
-          "title": "换云不用改应用",
-          "lead": "一条命令把成员和数据迁移到另一个目标。应用的地址和代码都保持不变。",
-          "rows": [
-            [
-              "快速",
-              "从 Cloudflare 迁到 AWS 的真实迁移中，写入仅暂停约 28 秒。"
-            ],
-            [
-              "可验证",
-              "切换前比对数据，新后端通过检查后才开始接收写入。"
-            ],
-            [
-              "可回退",
-              "旧后端会一直保留，直到你主动删除。"
-            ]
-          ]
-        },
         {
           "title": "本地开发，零成本",
           "lead": "用 nshc dev 在本机运行完整的后端。不需要云账号，也不产生费用。",
@@ -5238,24 +5121,24 @@
         }
       ],
       "open": [
-        "队列和函数",
-        "大型数据库的迁移",
-        "第四个目标：Azure"
+        "更大的库：到 DynamoDB 最多迁过 10000 条，停写约 75 秒；到 D1 最多 2000 条",
+        "队列和函数：只承诺每个目标都通过验证的能力",
+        "Azure 和 Kubernetes"
       ],
       "cta": {
-        "title": "几分钟内开始部署",
+        "title": "一次编写，多云可部署",
         "body": "安装 nshc，在本机运行一个后端。不需要任何云账号。"
       },
       "facts": [
         [
-          "3",
-          "个目标",
-          "Cloudflare、AWS 和容器"
-        ],
-        [
           "28",
           "秒",
-          "从 Cloudflare 真实迁到 AWS 时写入暂停的时间"
+          "一个小的待办应用从 Cloudflare 真实迁到 AWS 时，写入暂停的时间"
+        ],
+        [
+          "1",
+          "条命令",
+          "从 cloud.ts 到可用的后端：数据库、登录、入口和地址"
         ],
         [
           "0",
@@ -5291,7 +5174,22 @@
             "规划中"
           ]
         ]
-      }
+      },
+      "done": [
+        "Cloudflare（Worker、D1）与 AWS（Lambda、RDS）之间，两个方向各一次迁移",
+        "同一个应用构建产物、同一个域名，迁移前后都能用",
+        "登录邮件经 SES 沙箱实际送达",
+        "先部署新入口、后停写：不可写时间约 28 秒",
+        "本站：页面和 notes 集合都由 nshc deploy 部署；该集合是后来加到线上 D1 数据库里的",
+        "本站 Worker 经 Cloudflare Email Service 发出的验证码，真实邮箱已收到",
+        "AWS 一条命令部署：nshc 自己创建 Lambda、Function URL，以及 DynamoDB 表或 RDS 实例，也能再把它们删掉",
+        "容器目标，面向任何能跑 Docker 的机器：入口跑在容器里，数据库是任意 PostgreSQL，验证码走 SMTP。只在一台机器上跑过",
+        "AWS 上的 Lambda 经 SES 发出的验证码，真实邮箱已收到",
+        "迁移过程中由 nshc 自己部署 Lambda，源端在它应答之前一直可写",
+        "带文件的迁移：2000 条记录和约 40 MB 文件，从 AWS（DynamoDB、S3）到 Cloudflare（D1、R2）再迁回，内容一致",
+        "会话默认不随迁移。加上 nshc migrate --keep-sessions 后，同一个登录在 Cloudflare 与 AWS 之间来回迁移后仍然有效",
+        "Web 和终端的安装包能登录并读取待办，后端仅在本机"
+      ]
     },
     "farm": {
       "name": "Farm",
@@ -5380,7 +5278,7 @@
         }
       ],
       "open": [
-        "iOS 真机",
+        "iOS 真机。iOS 模拟器和 macOS 的安装包只确认能启动，Android、Windows 和 Linux 的安装包没有试过",
         "多台设备并行运行",
         "带 Rust crate 的应用，以及没有 cloud.ts 的应用"
       ],
@@ -5439,6 +5337,28 @@
             "规划中"
           ]
         ]
+      },
+      "done": [
+        "同一份应用测试在无界面引擎、macOS、终端、Web 和 iOS 模拟器上通过",
+        "应用的测试在 Linux 和 Windows 机器（EC2）以及 Android 真机（AWS Device Farm）上通过，由 nshc farm 送过去"
+      ],
+      "matrix": {
+        "tests": [
+          "登录，增删改待办",
+          "重启后保持登录",
+          "拒绝错误验证码"
+        ],
+        "devices": [
+          "无界面",
+          "Web",
+          "终端",
+          "macOS",
+          "Linux",
+          "Windows",
+          "Android"
+        ],
+        "here": "本机",
+        "there": "你的 AWS 账号"
       }
     },
     "watch": {
@@ -5566,8 +5486,13 @@
             "规划中"
           ]
         ]
-      }
-    }
+      },
+      "done": [
+        "从 AWS CloudWatch 定时检查本站：检查失败后告警触发，nshc watch disable 之后账号里没有剩余"
+      ],
+      "scope": "示意图。每个点是一次检查，连续两次失败就触发告警。"
+    },
+    "about": "了解 {name}"
   },
   "menu": {
     "products": "产品",
@@ -5583,9 +5508,9 @@
   },
   "hero": {
     "title": [
-      "一次编写，",
-      "多云可部署"
+      "Native Shell",
+      "云平台"
     ],
-    "lead": "用一份 cloud.ts 为你的 Native Shell 应用加上登录和私有数据，部署到你自己账号下的 Cloudflare、AWS，或自己服务器上的容器。先选一个，以后换云不用改应用代码。"
+    "lead": "用一个命令行部署后端、跑真机测试、监控线上状态。所有资源都在你自己的云账号里。"
   }
 }

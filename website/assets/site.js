@@ -284,21 +284,13 @@ for (const box of document.querySelectorAll('[data-demo]')) {
   }
 }
 
-// The hero: which cloud answers this very page, asked from its own backend.
-for (const fig of document.querySelectorAll('[data-tree]')) {
+// The path of a request: which cloud answers this very page, asked from its own backend.
+for (const path of document.querySelectorAll('[data-path]')) {
   try {
     const res = await fetch('/api/health');
     const state = (await res.json()).write_state;
-    const cloud = res.headers.get('cf-ray') ? 'Cloudflare' : res.headers.get('x-amzn-requestid') || res.headers.get('x-amz-cf-id') ? 'AWS' : null;
-    if (res.ok && state && cloud) {
-      fig.dataset.home = cloud === 'AWS' ? 'aws' : 'cf';
-      const line = fig.querySelector('[data-live-line]');
-      const [before, mid, after] = fig.dataset.live.split(/\{cloud\}|\{state\}/);
-      const b1 = document.createElement('b'), b2 = document.createElement('b');
-      b1.textContent = cloud; b2.textContent = state;
-      line.replaceChildren(before, b1, mid, b2, after);
-      line.hidden = false;
-    }
+    const home = res.headers.get('cf-ray') ? 'cf' : res.headers.get('x-amzn-requestid') || res.headers.get('x-amz-cf-id') ? 'aws' : null;
+    if (res.ok && state && home) path.dataset.home = home;
   } catch {}
 }
 
