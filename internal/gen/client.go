@@ -205,31 +205,52 @@ export class CloudError extends Error {
 
 export interface User { email: string }
 export interface ListOptions { after?: string; limit?: number }
+/** Pluggable key-value store for the session token (e.g. a platform keychain/keystore wrapper).
+ *  Defaults to nsh's built-in Storage. Both sync and async implementations are accepted. */
+export interface SessionStorage {
+  getItem(key: string): Promise<string | null> | string | null
+  setItem(key: string, value: string): Promise<void> | void
+  removeItem(key: string): Promise<void> | void
+}
 interface Session { token: string; email: string; expires_at: number }
 
+let store: SessionStorage = Storage
 let session: Session | null | undefined // undefined: not read from storage yet
 let epoch = 0 // bumped on sign-out and on configure, so a late response cannot restore a session
 
-/** Points this client at another entry of the same app: the server an owner
- *  types at sign-in, when every owner runs their own. Give its origin,
- *  https://host or https://host:port; '' goes back to the entry this file
- *  was generated for. Each entry keeps its own sign-in on this device, so
- *  coming back to one finds its session. Over plain http the session token
- *  can be read on the network: use it for a machine you are on. A web build
- *  can only call an entry that lists the page's origin (origins in cloud.ts). */
-export function configure(opts: { endpoint: string }): void {
-  let next = BUILT_IN
-  if (opts.endpoint !== '') {
-    let u: URL | null = null
-    try { u = new URL(opts.endpoint) } catch { u = null }
-    if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) {
-      throw new CloudError('invalid', 0, { detail: 'endpoint must be an origin, such as https://cloud.example.com' })
+/** Configures this client:
+ *  - endpoint: another entry of the same app (https://host or https://host:port;
+ *    '' goes back to the entry this file was generated for). Each entry keeps its
+ *    own sign-in on this device. Over plain http the session token can be read on
+ *    the network: use it for a machine you are on.
+ *  - storage: a custom SessionStorage (such as a platform keychain/keystore) in
+ *    place of nsh's built-in Storage. Pass null/undefined to leave unchanged. */
+export function configure(opts: { endpoint?: string; storage?: SessionStorage }): void {
+  let nextEndpoint = endpoint
+  if (opts.endpoint !== undefined) {
+    if (opts.endpoint === '') {
+      nextEndpoint = BUILT_IN
+    } else {
+      let u: URL | null = null
+      try { u = new URL(opts.endpoint) } catch { u = null }
+      if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) {
+        throw new CloudError('invalid', 0, { detail: 'endpoint must be an origin, such as https://cloud.example.com' })
+      }
+      nextEndpoint = u.protocol + '//' + u.host
     }
-    next = u.protocol + '//' + u.host
   }
-  if (next === endpoint) return
+  let nextStore = store
+  if (opts.storage !== undefined) {
+    const s = opts.storage as Partial<SessionStorage> | null
+    if (!s || typeof s.getItem !== 'function' || typeof s.setItem !== 'function' || typeof s.removeItem !== 'function') {
+      throw new CloudError('invalid', 0, { detail: 'storage must implement getItem, setItem and removeItem' })
+    }
+    nextStore = opts.storage
+  }
+  if (nextEndpoint === endpoint && nextStore === store) return
   epoch++
-  endpoint = next
+  endpoint = nextEndpoint
+  store = nextStore
   session = undefined
 }
 
@@ -238,11 +259,11 @@ async function load(): Promise<Session | null> {
     const at = epoch
     let s: Session | null = null
     try {
-      const raw = await Storage.getItem(sessionKey())
+      const raw = await store.getItem(sessionKey())
       const v = raw ? JSON.parse(raw) : null
       if (v && typeof v.token === 'string' && typeof v.email === 'string' && typeof v.expires_at === 'number') s = v
     } catch { s = null }
-    if (at !== epoch) return load() // the entry changed while reading: that session is another entry's
+    if (at !== epoch) return load() // the entry or storage changed while reading: that session belongs elsewhere
     if (session === undefined) session = s
   }
   if (session && session.expires_at <= Date.now()) await forget()
@@ -252,7 +273,7 @@ async function load(): Promise<Session | null> {
 async function forget(): Promise<void> {
   epoch++
   session = null
-  await Storage.removeItem(sessionKey())
+  await store.removeItem(sessionKey())
 }
 
 async function call<T>(method: string, path: string, body?: unknown, authed = true): Promise<T> {
@@ -310,11 +331,12 @@ export const auth = {
   /** Signs in with the code from the email and keeps the session on this device. */
   async verify(email: string, code: string): Promise<User> {
     const to = endpoint
+    const targetStore = store
     const s = await call<Session>('POST', '/api/auth/verify', { email, code }, false)
-    if (to !== endpoint) throw new CloudError('unauthenticated', 401) // configured meanwhile: this session is another entry's
+    if (to !== endpoint || targetStore !== store) throw new CloudError('unauthenticated', 401) // configured meanwhile: this session belongs elsewhere
     epoch++
     session = s
-    await Storage.setItem(sessionKey(), JSON.stringify(s))
+    await store.setItem(sessionKey(), JSON.stringify(s))
     return { email: s.email }
   },
   /** The signed-in user kept on this device, or null. It makes no request. */

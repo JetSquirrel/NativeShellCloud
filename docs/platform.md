@@ -146,7 +146,7 @@ Native Shell Cloud 有两个能力，用的都是开发者自己的云账号：
 ### 途中遇到的，值得 nsh 一侧知道
 
 1. **Device Farm 的测试主机是 Amazon Linux 2023，glibc 2.34；nsh 的 Linux 发行包要 2.39。** nshc 现在的办法是在主机上解一份 Ubuntu 24.04 的基础文件，用 patchelf 把 nsh 的可执行文件指向那份 C 库。能用，但这是绕路：nsh 的命令行如果对着旧一些的 glibc 构建（或静态链接），这一步就不需要。
-2. **同一台主机上 `shasum` 不能运行**（缺 Perl 模块），nsh 的安装脚本因此校验失败。nshc 放了一个转调 `sha256sum` 的替身。安装脚本若在没有 `shasum` 时退到 `sha256sum`，也就不需要。
+2. **同一台主机上 `shasum` 不能运行**（缺 Perl 模块），早期跑 `install.sh` 因此校验失败。现在 `nshc farm` 改为按 `.nsh_version`（或本机 `nsh --version`）直接从 GitHub Releases 下载归档和 `.sha256` 文件并用 `sha256sum -c` 校验，不再经由远程安装脚本，也不再需要 `shasum` 替身；同时 `ubuntu-base`、`patchelf` 和 Android `cmdline-tools` 全部做固定 SHA-256 校验。
 3. **主机的 Android SDK 没有 `platforms;android-36`**，nsh 构建开发宿主时需要。nshc 用 Google 的命令行工具把这一个平台装进自己的 SDK 目录，其余沿用主机的。
 4. **Windows 上窗口需要一个登录了的桌面会话。** EC2 启动脚本运行在没有桌面的会话里（在那里直接跑，12 分钟没有结果）。nshc 让机器用一个只在那台机器上生成的随机密码自动登录 Administrator，重启后在那个会话里跑。这一步试了四次才通：`net user` 对超过 14 位的密码会等人确认；已经预约了关机的 Windows 拒绝重启。
 

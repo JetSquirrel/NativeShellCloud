@@ -336,7 +336,10 @@ nshc gen --endpoint https://todo.example.com     # and sets the address compiled
 })`],
 
   'client.configure': ['App.tsx', 'ts', `import { Storage } from 'nsh'
-import { auth, configure, CloudError } from './generated/cloud'
+import { auth, configure, CloudError, type SessionStorage } from './generated/cloud'
+
+// optional: plug in a platform keychain/keystore wrapper (defaults to nsh Storage)
+configure({ storage: myKeychain as SessionStorage })
 
 // the address the owner typed on the sign-in screen
 async function signIn(server: string, email: string) {
@@ -363,8 +366,13 @@ const user = await auth.currentUser()`],
 
 export interface User { email: string }
 export interface ListOptions { after?: string; limit?: number }
+export interface SessionStorage {
+  getItem(key: string): Promise<string | null> | string | null
+  setItem(key: string, value: string): Promise<void> | void
+  removeItem(key: string): Promise<void> | void
+}
 
-export function configure(opts: { endpoint: string }): void
+export function configure(opts: { endpoint?: string; storage?: SessionStorage }): void
 
 export const auth: {
   start(email: string): Promise<void>
@@ -487,7 +495,7 @@ Endpoint    https://todo.example.com
 TARGET  KIND  STATUS                  WRITE STATE  RECORDS  ENTRY
 cf-01   cf    active                  open         1        http://127.0.0.1:8787/t/cf-01/
 cf-02   cf    preview pr-12 · 0d old  open         0        http://127.0.0.1:8787/t/cf-02/`],
-  'cli.dev': ['Synopsis', 'sh', `nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws] [--members-file <path>]`],
+  'cli.dev': ['Synopsis', 'sh', `nshc dev [--addr 127.0.0.1:8787] [--code <6 digits>] [--target cf|aws] [--members-file <path>] [--watch] [--greptime <url>|off]`],
   'cli.devOut': ['Output', 'plain', `Kind        cf  (chosen from cloud.ts; --target aws|cf|docker to choose)
 Local       cf-01  D1 (local SQLite stand-in)  · as cloud.ts declares it; its data is its own
 Members     you@example.com
@@ -563,13 +571,15 @@ error: 401 unauthenticated`],
   'cli.conformance': ['Synopsis', 'sh', `nshc conformance <origin>
 nshc -C <project> conformance <origin> --email <member> [--code <6 digits>] [--write]
 nshc -C <project> conformance <origin> --token <token> [--collection <name>] [--write]`],
-  'cli.files': ['Project', 'plain', `cloud.ts               you write it
-cloud.members.json     you write it, or nshc members does
-cloud/history/         one file per model that was generated; commit it
-generated/             rewritten by nshc gen and nshc deploy; not committed
-.nshc/state.json       targets, the write end, migrations, the endpoint; not committed
-.nshc/<target>.sqlite  the database of a local Cloudflare stand-in
-.nshc/lock             held while a command changes the project`],
+  'cli.files': ['Project', 'plain', `cloud.ts                 you write it
+cloud.members.json       you write it, or nshc members does
+.nsh_version             optional: pins the nsh version nshc farm installs on remote hosts
+cloud/history/           one file per model that was generated; commit it
+generated/               rewritten by nshc gen and nshc deploy; not committed
+.nshc/state.json         targets, the write end, migrations, the endpoint; not committed
+.nshc/<target>.sqlite    the database of a local Cloudflare stand-in
+.nshc/entry-<target>.pw  persistent entry DB password reused across updates; mode 0600
+.nshc/lock               OS-locked while a command changes the project`],
 
   // ---- protocol ----
   'protocol.error': ['Any error', 'plain', `HTTP/1.1 409 Conflict
@@ -650,7 +660,7 @@ Target       aws-01    PostgreSQL (local postgres:16 stand-in)
 Source code  unchanged  sha256:24a087fc5c8d
 Identities   1 active member(s) · same mailbox signs in on aws
 Data         1 records · 1 users · ~1 KB
-✗ [you@example.com b@example.com] is out of sync with members on cf-01; run \`nshc deploy --target cf\` first
+✗ cloud.members.json is out of sync with members on cf-01; run \`nshc deploy --target cf\` first
 Writes       cf-01 stays writable
 migration blocked; nothing was written`],
   'migrate.hooks': ['Terminal', 'sh', `nshc migrate --to aws \\
@@ -745,7 +755,7 @@ export const REF = {
   // CLI flags
   'cli.global': [['-C <dir>'], ['--members-file <path>'], ['--yes'], ['help  -h  --help']],
   'cli.init': [['<dir>'], ['--owner <email>'], ['--endpoint <origin>'], ['--site']],
-  'cli.dev': [['--addr <host:port>'], ['--code <6 digits>'], ['--target cf|aws'], ['--members-file <path>']],
+  'cli.dev': [['--addr <host:port>'], ['--code <6 digits>'], ['--target cf|aws'], ['--members-file <path>'], ['--watch'], ['--greptime <url>|off']],
   'cli.check': [['--targets <kinds>']],
   'cli.gen': [['--endpoint <origin>'], ['--endpoint ""']],
   'cli.deploy': [['--target cf|aws|docker'], ['--preview [<label>]'], ['--yes'], ['--entry <origin>'], ['--members-file <path>']],
@@ -761,7 +771,7 @@ export const REF = {
   'cli.farm': [['--on <devices>'], ['--here'], ['--show'], ['--device <name>'], ['--code <6 digits>'], ['--members-file <path>'], ['-- <nsh test flags>']],
   'cli.watch': [['--url <origin>'], ['--every <duration>'], ['--greptime <url>|off']],
   'cli.watchEnable': [['--url <origin>'], ['--every <duration>'], ['--region <region>'], ['--email <address>'], ['--days <n>'], ['--max-monthly <usd>'], ['--members-file <path>'], ['--yes']],
-  'cli.serve': [['--target <name>'], ['--addr <host:port>'], ['--dev-code <6 digits>']],
+  'cli.serve': [['--target <name>'], ['--addr <host:port>'], ['--dev-code <6 digits>'], ['--watch'], ['--greptime <url>|off']],
   'cli.conformance': [['<origin>'], ['--email <member>'], ['--code <6 digits>'], ['--token <token>'], ['--collection <name>'], ['--write']],
   'cli.env': [
     ['NSHC_CF_REMOTE=1'], ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'], ['NSHC_AWS_REMOTE=1'], ['NSHC_AWS_REGION'], ['NSHC_PG_URL'],
