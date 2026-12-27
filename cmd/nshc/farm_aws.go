@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,10 @@ import (
 const farmRunLimit = 40 * time.Minute
 
 // farmAWS is the aws command line in one region, as the aws targets use it.
-type farmAWS struct{ region string }
+type farmAWS struct {
+	region  string
+	account string
+}
 
 func newFarmAWS(ctx context.Context, e *migrate.Env) (farmAWS, error) {
 	if _, err := exec.LookPath("aws"); err != nil {
@@ -70,28 +74,30 @@ func (a farmAWS) run(ctx context.Context, out any, args ...string) error {
 
 // bucket returns the bucket runs keep their files in, made on first use:
 // private, and emptied of anything older than a day.
-func (a farmAWS) bucket(ctx context.Context) (string, error) {
-	var id struct{ Account string }
-	if err := a.run(ctx, &id, "sts", "get-caller-identity"); err != nil {
-		return "", err
+func (a *farmAWS) bucket(ctx context.Context) (string, error) {
+	if a.account == "" {
+		var id struct{ Account string }
+		if err := a.run(ctx, &id, "sts", "get-caller-identity"); err != nil {
+			return "", err
+		}
+		a.account = id.Account
 	}
-	name := "nshc-farm-" + id.Account + "-" + a.region
-	if a.run(ctx, nil, "s3api", "head-bucket", "--bucket", name) == nil {
-		return name, nil
+	name := "nshc-farm-" + a.account + "-" + a.region
+	if a.run(ctx, nil, "s3api", "head-bucket", "--bucket", name, "--expected-bucket-owner", a.account) != nil {
+		args := []string{"s3api", "create-bucket", "--bucket", name}
+		if a.region != "us-east-1" {
+			args = append(args, "--create-bucket-configuration", "LocationConstraint="+a.region)
+		}
+		if err := a.run(ctx, nil, args...); err != nil && !strings.Contains(err.Error(), "BucketAlreadyOwnedByYou") {
+			return "", err
+		}
 	}
-	args := []string{"s3api", "create-bucket", "--bucket", name}
-	if a.region != "us-east-1" {
-		args = append(args, "--create-bucket-configuration", "LocationConstraint="+a.region)
-	}
-	if err := a.run(ctx, nil, args...); err != nil {
-		return "", err
-	}
-	if err := a.run(ctx, nil, "s3api", "put-public-access-block", "--bucket", name, "--public-access-block-configuration",
+	if err := a.run(ctx, nil, "s3api", "put-public-access-block", "--bucket", name, "--expected-bucket-owner", a.account, "--public-access-block-configuration",
 		"BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"); err != nil {
 		return "", err
 	}
 	life := `{"Rules":[{"ID":"runs","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":1},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}`
-	if err := a.run(ctx, nil, "s3api", "put-bucket-lifecycle-configuration", "--bucket", name, "--lifecycle-configuration", life); err != nil {
+	if err := a.run(ctx, nil, "s3api", "put-bucket-lifecycle-configuration", "--bucket", name, "--expected-bucket-owner", a.account, "--lifecycle-configuration", life); err != nil {
 		return "", err
 	}
 	return name, nil
@@ -102,12 +108,21 @@ func (a farmAWS) put(ctx context.Context, bucket, key string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		return err
+	name := f.Name()
+	defer os.Remove(name)
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if werr != nil {
+		return werr
 	}
-	f.Close()
-	return a.run(ctx, nil, "s3api", "put-object", "--bucket", bucket, "--key", key, "--body", f.Name())
+	if cerr != nil {
+		return cerr
+	}
+	args := []string{"s3api", "put-object", "--bucket", bucket, "--key", key, "--body", name}
+	if a.account != "" {
+		args = append(args, "--expected-bucket-owner", a.account)
+	}
+	return a.run(ctx, nil, args...)
 }
 
 // get reads an object from offset on; nothing there yet is (nil, nil).
@@ -116,19 +131,23 @@ func (a farmAWS) get(ctx context.Context, bucket, key string, offset int) ([]byt
 	if err != nil {
 		return nil, err
 	}
+	name := f.Name()
 	f.Close()
-	defer os.Remove(f.Name())
+	defer os.Remove(name)
 	args := []string{"s3api", "get-object", "--bucket", bucket, "--key", key}
+	if a.account != "" {
+		args = append(args, "--expected-bucket-owner", a.account)
+	}
 	if offset > 0 {
 		args = append(args, "--range", fmt.Sprintf("bytes=%d-", offset))
 	}
-	if err := a.run(ctx, nil, append(args, f.Name())...); err != nil {
+	if err := a.run(ctx, nil, append(args, name)...); err != nil {
 		if strings.Contains(err.Error(), "NoSuchKey") || strings.Contains(err.Error(), "InvalidRange") {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return os.ReadFile(f.Name())
+	return os.ReadFile(name)
 }
 
 // presign returns a URL that reads (GET) or writes (PUT) one object for an
@@ -142,7 +161,11 @@ func (a farmAWS) presign(ctx context.Context, method, bucket, key string) (strin
 	if err != nil {
 		return "", err
 	}
-	u := url.URL{Scheme: "https", Host: bucket + ".s3." + a.region + ".amazonaws.com", Path: "/" + key, RawQuery: "X-Amz-Expires=3600"}
+	suffix := "amazonaws.com"
+	if strings.HasPrefix(a.region, "cn-") {
+		suffix = "amazonaws.com.cn"
+	}
+	u := url.URL{Scheme: "https", Host: bucket + ".s3." + a.region + "." + suffix, Path: "/" + key, RawQuery: "X-Amz-Expires=3600"}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return "", err
@@ -215,15 +238,22 @@ func farmEC2(ctx context.Context, e *migrate.Env, job farmJob) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(ud.Name())
-	ud.WriteString(userData)
-	ud.Close()
+	udName := ud.Name()
+	defer os.Remove(udName)
+	_, werr := ud.WriteString(userData)
+	cerr := ud.Close()
+	if werr != nil {
+		return werr
+	}
+	if cerr != nil {
+		return cerr
+	}
 	name := "nshc-farm-" + strings.TrimSuffix(strings.TrimPrefix(prefix, "runs/"), "/")
 	var made struct{ Instances []struct{ InstanceId string } }
 	if err := a.run(ctx, &made, "ec2", "run-instances", "--image-id", param.Parameter.Value, "--instance-type", "t3.large",
-		"--count", "1", "--instance-initiated-shutdown-behavior", "terminate", "--user-data", "file://"+ud.Name(),
+		"--count", "1", "--instance-initiated-shutdown-behavior", "terminate", "--user-data", "file://"+udName,
 		"--metadata-options", "HttpTokens=required",
-		"--block-device-mappings", `[{"DeviceName":"`+map[bool]string{true: "/dev/sda1", false: "/dev/sda1"}[goos == "windows"]+`","Ebs":{"VolumeSize":40,"VolumeType":"gp3","DeleteOnTermination":true}}]`,
+		"--block-device-mappings", `[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":40,"VolumeType":"gp3","DeleteOnTermination":true}}]`,
 		"--tag-specifications", `ResourceType=instance,Tags=[{Key=Name,Value=`+name+`},{Key=nshc-farm,Value=run}]`); err != nil {
 		return err
 	}
@@ -300,6 +330,7 @@ LOG=/var/log/nshc-farm.log
 RESULT=/root/result.json
 put() { curl -sS -o /dev/null -T "$1" "$2"; }
 ( while sleep 10; do put $LOG ` + shQuote(urls["log.txt"]) + `; done ) &
+LOGPID=$!
 (
   set -e
   export HOME=/root DEBIAN_FRONTEND=noninteractive
@@ -319,6 +350,8 @@ put() { curl -sS -o /dev/null -T "$1" "$2"; }
   timeout ` + fmt.Sprint(int(farmRunLimit.Minutes())) + `m ./runner --bundle bundle.zip --dir /root/app --result $RESULT ` + strings.Join(args, " ") + `
   echo "nshc farm: runner exit $?"
 ) > $LOG 2>&1
+kill $LOGPID 2>/dev/null || true
+wait $LOGPID 2>/dev/null || true
 [ -f $RESULT ] || echo '{"device":"` + job.device + `","ok":false,"note":"the machine did not get as far as a result; its log is above"}' > $RESULT
 put $LOG ` + shQuote(urls["log.txt"]) + `
 put $RESULT ` + shQuote(urls["result.json"]) + `
@@ -333,13 +366,12 @@ shutdown -h now
 // time limit is set after the restart: Windows refuses to restart while a
 // shutdown is scheduled.
 func farmWindowsScript(job farmJob, urls map[string]string) string {
-	var args []string
-	for _, a := range farmRunnerArgs(job) {
-		args = append(args, `"`+strings.ReplaceAll(a, `"`, `\"`)+`"`)
-	}
+	runnerArgs := append([]string{"--bundle", `C:\nshc\bundle.zip`, "--dir", `C:\nshc\app`, "--result", `C:\nshc\result.json`}, farmRunnerArgs(job)...)
+	argsJSON, _ := json.Marshal(runnerArgs)
+	argsB64 := base64.StdEncoding.EncodeToString(argsJSON)
 	version := ""
 	if job.nsh != "" {
-		version = "$env:NSH_VERSION = 'v" + job.nsh + "'; "
+		version = "$env:NSH_VERSION = " + psQuote("v"+job.nsh) + "; "
 	}
 	limit := int(farmRunLimit.Minutes())
 	return `<powershell>
@@ -358,12 +390,18 @@ try {
   ` + version + `(irm https://nsh.dev/install.ps1 | iex) *>&1 | Out-String | ForEach-Object { Say $_ }
 } catch { Say "$_" }
 $env:Path = "$env:LOCALAPPDATA\nsh\bin;$env:Path"
-cmd /c "nsh --version >> $log 2>&1"
+& nsh --version *>> $log
 curl.exe -fsS -o C:\nshc\runner.exe ` + psQuote(urls["runner"]) + `
 curl.exe -fsS -o C:\nshc\bundle.zip ` + psQuote(urls["bundle.zip"]) + `
 Say 'nshc farm: run'
-$run = Start-Process -FilePath cmd.exe -PassThru -WindowStyle Hidden -ArgumentList '/c', ('C:\nshc\runner.exe --bundle C:\nshc\bundle.zip --dir C:\nshc\app --result ' + $result + ' ` + strings.ReplaceAll(strings.Join(args, " "), "'", "''") + ` >> ' + $log + ' 2>&1')
+$runnerArgs = @([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('` + argsB64 + `')) | ConvertFrom-Json)
+$quoted = ($runnerArgs | ForEach-Object { '"' + ([string]$_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }) -join ' '
+$outLog = 'C:\nshc\runner.out.txt'
+$errLog = 'C:\nshc\runner.err.txt'
+$run = Start-Process -FilePath 'C:\nshc\runner.exe' -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -ArgumentList $quoted
 if (-not $run.WaitForExit(` + fmt.Sprint(limit*60*1000) + `)) { taskkill /f /t /pid $run.Id | Out-Null; Say 'nshc farm: the run passed its time limit and was stopped' }
+if (Test-Path $outLog) { Get-Content -Raw $outLog | Add-Content -Encoding utf8 -Path $log }
+if (Test-Path $errLog) { Get-Content -Raw $errLog | Add-Content -Encoding utf8 -Path $log }
 Say "nshc farm: runner exit $($run.ExitCode)"
 Stop-Job $sender
 if (-not (Test-Path $result)) { [IO.File]::WriteAllText($result, '{"device":"` + job.device + `","ok":false,"note":"the machine did not get as far as a result; its log is above"}') }
@@ -568,7 +606,9 @@ func farmDeviceFarm(ctx context.Context, e *migrate.Env, job farmJob, want strin
 		if !stopped {
 			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 			defer cancel()
-			a.run(bg, nil, "devicefarm", "stop-run", "--arn", arn)
+			if err := a.run(bg, nil, "devicefarm", "stop-run", "--arn", arn); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: Device Farm run %s was not stopped: %v\n  stop it: aws devicefarm stop-run --arn %s --region %s\n", arn, err, arn, a.region)
+			}
 		}
 	}()
 	last := ""

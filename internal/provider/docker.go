@@ -105,7 +105,11 @@ func dockerRun(ctx context.Context, args ...string) (string, error) {
 // does from inside a container.
 func fromContainer(u *url.URL) {
 	if h := u.Hostname(); h == "localhost" || (net.ParseIP(h) != nil && net.ParseIP(h).IsLoopback()) {
-		u.Host = net.JoinHostPort(dockerHost, u.Port())
+		if port := u.Port(); port != "" {
+			u.Host = net.JoinHostPort(dockerHost, port)
+		} else {
+			u.Host = dockerHost
+		}
 	}
 }
 
@@ -133,7 +137,7 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 	if err != nil {
 		return "", err
 	}
-	pw, err := secret()
+	pw, err := entryPassword(s, t.Name)
 	if err != nil {
 		return "", err
 	}
@@ -175,13 +179,13 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	file := "FROM gcr.io/distroless/static-debian12:nonroot\nCOPY entry /app/entry\n"
+	file := "FROM gcr.io/distroless/static-debian12:nonroot\nCOPY --chmod=0755 entry /app/entry\n"
 	if err := os.WriteFile(filepath.Join(work, "entry"), bin, 0o755); err != nil {
 		return "", err
 	}
 	if dir, ok := strings.CutPrefix(t.Files, filesDir+":"); ok {
 		// The files stay on this machine, where a migration reads them, and
-		// outlive the container. It runs as whoever runs nshc, so both can.
+		// outlive the container. It runs as whoever runs nshc (when non-root), so both can.
 		if !filepath.IsAbs(dir) {
 			dir = filepath.Join(s.Dir, dir)
 		}
@@ -189,8 +193,11 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 		if err != nil {
 			return "", err
 		}
+		if strings.Contains(abs, ",") {
+			return "", fmt.Errorf("files directory path %q must not contain commas for docker --mount", abs)
+		}
 		run = append(run, "--mount", "type=bind,source="+abs+",target=/files")
-		if uid := os.Getuid(); uid >= 0 {
+		if uid := os.Getuid(); uid > 0 {
 			run = append(run, "--user", fmt.Sprintf("%d:%d", uid, os.Getgid()))
 		}
 	}
@@ -203,7 +210,7 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 		if err := os.WriteFile(filepath.Join(work, "ca.pem"), ca, 0o644); err != nil {
 			return "", err
 		}
-		file += "COPY ca.pem /app/ca.pem\n"
+		file += "COPY --chmod=0644 ca.pem /app/ca.pem\n"
 		q.Set("sslrootcert", "/app/ca.pem")
 		dsn.RawQuery = q.Encode()
 	}
@@ -310,6 +317,9 @@ func (p docker) Destroy(ctx context.Context, s *Project, t *project.Target) erro
 	}
 	if err := backend.DropPGDatabase(ctx, url, t.Locator); err != nil {
 		return err
+	}
+	if pwFile, err := stateFile(s, "entry-"+t.Name+".pw"); err == nil {
+		_ = os.Remove(pwFile)
 	}
 	return backend.DropPGRole(ctx, url, backend.EntryRoleName(t.Locator))
 }

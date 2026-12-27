@@ -112,7 +112,7 @@ function normalize(col: any, input: any, partial: boolean): Record<string, unkno
   }
   if (!partial) {
     for (const f of col.fields) {
-      if (f.name in out) continue
+      if (Object.hasOwn(out, f.name)) continue
       if (f.type === 'boolean') { out[f.name] = f.default ? 1 : 0; continue }
       if ((f.min ?? 0) === 0) { out[f.name] = ''; continue } // a string that may be empty defaults to empty
       return f.name + ': required'
@@ -151,7 +151,7 @@ async function writeGate(env: Env, user: { probe: number }): Promise<Response | 
   return err(409, 'frozen')
 }
 
-async function runWrite(env: Env, user: { probe: number }, fn: () => Promise<Response>): Promise<Response> {
+async function runWrite<T>(env: Env, user: { probe: number }, fn: () => Promise<T>): Promise<T | Response> {
   try {
     return await fn()
   } catch (e) {
@@ -168,18 +168,20 @@ async function resolveUser(env: Env, sql: any, ident: Identity): Promise<any> {
 
 // signIn resolves the member for a verified identity. A first sign-in may only
 // consume an invitation that no identity on any cloud has used.
-async function signIn(env: Env, ident: Identity): Promise<any | string> {
+async function signIn(env: Env, ident: Identity): Promise<any | Response> {
   const anySQL = COMMON
   let u = await resolveUser(env, anySQL, ident)
   if (!u) {
+    const gate = await writeGate(env, { probe: 0 })
+    if (gate) return gate
     await env.DB.batch([
       env.DB.prepare(anySQL.BindIdentity).bind(ident.subject, ident.email.toLowerCase(), Date.now()),
       env.DB.prepare(anySQL.ActivateBound).bind(ident.subject),
     ])
     u = await resolveUser(env, anySQL, ident)
-    if (!u) return 'link_required'
+    if (!u) return err(403, 'link_required')
   }
-  return u.status === 'active' ? u : 'not_member'
+  return u.status === 'active' ? u : err(403, 'not_member')
 }
 
 // --- files: a storage is a collection of descriptions; the bytes are in R2
@@ -220,9 +222,10 @@ async function fileMac(env: Env, key: string, until: string, type: string, name:
     s = await read()
   }
   const enc = new TextEncoder()
+  const payload = key.length + ':' + key + '|' + until + '|' + type.length + ':' + type + '|' + name.length + ':' + name
   return {
     key: await crypto.subtle.importKey('raw', enc.encode(s.v), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']),
-    text: enc.encode(key + '\n' + until + '\n' + type + '\n' + name),
+    text: enc.encode(payload),
   }
 }
 
@@ -230,7 +233,7 @@ async function fileMac(env: Env, key: string, until: string, type: string, name:
 // given to the owner, names one file and runs out.
 async function serveFile(req: Request, env: Env, key: string, q: URLSearchParams): Promise<Response> {
   const e = q.get('e') ?? '', type = q.get('t') ?? '', name = q.get('n') ?? '', s = q.get('s') ?? ''
-  if (!/^[0-9]{1,16}$/.test(e) || Number(e) <= Date.now() || !/^[0-9a-f]{64}$/.test(s)) return err(403, 'forbidden')
+  if (!/^[0-9]{1,16}$/.test(e) || Number(e) <= Date.now() || !/^[0-9a-f]{64}$/.test(s) || /[\x00-\x1f\x7f]/.test(type)) return err(403, 'forbidden')
   const m = await fileMac(env, key, e, type, name)
   const sig = new Uint8Array(s.match(/../g)!.map(x => parseInt(x, 16)))
   if (!await crypto.subtle.verify('HMAC', m.key, sig, m.text)) return err(403, 'forbidden')
@@ -310,7 +313,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
   if (!ident) return err(401, 'unauthenticated')
   if (parts[1] === 'session' && req.method === 'POST') {
     const u = await signIn(env, ident)
-    return typeof u === 'string' ? err(403, u) : json(200, { ok: true })
+    return u instanceof Response ? u : json(200, { ok: true })
   }
   const col = Object.hasOwn(MODEL, parts[1] ?? '') ? MODEL[parts[1]] : null
   if (!col) return err(404, 'not_found')
@@ -332,7 +335,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
     if (after) {
       const cut = after.indexOf('_')
       const ts = cut > 0 ? after.slice(0, cut) : '', aid = after.slice(cut + 1)
-      if (!/^[0-9]{1,16}$/.test(ts) || aid.length !== 36) return err(400, 'invalid', { detail: 'after must be <created_at>_<id>' })
+      if (!/^[0-9]{1,16}$/.test(ts) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(aid)) return err(400, 'invalid', { detail: 'after must be <created_at>_<id>' })
       rows = await env.DB.prepare(sql.ListAfter).bind(owner, Number(ts), aid, limit).all()
     } else rows = await env.DB.prepare(sql.List).bind(owner, limit).all()
     return json(200, { items: rows.results.map(show) })
@@ -340,7 +343,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
   const gate = req.method === 'GET' ? null : await writeGate(env, u)
   if (gate) return gate
   if (col.storage && id) {
-    const res = await handleFile(req, env, parts[1], sql, owner, id, parts[3])
+    const res = await runWrite(env, u, () => handleFile(req, env, parts[1], sql, owner, id, parts[3]))
     if (res) return res
   }
   if (req.method === 'POST' && !id) {
@@ -358,6 +361,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
       // A retry returns the row as it is now; it conflicts only if the first
       // request with this id carried different content.
       const row: any = await env.DB.prepare(sql.ByRequest).bind(owner, requestId).first()
+      if (!row) return err(404, 'not_found_or_forbidden')
       if (row.request_hash !== hash) return err(409, 'request_conflict')
       return json(201, col.storage ? withUpload(parts[1], row) : toRecord(col, row))
     })
@@ -373,6 +377,7 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
       const res = await env.DB.prepare(stmt).bind(...names.map(k => patch[k]), Date.now(), id, owner).run()
       if (res.meta.changes === 0) return err(404, 'not_found_or_forbidden')
       const row = await env.DB.prepare(sql.ByID).bind(owner, id).first()
+      if (!row) return err(404, 'not_found_or_forbidden')
       return json(200, toRecord(col, row))
     })
   }
@@ -412,11 +417,16 @@ async function take(env: Env, key: string, now: number, window: number, max: num
 // network is what counts as one caller: an IPv4 address, or the /64 of an
 // IPv6 address, which one home or phone has to itself.
 function network(ip: string): string {
-  if (!ip.includes(':')) return ip
-  const [head, tail] = ip.split('::')
+  const low = ip.trim().toLowerCase()
+  if (low.startsWith('::ffff:') && low.includes('.')) return low.slice(7)
+  if (!low.includes(':')) return low
+  const [head, tail] = low.split('::')
   const h = head ? head.split(':') : [], t = tail ? tail.split(':') : []
   const gap = tail === undefined ? 0 : Math.max(0, 8 - h.length - t.length)
-  return [...h, ...Array(gap).fill('0'), ...t].slice(0, 4).join(':')
+  return [...h, ...Array(gap).fill('0'), ...t].slice(0, 4).map(g => {
+    const n = parseInt(g, 16)
+    return Number.isNaN(n) ? g : n.toString(16)
+  }).join(':')
 }
 
 async function sha256hex(s: string): Promise<string> {
@@ -437,7 +447,7 @@ function randomToken(): string {
 function cleanEmail(v: unknown): string | null {
   if (typeof v !== 'string') return null
   const e = v.trim().toLowerCase()
-  return e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null
+  return e.length <= 254 && /^[^\x00-\x20\x7f<>()[\]\\,;:"@]+@[^\x00-\x20\x7f<>()[\]\\,;:"@]+\.[^\x00-\x20\x7f<>()[\]\\,;:"@]+$/.test(e) ? e : null
 }
 
 async function bearer(req: Request, env: Env): Promise<Identity | null> {
@@ -453,9 +463,15 @@ async function bearer(req: Request, env: Env): Promise<Identity | null> {
 async function issueCode(env: Env, email: string, now: number, echo: boolean): Promise<{ ok: true; dev_code?: string }> {
   const user: any = await env.DB.prepare('SELECT status FROM _nshc_app_users WHERE email = ?1 AND probe = 0').bind(email).first()
   if (user ? user.status === 'disabled' : !OPEN) return { ok: true }
-  if (!user && !(await take(env, 'new', now, DAY, NEW_DAILY))) {
-    console.error('sign-up held back: ' + NEW_DAILY + ' codes went to new addresses today')
-    return { ok: true }
+  if (!user) {
+    // Do not burn the global daily cap for an email already under per-mailbox rate limit.
+    const limited: any = await env.DB.prepare(
+      'SELECT 1 AS hit FROM _nshc_otp WHERE email = ?1 AND (?2 - sent_at < ?3 OR (?2 - window_start < 3600000 AND window_count >= ?4))').bind(email, now, RESEND_GAP, HOURLY).first()
+    if (limited) return { ok: true }
+    if (!(await take(env, 'new', now, DAY, NEW_DAILY))) {
+      console.error('sign-up held back: ' + NEW_DAILY + ' codes went to new addresses today')
+      return { ok: true }
+    }
   }
   const code = randomCode()
   const res = await env.DB.prepare(
@@ -534,7 +550,7 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
     // included, keeps its row.
     if (OPEN) await env.DB.prepare(COMMON.SignUp).bind(crypto.randomUUID(), email, now).run()
     const u = await signIn(env, { subject: 'otp:' + email, email })
-    if (typeof u === 'string') return err(403, u)
+    if (u instanceof Response) return u
     const token = randomToken()
     await env.DB.batch([
       env.DB.prepare('DELETE FROM _nshc_sessions WHERE expires_at <= ?1').bind(now),
@@ -550,18 +566,23 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
 const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$/
 
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
-  if (url.pathname === '/api/health') {
-    // Which database this entry is in front of, for nshc migrate: the entry
-    // of a target being prepared must answer before the source is frozen.
-    const h: any = await env.DB.prepare("SELECT value AS s FROM _nshc_meta WHERE key = 'write_state'").first()
-    return json(200, { ok: true, write_state: String(h?.s ?? '') })
+  try {
+    if (url.pathname === '/api/health') {
+      // Which database this entry is in front of, for nshc migrate: the entry
+      // of a target being prepared must answer before the source is frozen.
+      const h: any = await env.DB.prepare("SELECT value AS s FROM _nshc_meta WHERE key = 'write_state'").first()
+      return json(200, { ok: true, write_state: String(h?.s ?? '') })
+    }
+    if (url.pathname.startsWith('/api/auth/')) return await handleAuth(req, env, url.pathname.slice(10))
+    const p = url.pathname.split('/').filter(Boolean)
+    if (p[3] === 'content' && p.length === 4 && (req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(MODEL, p[1]) && MODEL[p[1]].storage) {
+      return env.FILES ? await serveFile(req, env, p[1] + '/' + p[2], url.searchParams) : err(503, 'storage_not_configured')
+    }
+    return await handleApi(req, env, await bearer(req, env))
+  } catch (e) {
+    console.error('api error: ' + (e instanceof Error ? e.name : 'error'))
+    return err(500, 'internal')
   }
-  if (url.pathname.startsWith('/api/auth/')) return handleAuth(req, env, url.pathname.slice(10))
-  const p = url.pathname.split('/').filter(Boolean)
-  if (p[3] === 'content' && p.length === 4 && (req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(MODEL, p[1]) && MODEL[p[1]].storage) {
-    return env.FILES ? serveFile(req, env, p[1] + '/' + p[2], url.searchParams) : err(503, 'storage_not_configured')
-  }
-  return handleApi(req, env, await bearer(req, env))
 }
 
 export default {

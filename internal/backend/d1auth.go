@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"nshc/internal/model"
 )
@@ -23,17 +24,39 @@ func OpenD1Run(app *model.App, path string) (*D1Run, error) {
 	return &D1Run{d}, nil
 }
 
+func normEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 func (d *D1Run) CanSignIn(ctx context.Context, email string) (bool, error) {
+	email = normEmail(email)
+	if email == "" {
+		return false, nil
+	}
 	var ok bool
 	if d.app.OpenSignup() {
-		err := d.db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM _nshc_app_users WHERE email = ? AND status = 'disabled' AND probe = 0)`, email).Scan(&ok)
-		return ok, err
+		// Check if already a member (disabled or active/invited).
+		var status string
+		err := d.db.QueryRowContext(ctx, `SELECT status FROM _nshc_app_users WHERE email = ? AND probe = 0`, email).Scan(&status)
+		if err == nil {
+			return status != "disabled", nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		// New stranger: only allow while the target is open for writes.
+		state, _, err := d.State(ctx)
+		return state == StateOpen, err
 	}
 	err := d.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM _nshc_app_users WHERE email = ? AND status IN ('invited', 'active') AND probe = 0)`, email).Scan(&ok)
 	return ok, err
 }
 
 func (d *D1Run) IssueCode(ctx context.Context, email, codeHash string, now, ttl, gap int64, hourly int) (bool, error) {
+	email = normEmail(email)
+	if email == "" {
+		return false, nil
+	}
 	res, err := d.db.ExecContext(ctx, `INSERT INTO _nshc_otp AS o (email, code_hash, expires_at, attempts, sent_at, window_start, window_count)
 VALUES (?1, ?2, ?3, 0, ?4, ?4, 1)
 ON CONFLICT (email) DO UPDATE SET code_hash = ?2, expires_at = ?3, attempts = 0, sent_at = ?4,
@@ -44,6 +67,10 @@ WHERE ?4 - o.sent_at >= ?5 AND (?4 - o.window_start >= 3600000 OR o.window_count
 }
 
 func (d *D1Run) UseCode(ctx context.Context, email, codeHash string, now int64, maxAttempts int) (bool, error) {
+	email = normEmail(email)
+	if email == "" {
+		return false, nil
+	}
 	// Count the attempt first, so parallel guesses cannot exceed the limit.
 	res, err := d.db.ExecContext(ctx, `UPDATE _nshc_otp SET attempts = attempts + 1 WHERE email = ? AND expires_at > ? AND attempts < ?`, email, now, maxAttempts)
 	if ok, err := changed(res, err); !ok {
@@ -55,6 +82,7 @@ func (d *D1Run) UseCode(ctx context.Context, email, codeHash string, now int64, 
 }
 
 func (d *D1Run) CreateSession(ctx context.Context, tokenHash, email string, now, ttl int64) error {
+	email = normEmail(email)
 	if _, err := d.db.ExecContext(ctx, `DELETE FROM _nshc_sessions WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}

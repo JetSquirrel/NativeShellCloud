@@ -20,8 +20,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -99,23 +101,29 @@ func main() {
 
 // serve turns a function URL event into an HTTP request for h.
 func serve(ctx context.Context, h http.Handler, ev events.LambdaFunctionURLRequest) events.LambdaFunctionURLResponse {
+	badReq := events.LambdaFunctionURLResponse{
+		StatusCode: 400,
+		Headers:    map[string]string{"content-type": "application/json", "cache-control": "no-store"},
+		Body:       `{"error":"invalid"}`,
+	}
 	body := []byte(ev.Body)
 	if ev.IsBase64Encoded {
 		var err error
 		if body, err = base64.StdEncoding.DecodeString(ev.Body); err != nil {
-			return events.LambdaFunctionURLResponse{StatusCode: 400, Body: `{"error":"invalid"}`}
+			return badReq
 		}
 	}
-	target := ev.RawPath
-	if ev.RawQueryString != "" {
-		target += "?" + ev.RawQueryString
-	}
-	r, err := http.NewRequestWithContext(ctx, ev.RequestContext.HTTP.Method, target, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(ctx, ev.RequestContext.HTTP.Method, "http://lambda.internal/", bytes.NewReader(body))
 	if err != nil {
-		return events.LambdaFunctionURLResponse{StatusCode: 400, Body: `{"error":"invalid"}`}
+		return badReq
 	}
+	r.URL = &url.URL{Path: ev.RawPath, RawQuery: ev.RawQueryString}
+	r.Host = ev.RequestContext.DomainName
 	for k, v := range ev.Headers {
 		r.Header.Set(k, v)
+		if strings.EqualFold(k, "host") && v != "" {
+			r.Host = v
+		}
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -143,12 +151,16 @@ func sesMailer(ctx context.Context, from, region, appName string) (entry.Mailer,
 	if appName == "" {
 		appName = "Native Shell Cloud"
 	}
+	if strings.ContainsAny(from, "\r\n<>") || !strings.Contains(from, "@") {
+		return nil, fmt.Errorf("mail sender %q is not an email address", from)
+	}
 	c := sesv2.NewFromConfig(cfg)
+	encodedFrom := fmt.Sprintf("%s <%s>", mime.QEncoding.Encode("utf-8", appName), from)
 	return func(ctx context.Context, to, code string) error {
 		// The code goes to the mailbox only: it is never logged.
 		subject, body := entry.CodeMail(appName, code)
 		_, err := c.SendEmail(ctx, &sesv2.SendEmailInput{
-			FromEmailAddress: aws.String(fmt.Sprintf("%s <%s>", appName, from)),
+			FromEmailAddress: aws.String(encodedFrom),
 			Destination:      &types.Destination{ToAddresses: []string{to}},
 			Content: &types.EmailContent{Simple: &types.Message{
 				Subject: &types.Content{Data: aws.String(subject), Charset: aws.String("UTF-8")},

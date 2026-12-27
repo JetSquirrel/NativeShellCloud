@@ -131,7 +131,7 @@ BEGIN
     IF v_status <> 'active' THEN RAISE EXCEPTION 'not_member' USING ERRCODE = '42501'; END IF;
     RETURN v_id;
   END IF;
-  IF (SELECT value FROM app_private.meta WHERE key = 'write_state') <> 'open' THEN
+  IF (SELECT value FROM app_private.meta WHERE key = 'write_state' FOR SHARE) <> 'open' THEN
     RAISE EXCEPTION 'nshc: writes frozen' USING ERRCODE = '55000';
   END IF;
   IF NOT v_verified OR v_email IS NULL THEN
@@ -165,7 +165,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION app_private.touch_updated_at() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   NEW.updated_at := date_trunc('milliseconds', clock_timestamp());
   RETURN NEW;
@@ -226,7 +226,7 @@ func pgHashFunction(c *model.Collection) string {
 			canon = append(canon, fmt.Sprintf("CASE WHEN NEW.%s <> '' THEN '%s:s:' || char_length(NEW.%s) || ':' || NEW.%s || chr(10) ELSE '' END", col, f.Name, col, col))
 		}
 	}
-	return fmt.Sprintf("CREATE OR REPLACE FUNCTION app_private.%s() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  IF NEW.request_hash IS NULL THEN\n    NEW.request_hash := encode(sha256(convert_to(%s, 'UTF8')), 'hex');\n  END IF;\n  RETURN NEW;\nEND $$;\n",
+	return fmt.Sprintf("CREATE OR REPLACE FUNCTION app_private.%s() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$\nBEGIN\n  IF NEW.request_hash IS NULL THEN\n    NEW.request_hash := encode(sha256(convert_to(%s, 'UTF8')), 'hex');\n  END IF;\n  RETURN NEW;\nEND $$;\n",
 		q(c.Name+"_request_hash"), strings.Join(canon, " || "))
 }
 

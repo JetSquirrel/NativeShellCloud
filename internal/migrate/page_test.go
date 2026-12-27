@@ -26,15 +26,31 @@ func TestMoveMoreThanAPage(t *testing.T) {
 			if os.Getenv("NSHC_SKIP_PG") != "" {
 				t.Skip("NSHC_SKIP_PG set")
 			}
+			if kind == "aws/dynamodb" {
+				if os.Getenv("NSHC_SKIP_DDB") != "" {
+					t.Skip("NSHC_SKIP_DDB set")
+				}
+				if _, err := backend.EnsureDynamoLocal(ctx, os.Getenv("NSHC_DDB_ENDPOINT"), func(s string) { t.Log(s) }); err != nil {
+					t.Skipf("no DynamoDB stand-in: %v", err)
+				}
+			} else {
+				if _, err := backend.EnsurePG(ctx, os.Getenv("NSHC_PG_URL"), func(s string) { t.Log(s) }); err != nil {
+					t.Skipf("no PostgreSQL: %v", err)
+				}
+			}
 			dir := filepath.Join(t.TempDir(), "page"+filepath.Base(kind))
 			if err := project.Init(dir, "a@x.io", "todo.example.com"); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
-				st := newEnv(t, dir).S
-				for _, tg := range st.Targets {
-					if tg.Kind != "cf" {
-						if err := newEnv(t, dir).Destroy(ctx, tg.Name, tg.Name == st.Active); err != nil {
+				e := newEnv(t, dir)
+				if e.S.OpenMigration() != nil {
+					_ = e.Abort(ctx)
+					e = newEnv(t, dir)
+				}
+				for _, tg := range e.S.Targets {
+					if tg.Kind != "cf" && tg.Status != "destroyed" {
+						if err := newEnv(t, dir).Destroy(ctx, tg.Name, tg.Name == e.S.Active); err != nil {
 							t.Errorf("destroy %s: %v", tg.Name, err)
 						}
 					}

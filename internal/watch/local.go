@@ -111,8 +111,14 @@ func (l *Local) Record(ctx context.Context, origin string, at time.Time, r Resul
 
 // checkLines is a run in InfluxDB's line protocol.
 func checkLines(app, origin string, at time.Time, r Result) string {
-	tag := strings.NewReplacer(`\`, `\\`, ",", `\,`, "=", `\=`, " ", `\ `, "\n", `\ `)
-	str := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", " ")
+	tag := strings.NewReplacer(`\`, `\\`, ",", `\,`, "=", `\=`, " ", `\ `, "\r", "", "\n", `\ `)
+	str := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r", "", "\n", " ")
+	if app == "" {
+		app = "app"
+	}
+	if origin == "" {
+		origin = "unknown"
+	}
 	var b strings.Builder
 	for _, c := range r.Checks {
 		ok := 0
@@ -280,6 +286,7 @@ func (l *Local) send(ctx context.Context, method, path string, header map[string
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 300))
+	_, _ = io.Copy(io.Discard, res.Body)
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("HTTP %d %s", res.StatusCode, strings.TrimSpace(string(b)))
 	}

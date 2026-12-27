@@ -91,7 +91,7 @@ type awsGroup struct {
 
 // awsActions is what a target with PostgreSQL needs.
 var awsActions = append([]awsGroup{
-	{"RDS database", "", []string{"rds:CreateDBInstance", "rds:DescribeDBInstances", "rds:DeleteDBInstance"}, ""},
+	{"RDS database", "", []string{"rds:CreateDBInstance", "rds:DescribeDBInstances", "rds:DeleteDBInstance", "rds:AddTagsToResource"}, ""},
 	{"EC2 security group", "", []string{"ec2:DescribeVpcs", "ec2:DescribeSecurityGroups", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:DeleteSecurityGroup"}, ""},
 }, awsEntryActions...)
 
@@ -106,7 +106,8 @@ var awsEntryActions = []awsGroup{
 	{"IAM role of the function", "arn:%s:iam::%s:role/nshc-*", []string{"iam:GetRole", "iam:CreateRole", "iam:PassRole", "iam:AttachRolePolicy", "iam:PutRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRolePolicy", "iam:DeleteRole"}, ""},
 	{"CloudWatch log group", "arn:%s:logs:*:%s:log-group:/aws/lambda/nshc-*", []string{"logs:DeleteLogGroup"}, ""},
 	// A bucket's name holds no account: %.0s leaves it out.
-	{"S3 bucket", "arn:%s:s3:::nshc-*%.0s", []string{"s3:CreateBucket", "s3:PutBucketCORS", "s3:PutBucketPublicAccessBlock", "s3:ListBucket", "s3:DeleteBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"}, model.CapStorage},
+	{"S3 bucket", "arn:%s:s3:::nshc-*%.0s", []string{"s3:CreateBucket", "s3:PutBucketCORS", "s3:PutBucketPublicAccessBlock", "s3:ListBucket", "s3:DeleteBucket"}, model.CapStorage},
+	{"S3 objects", "arn:%s:s3:::nshc-*/*%.0s", []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject"}, model.CapStorage},
 }
 
 // awsPolicy is the least an identity needs to deploy and destroy targets
@@ -141,10 +142,15 @@ func awsPolicy(groups []awsGroup, partition, account string) string {
 }
 
 func (p aws) Ready(ctx context.Context, c Credentials) Readiness {
-	var r Readiness
-	if !p.remote(c) && c.Lookup("", KeyPGURL) != "" {
+	if c.Lookup("", KeyPGURL) != "" {
+		if !p.remote(c) {
+			var r Readiness
+			pgReady(ctx, c, &r)
+			r.add("Entry function", CheckNote, "not deployed by nshc with %s alone: pass --entry-cmd, or set %s=1", KeyPGURL, KeyAWSRemote)
+			return r
+		}
+		r := awsReady(ctx, c, awsEntryActions, false)
 		pgReady(ctx, c, &r)
-		r.add("Entry function", CheckNote, "not deployed by nshc with %s alone: pass --entry-cmd, or set %s=1", KeyPGURL, KeyAWSRemote)
 		return r
 	}
 	return awsReady(ctx, c, awsActions, true)
@@ -305,11 +311,12 @@ func (p cf) Ready(ctx context.Context, c Credentials) Readiness {
 		return r
 	}
 	api := cfAPI{origin: p.config(c, "", "").Origin(), token: token}
+	escAcct := url.PathEscape(account)
 	var tok struct{ Status string }
 	err := api.call(ctx, "GET", "/user/tokens/verify", nil, &tok)
 	if err != nil {
 		// A token that belongs to the account, not to a user, is verified there.
-		err = api.call(ctx, "GET", "/accounts/"+account+"/tokens/verify", nil, &tok)
+		err = api.call(ctx, "GET", "/accounts/"+escAcct+"/tokens/verify", nil, &tok)
 	}
 	if err != nil || tok.Status != "active" {
 		detail := "status " + tok.Status
@@ -322,8 +329,8 @@ func (p cf) Ready(ctx context.Context, c Credentials) Readiness {
 	r.Account = "account " + account
 	r.add("Credentials", CheckOK, "the token is active")
 	for _, probe := range [][2]string{
-		{"D1", "/accounts/" + account + "/d1/database?per_page=1"},
-		{"Workers", "/accounts/" + account + "/workers/scripts"},
+		{"D1", "/accounts/" + escAcct + "/d1/database?per_page=1"},
+		{"Workers", "/accounts/" + escAcct + "/workers/scripts"},
 	} {
 		if err := api.call(ctx, "GET", probe[1], nil, nil); err != nil {
 			r.add(probe[0], CheckMissing, "cannot read: %v", err)
@@ -331,13 +338,13 @@ func (p cf) Ready(ctx context.Context, c Credentials) Readiness {
 			r.add(probe[0], CheckUnknown, "reading works. Cloudflare has no dry run, so Edit is proved by the first deploy")
 		}
 	}
-	if err := api.call(ctx, "GET", "/accounts/"+account+"/r2/buckets?per_page=1", nil, nil); err != nil {
+	if err := api.call(ctx, "GET", "/accounts/"+escAcct+"/r2/buckets?per_page=1", nil, nil); err != nil {
 		r.addFor(model.CapStorage, "R2", CheckMissing, "only an app with storage() needs it; cannot read: %v", err)
 	} else {
 		r.addFor(model.CapStorage, "R2", CheckUnknown, "reading works")
 	}
 	var sub struct{ Subdomain string }
-	if err := api.call(ctx, "GET", "/accounts/"+account+"/workers/subdomain", nil, &sub); err == nil && sub.Subdomain != "" {
+	if err := api.call(ctx, "GET", "/accounts/"+escAcct+"/workers/subdomain", nil, &sub); err == nil && sub.Subdomain != "" {
 		r.add("workers.dev address", CheckOK, "%s.workers.dev", sub.Subdomain)
 	} else {
 		r.add("workers.dev address", CheckUnknown, "the account's workers.dev subdomain could not be read; an entry without a fixed hostname is reached there")

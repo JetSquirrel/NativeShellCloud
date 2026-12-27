@@ -142,11 +142,25 @@ func Unpack(bundle []byte, dir string) error {
 	if err != nil {
 		return err
 	}
+	var total int64
 	for _, f := range zr.File {
-		if !filepath.IsLocal(filepath.FromSlash(f.Name)) {
+		name := strings.TrimSuffix(f.Name, "/")
+		if name == "" {
+			continue
+		}
+		if !filepath.IsLocal(filepath.FromSlash(name)) {
 			return fmt.Errorf("bundle: %q leaves the directory", f.Name)
 		}
-		path := filepath.Join(dir, filepath.FromSlash(f.Name))
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("bundle: %q is a symlink", f.Name)
+		}
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if f.FileInfo().IsDir() || strings.HasSuffix(f.Name, "/") {
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
@@ -154,10 +168,15 @@ func Unpack(bundle []byte, dir string) error {
 		if err != nil {
 			return err
 		}
-		b, err := io.ReadAll(r)
+		rem := int64(MaxBundle) - total
+		b, err := io.ReadAll(io.LimitReader(r, rem+1))
 		r.Close()
 		if err != nil {
 			return err
+		}
+		total += int64(len(b))
+		if total > int64(MaxBundle) {
+			return fmt.Errorf("bundle exceeds %d MB uncompressed", MaxBundle>>20)
 		}
 		if err := os.WriteFile(path, b, 0o644); err != nil {
 			return err

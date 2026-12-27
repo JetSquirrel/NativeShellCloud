@@ -79,7 +79,7 @@ func (p cf) Open(_ context.Context, s *Project, t *project.Target) (backend.Back
 	if id, ok := strings.CutPrefix(t.Locator, "d1:"); ok {
 		return backend.OpenD1Remote(s.App, p.config(s.Creds, t.Name, id))
 	}
-	if err := os.MkdirAll(filepath.Join(s.Dir, ".nshc"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.Dir, ".nshc"), 0o700); err != nil {
 		return nil, err
 	}
 	return backend.OpenD1Local(s.App, filepath.Join(s.Dir, t.Locator))

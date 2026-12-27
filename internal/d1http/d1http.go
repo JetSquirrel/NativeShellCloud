@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -69,7 +70,7 @@ var defaultHTTPClient = &http.Client{Timeout: 60 * time.Second}
 func (k connector) Driver() driver.Driver { return drv{} }
 func (k connector) Connect(context.Context) (driver.Conn, error) {
 	return &conn{
-		url:   k.c.Origin() + "/client/v4/accounts/" + k.c.Account + "/d1/database/" + k.c.Database + "/raw",
+		url:   k.c.Origin() + "/client/v4/accounts/" + url.PathEscape(k.c.Account) + "/d1/database/" + url.PathEscape(k.c.Database) + "/raw",
 		token: k.c.Token,
 		http:  defaultHTTPClient,
 	}, nil
@@ -131,9 +132,13 @@ func (c *conn) send(ctx context.Context, body any) ([]set, error) {
 		return nil, fmt.Errorf("d1http: %w", err)
 	}
 	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	const maxResp = 64 << 20
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxResp+1))
 	if err != nil {
 		return nil, fmt.Errorf("d1http: %w", err)
+	}
+	if len(raw) > maxResp {
+		return nil, fmt.Errorf("d1http: response exceeds %d bytes", maxResp)
 	}
 	var out struct {
 		Success bool `json:"success"`
@@ -342,7 +347,7 @@ func CreateDatabase(ctx context.Context, c Config, name string) (string, error) 
 		return "", errors.New("d1http: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set")
 	}
 	body, _ := json.Marshal(map[string]string{"name": name})
-	req, err := http.NewRequestWithContext(ctx, "POST", c.Origin()+"/client/v4/accounts/"+c.Account+"/d1/database", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", c.Origin()+"/client/v4/accounts/"+url.PathEscape(c.Account)+"/d1/database", bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}

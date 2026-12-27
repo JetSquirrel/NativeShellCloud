@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Deploys the generated Worker (generated/cf/worker.ts) in front of a real D1
 # database. Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 #
@@ -11,9 +11,9 @@
 # usage: cf-worker-deploy.sh <project dir> <worker name> [mail from]
 # Without a mail sender (a domain onboarded to Cloudflare Email Service) the
 # Worker answers 503 to requests for a sign-in code.
-set -eu
+set -euo pipefail
 proj=$(cd "$1" && pwd) name=$2 mail_from=${3:-}
-db=$(jq -r '.targets[] | select(.kind == "cf" and (.locator | startswith("d1:"))) | .locator' "$proj/.nshc/state.json" | tail -1 | sed 's/^d1://')
+db=$(jq -r '.targets[] | select(.kind == "cf" and .status != "destroyed" and .status != "preview" and (.locator | startswith("d1:"))) | .locator' "$proj/.nshc/state.json" | tail -1 | sed 's/^d1://')
 [ -n "$db" ] || { echo "no real D1 target in $proj/.nshc/state.json" >&2; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cp "$proj/generated/cf/worker.ts" "$work/worker.ts"

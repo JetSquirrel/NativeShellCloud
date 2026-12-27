@@ -198,7 +198,7 @@ func (c *compiler) site(n *node) (*Site, error) {
 		return nil, c.errf(n.pos, "site must be site.static('<directory>')")
 	}
 	dir := steps[0].args[0].str
-	if dir == "" || strings.HasPrefix(dir, "/") || strings.Contains(dir, "\\") || path.Clean(dir) != dir || dir == "." || dir == ".." || strings.HasPrefix(dir, "../") {
+	if dir == "" || strings.HasPrefix(dir, "/") || strings.ContainsAny(dir, `\:`) || path.Clean(dir) != dir || dir == "." || dir == ".." || strings.HasPrefix(dir, "../") {
 		return nil, c.errf(steps[0].args[0].pos, "site directory %q must be a plain path inside the project, such as 'dist'", dir)
 	}
 	return &Site{Dir: dir}, nil

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,7 +266,7 @@ func DropFiles(ctx context.Context, s *Project, t *project.Target) error {
 			}
 		}
 		api, account := cf{}.api(s, t)
-		if err := api.call(ctx, "DELETE", "/accounts/"+account+"/r2/buckets/"+rest, nil, nil); err != nil && !gone(err) {
+		if err := api.call(ctx, "DELETE", "/accounts/"+url.PathEscape(account)+"/r2/buckets/"+url.PathEscape(rest), nil, nil); err != nil && !gone(err) {
 			return err
 		}
 		s.Log("R2 bucket " + rest + " deleted")

@@ -27,7 +27,12 @@ if [ -n "$site" ]; then
 fi
 
 # The DSN must verify the server against the bundled CA.
-dsn=$(sed 's#sslrootcert=[^&]*#sslrootcert=/var/task/rds-ca.pem#' "$dsn_file")
+dsn=$(tr -d '\r\n' < "$dsn_file")
+case "$dsn" in
+  *sslrootcert=*) dsn=$(printf '%s' "$dsn" | sed 's#sslrootcert=[^&]*#sslrootcert=/var/task/rds-ca.pem#') ;;
+  *\?*) dsn="${dsn}&sslrootcert=/var/task/rds-ca.pem" ;;
+  *) dsn="${dsn}?sslmode=verify-full&sslrootcert=/var/task/rds-ca.pem" ;;
+esac
 app=$(jq -r '.name // empty' "$proj/nsh.json" 2>/dev/null || true)
 [ -n "$app" ] || app=$(basename "$(cd "$proj" && pwd)")
 jq -n --arg m "$(jq -c . "$proj/generated/model.json")" --arg d "$dsn" \
@@ -56,12 +61,14 @@ else
     --handler bootstrap --role "$role" --zip-file "fileb://$work/entry.zip" --timeout 20 --memory-size 256 \
     --environment "file://$work/env.json" >/dev/null
   aws lambda wait function-active-v2 --function-name "$name"
-  aws lambda create-function-url-config --function-name "$name" --auth-type NONE >/dev/null
-  # A public Function URL needs both permissions.
-  aws lambda add-permission --function-name "$name" --statement-id url-public \
-    --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE >/dev/null
-  aws lambda add-permission --function-name "$name" --statement-id url-invoke \
-    --action lambda:InvokeFunction --principal '*' --invoked-via-function-url >/dev/null
 fi
 aws lambda wait function-updated-v2 --function-name "$name"
+if ! aws lambda get-function-url-config --function-name "$name" >/dev/null 2>&1; then
+  aws lambda create-function-url-config --function-name "$name" --auth-type NONE >/dev/null
+fi
+# A public Function URL needs both permissions.
+aws lambda add-permission --function-name "$name" --statement-id url-public \
+  --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE >/dev/null 2>&1 || true
+aws lambda add-permission --function-name "$name" --statement-id url-invoke \
+  --action lambda:InvokeFunction --principal '*' --invoked-via-function-url >/dev/null 2>&1 || true
 aws lambda get-function-url-config --function-name "$name" --query FunctionUrl --output text

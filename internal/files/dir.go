@@ -153,22 +153,37 @@ func (d *Dir) secret() ([]byte, error) {
 	if _, err := rand.Read(fresh[:]); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
+	// Write to a temp file first and link it into place so a concurrent reader
+	// never observes a 0-byte .secret file.
+	tmp, err := os.CreateTemp(d.root, ".secret-")
+	if err != nil {
+		return nil, err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	_ = tmp.Chmod(0o600)
+	_, werr := tmp.Write(fresh[:])
+	cerr := tmp.Close()
+	if werr != nil {
+		return nil, werr
+	}
+	if cerr != nil {
+		return nil, cerr
+	}
+	if err := os.Link(tmpName, path); errors.Is(err, fs.ErrExist) {
 		b, err := os.ReadFile(path)
 		if err == nil && len(b) != 32 {
 			err = fmt.Errorf("%s is not a secret nshc wrote", path)
 		}
 		return b, err
+	} else if err != nil {
+		// Filesystems without hard links: fall back to atomic rename.
+		if rerr := os.Rename(tmpName, path); rerr != nil {
+			return nil, rerr
+		}
+		return os.ReadFile(path)
 	}
-	if err != nil {
-		return nil, err
-	}
-	_, err = f.Write(fresh[:])
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return fresh[:], err
+	return fresh[:], nil
 }
 
 func (d *Dir) mac(key string, until int64, mediaType, name string) (string, error) {
@@ -177,13 +192,16 @@ func (d *Dir) mac(key string, until int64, mediaType, name string) (string, erro
 		return "", err
 	}
 	m := hmac.New(sha256.New, s)
-	fmt.Fprintf(m, "%s\n%d\n%s\n%s", key, until, mediaType, name) // the name is last: it may hold anything
+	fmt.Fprintf(m, "%d:%s|%d|%d:%s|%d:%s", len(key), key, until, len(mediaType), mediaType, len(name), name)
 	return hex.EncodeToString(m.Sum(nil)), nil
 }
 
 // Ticket is the query that lets whoever has it read key until then. It
 // carries the file's type and name, so the reader needs no database.
 func (d *Dir) Ticket(key string, in Info, until time.Time) (url.Values, error) {
+	if err := checkKey(key); err != nil {
+		return nil, err
+	}
 	ms := until.UnixMilli()
 	sig, err := d.mac(key, ms, in.Type, in.Name)
 	return url.Values{"e": {strconv.FormatInt(ms, 10)}, "t": {in.Type}, "n": {in.Name}, "s": {sig}}, err
@@ -191,10 +209,19 @@ func (d *Dir) Ticket(key string, in Info, until time.Time) (url.Values, error) {
 
 // Admits says whether q is a ticket for key that has not run out.
 func (d *Dir) Admits(key string, q url.Values, now time.Time) bool {
+	if checkKey(key) != nil {
+		return false
+	}
 	until, err := strconv.ParseInt(q.Get("e"), 10, 64)
 	if err != nil || until <= now.UnixMilli() {
 		return false
 	}
-	want, err := d.mac(key, until, q.Get("t"), q.Get("n"))
+	mediaType := q.Get("t")
+	for _, r := range mediaType {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	want, err := d.mac(key, until, mediaType, q.Get("n"))
 	return err == nil && hmac.Equal([]byte(want), []byte(q.Get("s")))
 }

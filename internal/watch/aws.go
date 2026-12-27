@@ -137,6 +137,17 @@ var ErrTaken = errors.New("nothing was made")
 // Enable makes the watch w. Before the first thing is made the caller has
 // saved w, so that Disable can clean up whatever became of this call, unless
 // it is ErrTaken.
+func awsPartition(region string) string {
+	switch {
+	case strings.HasPrefix(region, "cn-"):
+		return "aws-cn"
+	case strings.HasPrefix(region, "us-gov-"):
+		return "aws-us-gov"
+	default:
+		return "aws"
+	}
+}
+
 func (c Cloud) Enable(ctx context.Context, w *project.Watch, site bool) error {
 	rate, err := Rate(time.Duration(w.Minutes) * time.Minute)
 	if err != nil {
@@ -147,10 +158,7 @@ func (c Cloud) Enable(ctx context.Context, w *project.Watch, site bool) error {
 		return err
 	}
 	res, bkt := resource(w.Name), bucket(w)
-	partition := "aws"
-	if strings.HasPrefix(w.Region, "cn-") {
-		partition = "aws-cn"
-	}
+	partition := awsPartition(w.Region)
 
 	// The role first: its name is the one thing here that another region can
 	// have taken, and AWS refuses a second one.
@@ -358,31 +366,33 @@ func (c Cloud) Disable(ctx context.Context, w *project.Watch) error {
 	}
 	if err == nil {
 		settled := []string{"READY", "RUNNING", "STOPPED", "ERROR"}
-		if got, err = c.state(ctx, w.Name, settled...); err != nil {
+		if got, err = c.state(ctx, w.Name, settled...); err != nil && !gone(err) {
 			return err
 		}
-		if got.Canary.Status.State == "RUNNING" {
-			if err := c.Run(ctx, nil, "synthetics", "stop-canary", "--name", w.Name); err != nil {
+		if err == nil {
+			if got.Canary.Status.State == "RUNNING" {
+				if err := c.Run(ctx, nil, "synthetics", "stop-canary", "--name", w.Name); err != nil && !gone(err) {
+					return err
+				}
+				if _, err := c.state(ctx, w.Name, "STOPPED", "READY", "ERROR"); err != nil && !gone(err) {
+					return err
+				}
+			}
+			if err := c.Run(ctx, nil, "synthetics", "delete-canary", "--name", w.Name, "--delete-lambda"); err != nil && !gone(err) {
 				return err
 			}
-			if _, err := c.state(ctx, w.Name, "STOPPED", "READY", "ERROR"); err != nil {
-				return err
-			}
-		}
-		if err := c.Run(ctx, nil, "synthetics", "delete-canary", "--name", w.Name, "--delete-lambda"); err != nil && !gone(err) {
-			return err
-		}
-		for i := 0; ; i++ {
-			if _, found, err := c.Find(ctx, w.Name); err != nil {
-				return err
-			} else if !found {
-				break
-			}
-			if i == 100 {
-				return fmt.Errorf("canary %s is still being deleted; run the command again in a minute", w.Name)
-			}
-			if err := wait(ctx, c.Poll); err != nil {
-				return err
+			for i := 0; ; i++ {
+				if _, found, err := c.Find(ctx, w.Name); err != nil {
+					return err
+				} else if !found {
+					break
+				}
+				if i == 100 {
+					return fmt.Errorf("canary %s is still being deleted; run the command again in a minute", w.Name)
+				}
+				if err := wait(ctx, c.Poll); err != nil {
+					return err
+				}
 			}
 		}
 		c.Log("canary " + w.Name + " deleted")
@@ -404,10 +414,7 @@ func (c Cloud) Disable(ctx context.Context, w *project.Watch) error {
 			return err
 		}
 	}
-	partition := "aws"
-	if strings.HasPrefix(w.Region, "cn-") {
-		partition = "aws-cn"
-	}
+	partition := awsPartition(w.Region)
 	for _, args := range [][]string{
 		{"iam", "delete-role-policy", "--role-name", res, "--policy-name", "canary"},
 		{"iam", "delete-role", "--role-name", res},
@@ -470,10 +477,7 @@ func (c Cloud) Status(ctx context.Context, w *project.Watch) (Status, error) {
 	if len(alarms.MetricAlarms) > 0 {
 		s.Alarm = alarms.MetricAlarms[0].StateValue
 	}
-	partition := "aws"
-	if strings.HasPrefix(w.Region, "cn-") {
-		partition = "aws-cn"
-	}
+	partition := awsPartition(w.Region)
 	var subs struct {
 		Subscriptions []struct{ SubscriptionArn string }
 	}

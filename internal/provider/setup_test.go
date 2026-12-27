@@ -25,35 +25,11 @@ func find(t *testing.T, r Readiness, name string) Finding {
 // and has the SES identities in verified. It records every call.
 func setupAWS(t *testing.T, arn, denied, verified string) string {
 	t.Helper()
-	dir := t.TempDir()
-	script := `#!/bin/sh
-echo "$*" >> "` + dir + `/calls"
-case "$1 $2" in
-  "configure get") echo xx-test-1 ;;
-  "sts get-caller-identity") echo '{"Account":"000000000000","Arn":"` + arn + `"}' ;;
-  "ec2 describe-vpcs") echo '{"Vpcs":[{"VpcId":"vpc-1"}]}' ;;
-  "iam simulate-principal-policy")
-    [ -n "$NO_SIMULATE" ] && { echo "An error occurred (AccessDenied)" >&2; exit 254; }
-    out=""; on=0
-    for a in "$@"; do
-      case "$a" in --action-names) on=1; continue ;; --*) on=0 ;; esac
-      [ $on = 1 ] || continue
-      d=allowed; case " ` + denied + ` " in *" $a "*) d=implicitDeny ;; esac
-      out="$out{\"EvalActionName\":\"$a\",\"EvalDecision\":\"$d\"},"
-    done
-    echo "{\"EvaluationResults\":[${out%,}]}" ;;
-  "sesv2 get-email-identity")
-    case " ` + verified + ` " in *" $4 "*) echo '{"VerifiedForSendingStatus":true}' ;; *) echo "An error occurred (NotFoundException)" >&2; exit 254 ;; esac ;;
-  "sesv2 get-account") echo '{"ProductionAccessEnabled":false}' ;;
-  "rds describe-db-instances"|"dynamodb list-tables"|"lambda list-functions"|"iam list-roles") echo '{}' ;;
-  *) echo "unexpected call: $*" >&2; exit 1 ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(dir, "aws"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return dir
+	return installFakeAWS(t, "setup", map[string]string{
+		"NSHC_FAKE_AWS_ARN":      arn,
+		"NSHC_FAKE_AWS_DENIED":   denied,
+		"NSHC_FAKE_AWS_VERIFIED": verified,
+	})
 }
 
 // Every action a deploy makes is asked about before anything is made, and

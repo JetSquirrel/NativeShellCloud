@@ -44,6 +44,7 @@ func TestParseRejectsCode(t *testing.T) {
 		"system column":    strings.Replace(todoTS, "done:", "owner_id:", 1),
 		"unbounded string": strings.Replace(todoTS, ".min(1).max(200)", "", 1),
 		"reserved policy":  strings.Replace(todoTS, ".owner()", ".publicRead()", 1),
+		"windows drive":    strings.Replace(todoTS, "todos:", "site: site.static('C:/Windows'),\n  todos:", 1),
 		"second statement": todoTS + "\nconsole.log(1)\n",
 	}
 	for name, src := range cases {

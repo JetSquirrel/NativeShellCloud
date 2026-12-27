@@ -60,7 +60,7 @@ func Client(app *model.App, endpoint string) string {
 		fmt.Fprintf(&b, "export interface %sCreate {\n", t)
 		for _, f := range c.Fields {
 			opt := ""
-			if f.Type == "boolean" {
+			if f.HasDefault() {
 				opt = "?"
 			}
 			fmt.Fprintf(&b, "  %s%s: %s\n", f.Name, opt, tsType(f))
@@ -154,6 +154,7 @@ function storage(name: string) {
             throw new CloudError('network', 0, { detail: e instanceof Error ? e.message : String(e) })
           }
           if (res.ok || (!own && res.status === 412)) return // 412: an earlier try got through
+          if (own && res.status === 401) await forget()
           const data: any = own ? await res.json().catch(() => null) : null
           throw new CloudError(typeof data?.error === 'string' ? data.error : 'upload_failed', res.status, { location: data?.location, detail: data?.detail })
         })
@@ -273,7 +274,10 @@ async function call<T>(method: string, path: string, body?: unknown, authed = tr
   }
   const data: any = await res.json().catch(() => null)
   if (authed && at !== epoch) throw new CloudError('unauthenticated', 401) // signed out while in flight
-  if (res.ok) return data as T
+  if (res.ok) {
+    if (data === null) throw new CloudError('invalid', res.status, { detail: 'expected JSON response' })
+    return data as T
+  }
   if (res.status === 401 && authed) await forget()
   throw new CloudError(typeof data?.error === 'string' ? data.error : 'http_' + res.status, res.status, { location: data?.location, detail: data?.detail })
 }

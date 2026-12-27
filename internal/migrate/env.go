@@ -105,10 +105,14 @@ func (e *Env) site() *provider.Project {
 	if siteDir != "" {
 		siteDir, _ = filepath.Abs(siteDir)
 	}
+	slug := strings.Trim(nonWord.ReplaceAllString(strings.ToLower(filepath.Base(abs)), "_"), "_")
+	if slug == "" {
+		slug = "app"
+	}
 	return &provider.Project{
 		SiteDir: siteDir, Endpoint: e.S.Endpoint, Confirm: e.confirm,
 		Dir:   e.Dir,
-		Slug:  nonWord.ReplaceAllString(strings.ToLower(filepath.Base(abs)), "_"),
+		Slug:  slug,
 		App:   e.P.App,
 		Creds: e.Creds,
 		Log:   func(s string) { e.printf("· %s\n", s) },
@@ -123,6 +127,14 @@ func (e *Env) Open(ctx context.Context, t *project.Target) (backend.Backend, err
 	p, err := provider.Get(t.Kind)
 	if err != nil {
 		return nil, err
+	}
+	if t.Where != "" {
+		switch real := p.Real(e.Creds); {
+		case t.Where == "local" && real:
+			return nil, fmt.Errorf("%s is a stand-in on this machine, and here %s targets are real (%s)", t.Name, t.Kind, p.Label(e.Creds))
+		case t.Where == "cloud" && !real:
+			return nil, fmt.Errorf("%s was made in a cloud account, and here %s targets are stand-ins (%s); set what it was deployed with (docs/real-cloud.md)", t.Name, t.Kind, p.Label(e.Creds))
+		}
 	}
 	return p.Open(ctx, e.site(), t)
 }

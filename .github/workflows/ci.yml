@@ -32,6 +32,11 @@ jobs:
         image: amazon/dynamodb-local
         ports:
           - 8000:8000
+        options: >-
+          --health-cmd "curl -sf http://127.0.0.1:8000 || test $? -eq 22"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
       # A throwaway database that lives for this job only.
       NSHC_PG_URL: postgres://postgres:nshc@127.0.0.1:5432/postgres?sslmode=disable
@@ -66,3 +71,24 @@ jobs:
         run: make demo
       - name: Website builds
         run: node website/build.mjs && test -f website/dist/index.html && test -f website/dist/zh-CN/index.html && test -f website/dist/404.html && test -f website/dist/assets/site.css && test -f website/dist/assets/site.js && test -f website/dist/assets/favicon.svg
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Vet
+        run: go vet ./...
+      - name: Test (without Docker databases)
+        shell: pwsh
+        env:
+          NSHC_SKIP_PG: "1"
+        run: go test -count=1 ./...
+      - name: Website builds
+        run: node website/build.mjs

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"runtime"
 	"strings"
 	"testing"
@@ -38,11 +40,20 @@ func TestFarmScripts(t *testing.T) {
 	}
 	job.device = "windows"
 	windows := farmWindowsScript(job, urls)
-	for _, part := range []string{"shutdown /s /t 2880", "$env:NSH_VERSION = 'v0.11.0'", `"--on" "windows" "--code" "123456" "--headless" "--" "--filter" "it''s a test"`,
+	wantArgs, _ := json.Marshal([]string{"--bundle", `C:\nshc\bundle.zip`, "--dir", `C:\nshc\app`, "--result", `C:\nshc\result.json`, "--on", "windows", "--code", "123456", "--headless", "--", "--filter", "it's a test"})
+	wantB64 := base64.StdEncoding.EncodeToString(wantArgs)
+	for _, part := range []string{"shutdown /s /t 2880", "$env:NSH_VERSION = 'v0.11.0'", wantB64,
 		"'https://b.example/bundle?X=1&Y=2'", "WaitForExit(2400000)", "shutdown /s /t 0 /f", "Set-LocalUser"} {
 		if !strings.Contains(windows, part) {
 			t.Errorf("the Windows script lacks %q:\n%s", part, windows)
 		}
+	}
+	// Here-string breakouts and cmd.exe metacharacters in pass-through args are base64-encoded, never interpolated.
+	evilJob := job
+	evilJob.pass = []string{"foo\n'@; calc.exe & %OS%"}
+	evilWin := farmWindowsScript(evilJob, urls)
+	if strings.Contains(evilWin, "calc.exe") || strings.Contains(evilWin, "cmd.exe") {
+		t.Errorf("Windows script interpolated untrusted args:\n%s", evilWin)
 	}
 	job.device = "android"
 	host := farmDeviceFarmHost(job)
@@ -63,6 +74,7 @@ func TestFarmArguments(t *testing.T) {
 	for args, want := range map[string]string{
 		"--on fridge":   "not a device",
 		"--on ,":        "names no device",
+		"--code abc":    "6 digits",
 		"extra":         "takes no arguments",
 		"--on headless": "no nsh.json",
 	} {

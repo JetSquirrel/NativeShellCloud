@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -65,6 +66,9 @@ func cmdFarm(ctx context.Context, dir string, args []string) error {
 	if len(devices) == 0 {
 		return errors.New("--on names no device")
 	}
+	if !regexp.MustCompile(`^[0-9]{6}$`).MatchString(*code) {
+		return errors.New("--code must be 6 digits")
+	}
 	if !project.IsNshApp(dir) {
 		return errors.New("nshc farm runs the tests of an nsh app, and this directory has no nsh.json")
 	}
@@ -91,13 +95,14 @@ func cmdFarm(ctx context.Context, dir string, args []string) error {
 		fmt.Printf("Device      %-9s %s\n", d, farmPlaceLabel(places[d]))
 	}
 
+	nshVer := nshVersion(ctx)
 	var results []farm.Result
 	for _, d := range devices {
 		if ctx.Err() != nil {
 			break
 		}
 		fmt.Printf("\n── %s ──\n", d)
-		job := farmJob{bundle: bundle, device: d, code: *code, headless: !*show, pass: pass, nsh: nshVersion(ctx)}
+		job := farmJob{bundle: bundle, device: d, code: *code, headless: !*show, pass: pass, nsh: nshVer}
 		start := time.Now()
 		var err error
 		switch places[d] {

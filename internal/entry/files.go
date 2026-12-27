@@ -79,7 +79,10 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			RequestID any            `json:"request_id"`
 			Fields    map[string]any `json:"fields"`
 		}
-		_ = body(r, &in)
+		if !body(r, &in) || in.Fields == nil {
+			invalid(w, "body must be an object")
+			return true
+		}
 		rid, _ := in.RequestID.(string)
 		if len(rid) < 1 || len(rid) > 64 {
 			invalid(w, "request_id required")
@@ -197,20 +200,40 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request, id *backend.Ident
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case "POST ready":
-		if !ready {
-			err := store.Check(ctx, key, info)
-			if errors.Is(err, files.ErrNotFound) || errors.Is(err, files.ErrMismatch) {
-				fail(w, 409, "not_uploaded")
-				return true
+		state, moved, err := h.b.State(ctx)
+		switch {
+		case err != nil:
+			h.broken(w, err)
+			return true
+		case state == backend.StateMoved:
+			writeJSON(w, 409, &backend.APIError{Status: 409, Code: "moved", Location: moved})
+			return true
+		case state != backend.StateOpen && state != backend.StateProbe:
+			fail(w, 409, "frozen")
+			return true
+		}
+		if ready {
+			if state == backend.StateProbe {
+				if _, err = api.Update(ctx, id, st.Name, rec.ID, map[string]any{"ready": true}); err != nil {
+					failErr(w, err)
+					return true
+				}
 			}
-			if err != nil {
-				h.broken(w, err)
-				return true
-			}
-			if rec, err = api.Update(ctx, id, st.Name, rec.ID, map[string]any{"ready": true}); err != nil {
-				failErr(w, err)
-				return true
-			}
+			writeJSON(w, 200, publicFile(rec))
+			return true
+		}
+		err = store.Check(ctx, key, info)
+		if errors.Is(err, files.ErrNotFound) || errors.Is(err, files.ErrMismatch) {
+			fail(w, 409, "not_uploaded")
+			return true
+		}
+		if err != nil {
+			h.broken(w, err)
+			return true
+		}
+		if rec, err = api.Update(ctx, id, st.Name, rec.ID, map[string]any{"ready": true}); err != nil {
+			failErr(w, err)
+			return true
 		}
 		writeJSON(w, 200, publicFile(rec))
 	default:

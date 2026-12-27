@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"nshc/internal/model"
 )
@@ -86,7 +87,15 @@ func Init(dir, owner, apiHost string) error {
 		if id == "" || (id[0] >= '0' && id[0] <= '9') {
 			id = "app" + id
 		}
-		files[out] = strings.NewReplacer("__NAME__", name, "__ID__", id, "__API_HOST__", apiHost).Replace(string(b))
+		jsonStr := func(s string) string {
+			jb, _ := json.Marshal(s)
+			return string(jb[1 : len(jb)-1])
+		}
+		if out == "nsh.json" {
+			files[out] = strings.NewReplacer("__NAME__", jsonStr(name), "__ID__", jsonStr(id), "__API_HOST__", jsonStr(apiHost)).Replace(string(b))
+		} else {
+			files[out] = strings.NewReplacer("__NAME__", name, "__ID__", id, "__API_HOST__", apiHost).Replace(string(b))
+		}
 	}
 	mb, _ := json.MarshalIndent(Members{Version: 1, Members: []Member{{Email: strings.ToLower(owner), Role: "owner"}}}, "", "  ")
 	files[MembersFile] = string(mb) + "\n"
@@ -526,7 +535,7 @@ func (f FileStore) Load() (*State, error) {
 
 // Save writes the state atomically.
 func (f FileStore) Save(s *State) error {
-	if err := os.MkdirAll(filepath.Join(f.Dir, ".nshc"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(f.Dir, ".nshc"), 0o700); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(s, "", "  ")
@@ -537,41 +546,72 @@ func (f FileStore) Save(s *State) error {
 	return os.Rename(tmp, statePath(f.Dir))
 }
 
-// Lock creates <Dir>/.nshc/lock, which holds the owner's process id. A lock
-// whose process is gone is taken over. It covers this machine only.
+var (
+	heldLocksMu sync.Mutex
+	heldLocks   = map[string]string{}
+)
+
+// Lock takes an OS-level exclusive lock on <Dir>/.nshc/lock and records the
+// owner's process id and action. The kernel releases the lock automatically if
+// the holder exits or crashes, avoiding PID-file unlink races.
 func (f FileStore) Lock(what string) (func(), error) {
-	if err := os.MkdirAll(filepath.Join(f.Dir, ".nshc"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(f.Dir, ".nshc"), 0o700); err != nil {
 		return nil, err
 	}
 	path := filepath.Join(f.Dir, ".nshc", "lock")
-	for range 3 {
-		fh, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprintf(fh, "%d %s\n", os.Getpid(), what)
-			if err := fh.Close(); err != nil {
-				return nil, err
-			}
-			return func() { _ = os.Remove(path) }, nil
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return nil, err
-		}
-		b, rerr := os.ReadFile(path)
-		if rerr != nil {
-			continue
-		}
+	key, err := filepath.Abs(path)
+	if err != nil {
+		key = filepath.Clean(path)
+	}
+	heldLocksMu.Lock()
+	if held, ok := heldLocks[key]; ok {
+		heldLocksMu.Unlock()
+		return nil, fmt.Errorf("this process already holds the project lock (%s)", held)
+	}
+	heldLocks[key] = what
+	heldLocksMu.Unlock()
+	releaseKey := func() {
+		heldLocksMu.Lock()
+		delete(heldLocks, key)
+		heldLocksMu.Unlock()
+	}
+
+	fh, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		releaseKey()
+		return nil, err
+	}
+	locked, err := tryLockFile(fh)
+	if err != nil {
+		_ = fh.Close()
+		releaseKey()
+		return nil, err
+	}
+	if !locked {
+		b, _ := os.ReadFile(path)
+		_ = fh.Close()
+		releaseKey()
 		var pid int
 		var held string
 		_, _ = fmt.Sscanf(string(b), "%d %s", &pid, &held)
-		if pid > 0 && pid != os.Getpid() && processAlive(pid) {
+		if pid > 0 {
 			return nil, fmt.Errorf("another nshc (process %d, %s) is changing this project; wait for it to finish", pid, held)
 		}
-		if pid == os.Getpid() {
-			return nil, fmt.Errorf("this process already holds the project lock (%s)", held)
-		}
-		_ = os.Remove(path) // abandoned
+		return nil, fmt.Errorf("another nshc is changing this project; wait for it to finish")
 	}
-	return nil, fmt.Errorf("could not take %s", path)
+	if err := fh.Truncate(0); err == nil {
+		_, _ = fh.Seek(0, 0)
+		_, _ = fmt.Fprintf(fh, "%d %s\n", os.Getpid(), what)
+		_ = fh.Sync()
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			unlockFile(fh)
+			_ = fh.Close()
+			releaseKey()
+		})
+	}, nil
 }
 
 // LoadState reads the state kept in dir's FileStore.
