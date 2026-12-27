@@ -188,9 +188,16 @@ func TestProjectLock(t *testing.T) {
 		t.Fatalf("abandoned lock not taken over: %v", err)
 	}
 	unlock()
-	if _, err := os.Stat(lock); !os.IsNotExist(err) {
-		t.Fatal("lock file left behind")
+	// Released: the file stays, because removing it would race with the next
+	// holder, but it names nobody and the lock can be taken again.
+	if b, err := os.ReadFile(lock); err != nil || len(b) != 0 {
+		t.Fatalf("released lock still says %q (%v)", b, err)
 	}
+	unlock, err = store.Lock("migrate")
+	if err != nil {
+		t.Fatalf("released lock not taken again: %v", err)
+	}
+	unlock()
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
