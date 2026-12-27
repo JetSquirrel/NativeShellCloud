@@ -13,9 +13,11 @@
 #      NSHC_CNAME_TO  where it should point
 set -eu
 api=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-id=$(curl -sS -m 30 -H "$H" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains?hostname=$NSHC_HOSTNAME" | jq -r '.result[0].id // empty')
+id=$(curl -fsS -m 30 -H "$H" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains?hostname=$NSHC_HOSTNAME" | jq -r '.result[0].id // empty')
 if [ -n "$id" ]; then
-  curl -sS -m 30 -X DELETE -H "$H" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains/$id" -o /dev/null -w 'detach worker domain: %{http_code}\n'
+  curl -fsS -m 30 -X DELETE -H "$H" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains/$id" -o /dev/null -w 'detach worker domain: %{http_code}\n'
 fi
-jq -n --arg n "$NSHC_HOSTNAME" --arg c "$NSHC_CNAME_TO" '{type:"CNAME",name:$n,content:$c,proxied:false,ttl:60,comment:"nshc fixed entry"}' |
-  curl -sS -m 30 -H "$H" -H 'content-type: application/json' -d @- "$api/zones/$NSHC_ZONE_ID/dns_records" | jq -c '{cname_created:.success,errors}'
+resp=$(jq -n --arg n "$NSHC_HOSTNAME" --arg c "$NSHC_CNAME_TO" '{type:"CNAME",name:$n,content:$c,proxied:false,ttl:60,comment:"nshc fixed entry"}' |
+  curl -fsS -m 30 -H "$H" -H 'content-type: application/json' -d @- "$api/zones/$NSHC_ZONE_ID/dns_records")
+printf '%s\n' "$resp" | jq -c '{cname_created:.success,errors}'
+printf '%s\n' "$resp" | jq -e '.success == true' >/dev/null

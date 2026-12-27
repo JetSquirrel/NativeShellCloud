@@ -23,7 +23,7 @@ const STATS = ['28 s', '50 s', '0'];
 const HOSTS = [['Headless engine', true], ['macOS', true], ['Terminal', true], ['Web', true], ['iOS simulator', true], ['Android', false], ['Windows', false], ['Linux', false]];
 
 // ---- code ----------------------------------------------------------------
-const CMD = `nshc init todo
+const CMD = `nshc init todo --owner you@example.com
 cd todo
 nshc deploy --target cf
 
@@ -82,7 +82,7 @@ function timeline(c) {
   let cells = '';
   for (let t = T0; t <= T1; t++) {
     const k = seen.get(t);
-    cells += k ? `<i data-k="${k}" data-t="${t} s" data-say="${esc(c.timeline.says[k])}"></i>` : '<i></i>';
+    cells += k ? `<i tabindex="0" data-k="${k}" data-t="${t} s" data-say="${esc(c.timeline.says[k])}"></i>` : '<i></i>';
   }
   const tick = (t) => `<span style="left:${(((t - T0 + 0.5) / n) * 100).toFixed(2)}%">${t} s</span>`;
   const legend = LEGEND.map(([k, range, code], i) => `
@@ -139,7 +139,7 @@ function page(c, lang) {
 <a class="skip" href="#main">${esc(c.skip)}</a>
 <header class="site-nav">
   <div class="site-nav__inner">
-    <a class="brand" href="${zh ? './' : './'}" aria-label="NSH Cloud">${LOGO}<span>NSH Cloud</span></a>
+    <a class="brand" href="./" aria-label="NSH Cloud">${LOGO}<span>NSH Cloud</span></a>
     <nav class="site-nav__links" aria-label="NSH Cloud">
       <a href="#how">${esc(c.nav.how)}</a>
       <a href="#migration">${esc(c.nav.migration)}</a>

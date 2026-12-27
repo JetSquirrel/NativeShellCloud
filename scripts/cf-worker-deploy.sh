@@ -20,8 +20,10 @@ cp "$proj/generated/cf/worker.ts" "$work/worker.ts"
 site=$(jq -r '.site.dir // empty' "$proj/generated/model.json")
 # Cloudflare serves dot files too; .assetsignore keeps them out of the upload.
 [ -z "$site" ] || [ -f "$proj/$site/.assetsignore" ] || printf '.*\n' > "$proj/$site/.assetsignore"
+app=$(jq -r '.name // empty' "$proj/nsh.json" 2>/dev/null || true)
+[ -n "$app" ] || app=$(basename "$proj")
 jq -n --arg n "$name" --arg db "$db" --arg from "$mail_from" --arg site "${site:+$proj/$site}" \
-  --arg app "$(jq -r .name "$proj/nsh.json" 2>/dev/null || basename "$proj")" '{
+  --arg app "$app" '{
   name: $n, main: "worker.ts", compatibility_date: "2026-12-01", workers_dev: true,
   d1_databases: [{binding: "DB", database_name: $n, database_id: $db}],
   vars: ({APP_NAME: $app} + (if $from != "" then {MAIL_FROM: $from} else {} end))
