@@ -366,7 +366,8 @@ declare module 'nsh-cloud' {
   interface Site { readonly kind: 'site' }
   interface AuthMethod { readonly kind: 'email_otp' }
   export const field: { string(): StringField; boolean(defaultValue?: boolean): BooleanField }
-  export const auth: { emailOTP(): AuthMethod }
+  /** signup: 'open' lets anyone who receives mail at an address sign in with it; without it, only the members file's addresses. */
+  export const auth: { emailOTP(opts?: { signup?: 'members' | 'open' }): AuthMethod }
   /** A directory of built files, relative to the project, served outside /api. Everything in it is public. */
   export const site: { static(dir: string): Site }
   export function collection(fields: Record<string, StringField | BooleanField>): Collection

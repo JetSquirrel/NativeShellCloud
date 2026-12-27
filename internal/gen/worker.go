@@ -2,6 +2,7 @@ package gen
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"nshc/internal/model"
@@ -33,7 +34,7 @@ func Worker(app *model.App) string {
 	trim, _ := json.Marshal(string(model.TrimSet))
 	common := CFCommon()
 	cj, _ := json.MarshalIndent(map[string]string{
-		"ResolveIdentity": common.ResolveIdentity, "BindIdentity": common.BindIdentity, "ActivateBound": common.ActivateBound,
+		"ResolveIdentity": common.ResolveIdentity, "SignUp": common.SignUp, "BindIdentity": common.BindIdentity, "ActivateBound": common.ActivateBound,
 	}, "", "  ")
 	origins := app.Origins
 	if origins == nil {
@@ -41,7 +42,7 @@ func Worker(app *model.App) string {
 	}
 	oj, _ := json.Marshal(origins)
 	media, _ := json.Marshal(model.MediaTypePattern)
-	r := strings.NewReplacer("__MODEL__", string(mj), "__COMMON__", string(cj), "__TRIM__", string(trim), "__ORIGINS__", string(oj), "__MEDIA__", string(media), "__DIGEST__", app.Digest())
+	r := strings.NewReplacer("__MODEL__", string(mj), "__COMMON__", string(cj), "__TRIM__", string(trim), "__ORIGINS__", string(oj), "__MEDIA__", string(media), "__OPEN__", strconv.FormatBool(app.OpenSignup()), "__DIGEST__", app.Digest())
 	return r.Replace(workerTemplate)
 }
 
@@ -76,6 +77,9 @@ const COMMON: any = __COMMON__
 const TRIM_SET: string = __TRIM__
 const ORIGINS: string[] = __ORIGINS__
 const MEDIA_TYPE = new RegExp(__MEDIA__)
+// Open sign-up: an address nobody invited may ask for a code, and becomes a
+// member by signing in with it. Only then does it get a row.
+const OPEN: boolean = __OPEN__
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -372,6 +376,31 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
 // 5 attempts; a mailbox gets at most one code a minute and 5 an hour.
 const CODE_TTL = 600_000, SESSION_TTL = 30 * 86_400_000, MAX_ATTEMPTS = 5, RESEND_GAP = 60_000, HOURLY = 5, START_FLOOR = 1500
 
+// With open sign-up anyone can make this Worker send mail, so a network asks
+// for at most 20 codes an hour, and at most 500 a day go to addresses that are
+// not members yet. Members are outside the second limit: strangers who use it
+// up keep nobody from their account.
+const HOUR = 3_600_000, DAY = 86_400_000, NETWORK_HOURLY = 20, NEW_DAILY = 500
+
+// take counts one use of key, and says whether it is within max per window.
+async function take(env: Env, key: string, now: number, window: number, max: number): Promise<boolean> {
+  const res = await env.DB.prepare(
+    'INSERT INTO _nshc_limits (key, window_start, count) VALUES (?1, ?2, 1) ON CONFLICT (key) DO UPDATE SET ' +
+    'count = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE count + 1 END, ' +
+    'window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END ' +
+    'WHERE ?2 - window_start >= ?3 OR count < ?4').bind(key, now, window, max).run()
+  return res.meta.changes > 0
+}
+// network is what counts as one caller: an IPv4 address, or the /64 of an
+// IPv6 address, which one home or phone has to itself.
+function network(ip: string): string {
+  if (!ip.includes(':')) return ip
+  const [head, tail] = ip.split('::')
+  const h = head ? head.split(':') : [], t = tail ? tail.split(':') : []
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - h.length - t.length)
+  return [...h, ...Array(gap).fill('0'), ...t].slice(0, 4).join(':')
+}
+
 async function sha256hex(s: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('')
@@ -400,12 +429,16 @@ async function bearer(req: Request, env: Env): Promise<Identity | null> {
   return s ? { subject: 'otp:' + s.email, email: s.email } : null
 }
 
-// issueCode stores and mails a code if email may sign in. A mail that fails
-// is logged and the answer stays the same: the caller must not learn from it
-// that the address is a member.
+// issueCode stores and mails a code if email may sign in. A mail that fails,
+// or that the daily limit holds back, is logged and the answer stays the same:
+// the caller must not learn from it whether the address is a member.
 async function issueCode(env: Env, email: string, now: number, echo: boolean): Promise<{ ok: true; dev_code?: string }> {
-  const member: any = await env.DB.prepare("SELECT 1 AS ok FROM _nshc_app_users WHERE email = ?1 AND status IN ('invited', 'active') AND probe = 0").bind(email).first()
-  if (!member) return { ok: true }
+  const user: any = await env.DB.prepare('SELECT status FROM _nshc_app_users WHERE email = ?1 AND probe = 0').bind(email).first()
+  if (user ? user.status === 'disabled' : !OPEN) return { ok: true }
+  if (!user && !(await take(env, 'new', now, DAY, NEW_DAILY))) {
+    console.error('sign-up held back: ' + NEW_DAILY + ' codes went to new addresses today')
+    return { ok: true }
+  }
   const code = randomCode()
   const res = await env.DB.prepare(
     'INSERT INTO _nshc_otp (email, code_hash, expires_at, attempts, sent_at, window_start, window_count) VALUES (?1, ?2, ?3, 0, ?4, ?4, 1) ' +
@@ -455,6 +488,16 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
     const began = Date.now()
     const set = Number(env.START_FLOOR_MS) // tests shorten it; anything else keeps the default
     const floor = env.START_FLOOR_MS !== undefined && Number.isFinite(set) && set >= 0 ? set : START_FLOOR
+    if (OPEN) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM _nshc_limits WHERE window_start <= ?1').bind(now - DAY),
+        env.DB.prepare('DELETE FROM _nshc_otp WHERE expires_at <= ?1 AND window_start <= ?2').bind(now, now - HOUR),
+      ])
+      // Set by Cloudflare, which overwrites what a caller sends; absent locally.
+      // This answer depends on the caller alone, so it may say what it is.
+      const ip = req.headers.get('cf-connecting-ip')
+      if (ip && !(await take(env, 'net:' + await sha256hex(network(ip)), now, HOUR, NETWORK_HOURLY))) return err(429, 'rate_limited')
+    }
     const out = await issueCode(env, email, now, echo)
     const wait = floor - (Date.now() - began)
     if (wait > 0) await new Promise((r) => setTimeout(r, wait))
@@ -469,6 +512,9 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
     // Deleting the matching row is the check: one code signs in once.
     const used = await env.DB.prepare('DELETE FROM _nshc_otp WHERE email = ?1 AND code_hash = ?2 AND expires_at > ?3').bind(email, await sha256hex(email + ':' + code), now).run()
     if (used.meta.changes === 0) return err(401, 'invalid_code')
+    // The code proved the mailbox. An address that is there already, disabled
+    // included, keeps its row.
+    if (OPEN) await env.DB.prepare(COMMON.SignUp).bind(crypto.randomUUID(), email, now).run()
     const u = await signIn(env, { subject: 'otp:' + email, email })
     if (typeof u === 'string') return err(403, u)
     const token = randomToken()

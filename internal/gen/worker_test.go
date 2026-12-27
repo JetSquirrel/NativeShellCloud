@@ -52,3 +52,28 @@ func TestGeneratedWorker(t *testing.T) {
 	}
 	t.Log(strings.TrimSpace(string(out)))
 }
+
+// TestOpenSignupWorker runs the Worker of an app anyone may join: who gets a
+// code, when an address becomes a member, and what holds the mail back.
+func TestOpenSignupWorker(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	app, err := model.Parse("cloud.ts", strings.Replace(todoTS, "auth.emailOTP()", "auth.emailOTP({ signup: 'open' })", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for f, c := range map[string]string{"worker.ts": Worker(app), "schema.sql": D1Schema(app, "open")} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, _ := filepath.Abs("testdata/signup_smoke.mjs")
+	out, err := exec.Command(node, "--no-warnings", script, dir).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "ok ") {
+		t.Fatalf("sign-up smoke failed: %v\n%s", err, out)
+	}
+	t.Log(strings.TrimSpace(string(out)))
+}

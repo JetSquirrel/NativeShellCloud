@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS _nshc_sessions (
   created_at INTEGER NOT NULL
 );
 `)
+	if app.OpenSignup() {
+		b.WriteString(`-- How often strangers have asked for a code. An address on the network is
+-- stored as a hash, and a row goes once its window has passed.
+CREATE TABLE IF NOT EXISTS _nshc_limits (
+  key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
+`)
+	}
 	for _, c := range app.Collections {
 		t := q(c.Name)
 		fmt.Fprintf(&b, "CREATE TABLE IF NOT EXISTS %s (\n", t)
@@ -140,6 +150,7 @@ func D1Evolve(old, app *model.App) []string {
 // is tested locally is the owner scoping that ships.
 type CFSQL struct {
 	ResolveIdentity string // ?1 subject -> app_user id, status, probe
+	SignUp          string // ?1 id ?2 email ?3 now; open sign-up only: an invitation the address gives itself
 	BindIdentity    string // ?1 subject ?2 email ?3 now
 	ActivateBound   string // ?1 subject
 	WriteState      string // -> value (write_state), moved_to
@@ -180,6 +191,9 @@ func CFQueries(c *model.Collection) CFSQL {
 	ph = append(ph, fmt.Sprintf("?%d", n), fmt.Sprintf("?%d", n+1), fmt.Sprintf("?%d", n+1), fmt.Sprintf("?%d", n+2))
 	return CFSQL{
 		ResolveIdentity: `SELECT u.id, u.status, u.probe FROM _nshc_identities i JOIN _nshc_app_users u ON u.id = i.app_user_id WHERE i.provider = 'cf' AND i.subject = ?1`,
+		SignUp: `INSERT INTO _nshc_app_users (id, email, status, probe, created_at)
+SELECT ?1, ?2, 'invited', 0, ?3 WHERE (SELECT value FROM _nshc_meta WHERE key = 'write_state') = 'open'
+ON CONFLICT DO NOTHING`,
 		BindIdentity: `INSERT INTO _nshc_identities (provider, subject, app_user_id, created_at)
 SELECT 'cf', ?1, u.id, ?3 FROM _nshc_app_users u
 WHERE u.email = ?2 AND u.status = 'invited' AND u.probe = 0

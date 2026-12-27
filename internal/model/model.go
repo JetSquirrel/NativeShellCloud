@@ -16,7 +16,10 @@ import (
 
 // App is the compiled cloud.ts.
 type App struct {
-	Auth        string       `json:"auth"`
+	Auth string `json:"auth"`
+	// Signup is SignupOpen when anyone who receives mail at an address may
+	// sign in with it, and empty when only members of the members file may.
+	Signup      string       `json:"signup,omitempty"`
 	Collections []Collection `json:"collections"`
 	// Site is the static site the entry serves outside /api, if any.
 	Site *Site `json:"site,omitempty"`
@@ -24,6 +27,13 @@ type App struct {
 	// may call the API from a browser.
 	Origins []string `json:"origins,omitempty"`
 }
+
+// SignupOpen is App.Signup of an app anyone may join.
+const SignupOpen = "open"
+
+// OpenSignup reports whether an address that is in no members file may sign
+// in, and becomes a member by doing so.
+func (a *App) OpenSignup() bool { return a.Signup == SignupOpen }
 
 // Site is a directory of files the entry serves as they are.
 type Site struct {
@@ -65,10 +75,12 @@ var identRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // to an app does not change what its databases hold. So are the origins:
 // they are a setting of the entry, as are the limits of a storage: files that
 // are already there stay when the limits change.
+// So is who may join, which decides who gets a row, not what a row is.
 func (a *App) Digest() string {
 	data := *a
 	data.Site = nil
 	data.Origins = nil
+	data.Signup = ""
 	data.Collections = slices.Clone(a.Collections)
 	for i := range data.Collections {
 		if data.Collections[i].Storage != nil {
@@ -138,11 +150,11 @@ func (c *compiler) app(n *node) (*App, error) {
 	out := &App{}
 	for _, pr := range steps[0].args[0].props {
 		if pr.key == "auth" {
-			a, err := c.auth(pr.val)
+			a, signup, err := c.auth(pr.val)
 			if err != nil {
 				return nil, err
 			}
-			out.Auth = a
+			out.Auth, out.Signup = a, signup
 			continue
 		}
 		if pr.key == "site" {
@@ -249,16 +261,31 @@ func CheckOrigin(s string) error {
 	return nil
 }
 
-func (c *compiler) auth(n *node) (string, error) {
+func (c *compiler) auth(n *node) (method, signup string, err error) {
 	root, steps, ok := flatten(n)
-	if !ok || root.name != "auth" || len(steps) != 1 || !steps[0].call || len(steps[0].args) != 0 {
-		return "", c.errf(n.pos, "auth must be auth.emailOTP()")
+	if !ok || root.name != "auth" || len(steps) != 1 || !steps[0].call || len(steps[0].args) > 1 {
+		return "", "", c.errf(n.pos, "auth must be auth.emailOTP() or auth.emailOTP({ signup: 'open' })")
 	}
-	switch steps[0].name {
-	case "emailOTP":
-		return "email_otp", nil
+	if steps[0].name != "emailOTP" {
+		return "", "", c.errf(steps[0].pos, "unknown auth method %q; supported: emailOTP", steps[0].name)
 	}
-	return "", c.errf(steps[0].pos, "unknown auth method %q; supported: emailOTP", steps[0].name)
+	if len(steps[0].args) == 1 {
+		opts := steps[0].args[0]
+		if opts.kind != nObject {
+			return "", "", c.errf(opts.pos, "emailOTP() options must be an object literal")
+		}
+		for _, op := range opts.props {
+			if op.key != "signup" || op.val.kind != nString || (op.val.str != "members" && op.val.str != SignupOpen) {
+				return "", "", c.errf(op.pos, "emailOTP() accepts only { signup: 'members' | 'open' }")
+			}
+			if op.val.str == SignupOpen {
+				signup = SignupOpen
+			} else {
+				signup = ""
+			}
+		}
+	}
+	return "email_otp", signup, nil
 }
 
 func (c *compiler) collection(name string, pos Pos, n *node) (*Collection, error) {

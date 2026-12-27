@@ -8,6 +8,7 @@ import (
 // Capability names follow the RFC (§04).
 const (
 	CapEmailOTP = "auth.email_otp"
+	CapSignup   = "auth.signup"         // an address in no members file may join by signing in
 	CapOwnerApp = "data.owner.app"      // isolation enforced by a trusted API layer
 	CapOwnerRLS = "data.owner.database" // isolation enforced by the database (RLS)
 	CapStorage  = "storage.files"       // files of an owner, beside the records
@@ -44,6 +45,9 @@ func (a *App) Required() map[string]string {
 	req := map[string]string{}
 	if a.Auth == "email_otp" {
 		req[CapEmailOTP] = "auth"
+	}
+	if a.OpenSignup() {
+		req[CapSignup] = "auth.emailOTP({ signup: 'open' })"
 	}
 	if a.Site != nil {
 		req[CapSite] = fmt.Sprintf("site.static('%s')", a.Site.Dir)
