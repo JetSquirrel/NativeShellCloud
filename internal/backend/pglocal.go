@@ -261,53 +261,79 @@ func (p *PGLocal) Export(ctx context.Context) (*Snapshot, error) {
 	if err := p.pool.QueryRow(ctx, `SELECT value FROM app_private.meta WHERE key = 'model_digest'`).Scan(&s.ModelDigest); err != nil {
 		return nil, err
 	}
+	users, err := p.users(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.Users = users
+	if err := p.exportIdentities(ctx, s); err != nil {
+		return nil, err
+	}
+	for ci := range p.app.Collections {
+		if err := p.exportCollection(ctx, &p.app.Collections[ci], s); err != nil {
+			return nil, err
+		}
+	}
+	s.Sort()
+	return s, nil
+}
+
+func (p *PGLocal) users(ctx context.Context) ([]AppUser, error) {
 	rows, err := p.pool.Query(ctx, `SELECT id::text, coalesce(email, ''), status, probe, `+ms("created_at")+` FROM app_private.app_users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+	var out []AppUser
 	for rows.Next() {
 		var u AppUser
 		if err := rows.Scan(&u.ID, &u.Email, &u.Status, &u.Probe, &u.CreatedAt); err != nil {
 			return nil, err
 		}
-		s.Users = append(s.Users, u)
+		out = append(out, u)
 	}
-	rows.Close()
-	rows, err = p.pool.Query(ctx, `SELECT provider, subject, app_user_id::text, `+ms("created_at")+` FROM app_private.identities ORDER BY provider, subject`)
+	return out, rows.Err()
+}
+
+func (p *PGLocal) exportIdentities(ctx context.Context, s *Snapshot) error {
+	rows, err := p.pool.Query(ctx, `SELECT provider, subject, app_user_id::text, `+ms("created_at")+` FROM app_private.identities ORDER BY provider, subject`)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var i IdentityRow
 		if err := rows.Scan(&i.Provider, &i.Subject, &i.AppUserID, &i.CreatedAt); err != nil {
-			return nil, err
+			return err
 		}
 		s.Identities = append(s.Identities, i)
 	}
-	rows.Close()
-	for ci := range p.app.Collections {
-		c := &p.app.Collections[ci]
-		cols := []string{"id::text", "owner_id::text", "request_id", "request_hash", ms("created_at"), ms("updated_at")}
-		for _, f := range c.Fields {
-			cols = append(cols, `"`+f.Name+`"`)
-		}
-		rows, err := p.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q ORDER BY id`, strings.Join(cols, ", "), c.Name))
-		if err != nil {
-			return nil, err
-		}
-		var out []Record
-		for rows.Next() {
-			r, err := scanPG(c, rows, true)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, r)
-		}
-		rows.Close()
-		s.Data[c.Name] = out
+	return rows.Err()
+}
+
+func (p *PGLocal) exportCollection(ctx context.Context, c *model.Collection, s *Snapshot) error {
+	cols := []string{"id::text", "owner_id::text", "request_id", "request_hash", ms("created_at"), ms("updated_at")}
+	for _, f := range c.Fields {
+		cols = append(cols, `"`+f.Name+`"`)
 	}
-	s.Sort()
-	return s, nil
+	rows, err := p.pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM public.%q ORDER BY id`, strings.Join(cols, ", "), c.Name))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var out []Record
+	for rows.Next() {
+		r, err := scanPG(c, rows, true)
+		if err != nil {
+			return err
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.Data[c.Name] = out
+	return nil
 }
 
 func scanPG(c *model.Collection, sc pgx.Row, withOwner bool, extra ...any) (Record, error) {
@@ -398,11 +424,11 @@ func (p *PGLocal) Import(ctx context.Context, s *Snapshot) error {
 }
 
 func (p *PGLocal) PlanMembers(ctx context.Context, emails []string) (MemberDiff, error) {
-	s, err := p.Export(ctx)
+	us, err := p.users(ctx)
 	if err != nil {
 		return MemberDiff{}, err
 	}
-	return diffMembers(emails, s.Users), nil
+	return diffMembers(emails, us), nil
 }
 
 func (p *PGLocal) ApplyMembers(ctx context.Context, m MemberDiff) error {
@@ -520,7 +546,7 @@ func (p *PGLocal) mapErr(ctx context.Context, id *Identity, err error) error {
 		}
 		return apiErr(403, "forbidden", "")
 	case "55000":
-		s, m, _ := p.State(ctx)
+		s, m := p.entryStatus(ctx)
 		if s == StateMoved {
 			return &APIError{Status: 409, Code: "moved", Location: m}
 		}
@@ -540,6 +566,20 @@ func (p *PGLocal) cols(c *model.Collection) string {
 	}
 	cols = append(cols, "request_id", ms("created_at"), ms("updated_at"))
 	return strings.Join(cols, ", ")
+}
+
+// entryStatus reads write_state and moved_to via app_private.entry_status(),
+// which is granted to anon so it works for both the privileged role and the
+// restricted entry role.
+func (p *PGLocal) entryStatus(ctx context.Context) (string, string) {
+	var st map[string]string
+	if err := p.AsUser(ctx, nil, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT app_private.entry_status()`).Scan(&st)
+	}); err == nil {
+		return st["write_state"], st["moved_to"]
+	}
+	s, m, _ := p.State(ctx)
+	return s, m
 }
 
 // preWrite is the host's courtesy check so callers get 409 frozen/moved
@@ -704,6 +744,9 @@ func (p *PGLocal) Update(ctx context.Context, id *Identity, coll, recID string, 
 				args = append(args, v)
 				sets = append(sets, fmt.Sprintf(`"%s" = $%d`, f.Name, len(args)))
 			}
+		}
+		if len(sets) == 0 {
+			return apiErr(400, "invalid", "no fields to update")
 		}
 		args = append(args, recID)
 		row := tx.QueryRow(ctx, fmt.Sprintf(`UPDATE public.%q SET %s WHERE id = $%d RETURNING %s`, c.Name, strings.Join(sets, ", "), len(args), p.cols(c)), args...)

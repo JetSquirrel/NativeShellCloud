@@ -197,7 +197,9 @@ func NowMS() int64 { return time.Now().UnixMilli() }
 func lowerAll(in []string) map[string]bool {
 	m := map[string]bool{}
 	for _, e := range in {
-		m[strings.ToLower(strings.TrimSpace(e))] = true
+		if s := strings.ToLower(strings.TrimSpace(e)); s != "" {
+			m[s] = true
+		}
 	}
 	return m
 }

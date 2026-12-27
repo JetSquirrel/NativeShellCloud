@@ -369,3 +369,36 @@ func TestRetryAfterUpdatePostgres(t *testing.T) {
 		t.Error("a client could set request_hash")
 	}
 }
+
+func TestUpdateEmptyPatchAndDiffMembers(t *testing.T) {
+	ctx := context.Background()
+	d, err := OpenD1Local(todoApp(t), filepath.Join(t.TempDir(), "d1.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Apply(ctx, StateOpen); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ApplyMembers(ctx, MemberDiff{Invite: []string{"a@x.io"}}); err != nil {
+		t.Fatal(err)
+	}
+	a := SimIdentity("cf", "a@x.io")
+	if err := d.SignIn(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.Create(ctx, a, "todos", map[string]any{"title": "hello"}, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Update(ctx, a, "todos", r.ID, map[string]any{}); apiCodeOf(err) != "invalid" {
+		t.Fatalf("empty update got %v, want invalid", err)
+	}
+	diff, err := d.PlanMembers(ctx, []string{"", "  ", "A@X.IO", "b@x.io"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Invite) != 1 || diff.Invite[0] != "b@x.io" {
+		t.Fatalf("unexpected diff: %+v", diff)
+	}
+}

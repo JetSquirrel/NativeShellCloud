@@ -73,8 +73,10 @@ func (p cf) DeployEntry(ctx context.Context, s *Project, t *project.Target) (str
 	}
 	c := exec.CommandContext(ctx, "npx", "--yes", "wrangler@4", "deploy", "--config", "wrangler.json")
 	c.Dir = work
-	c.Env = append(os.Environ(),
-		KeyCFToken+"="+s.Creds.Lookup(t.Name, KeyCFToken), KeyCFAccount+"="+s.Creds.Lookup(t.Name, KeyCFAccount))
+	c.Env = withEnv(os.Environ(), map[string]string{
+		KeyCFToken:   s.Creds.Lookup(t.Name, KeyCFToken),
+		KeyCFAccount: s.Creds.Lookup(t.Name, KeyCFAccount),
+	})
 	out, err := c.CombinedOutput()
 	if err != nil {
 		tail := strings.TrimSpace(string(out))
@@ -89,6 +91,24 @@ func (p cf) DeployEntry(ctx context.Context, s *Project, t *project.Target) (str
 	}
 	s.Log("Worker " + name + " deployed")
 	return origin, nil
+}
+
+// withEnv returns base with any keys in overrides replaced (without duplicates).
+func withEnv(base []string, overrides map[string]string) []string {
+	out := make([]string, 0, len(base)+len(overrides))
+	for _, e := range base {
+		k, _, ok := strings.Cut(e, "=")
+		if ok {
+			if _, over := overrides[k]; over {
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	for k, v := range overrides {
+		out = append(out, k+"="+v)
+	}
+	return out
 }
 
 // noDotFS hides files and directories whose name starts with a dot.
@@ -168,6 +188,8 @@ func (p cf) Destroy(ctx context.Context, s *Project, t *project.Target) error {
 	return nil
 }
 
+var cfHTTPClient = &http.Client{Timeout: 60 * time.Second}
+
 type cfAPI struct {
 	origin, token string
 }
@@ -186,7 +208,7 @@ func (a cfAPI) call(ctx context.Context, method, path string, body, result any) 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	res, err := cfHTTPClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -274,15 +296,40 @@ func (p cf) SwitchRoute(ctx context.Context, s *Project, t *project.Target) erro
 		if err := api.call(ctx, "GET", "/zones/"+zoneID+"/dns_records?name="+url.QueryEscape(host), nil, &recs); err != nil {
 			return err
 		}
+		var conflicts []struct {
+			ID      string
+			Type    string
+			Content string
+		}
 		for _, r := range recs {
-			if r.Type != "CNAME" && r.Type != "A" && r.Type != "AAAA" {
-				continue
+			if r.Type == "CNAME" || r.Type == "A" || r.Type == "AAAA" {
+				conflicts = append(conflicts, struct {
+					ID      string
+					Type    string
+					Content string
+				}{r.ID, r.Type, r.Content})
 			}
-			if s.Confirm == nil || !s.Confirm(fmt.Sprintf("%s has a %s record pointing to %s. Delete it and point %s at Worker %s?", host, r.Type, r.Content, host, name)) {
+		}
+		if len(conflicts) > 0 {
+			var question string
+			if len(conflicts) == 1 {
+				r := conflicts[0]
+				question = fmt.Sprintf("%s has a %s record pointing to %s. Delete it and point %s at Worker %s?", host, r.Type, r.Content, host, name)
+			} else {
+				var parts []string
+				for _, r := range conflicts {
+					parts = append(parts, r.Type+" -> "+r.Content)
+				}
+				question = fmt.Sprintf("%s has %d DNS records (%s). Delete them and point %s at Worker %s?", host, len(conflicts), strings.Join(parts, ", "), host, name)
+			}
+			if s.Confirm == nil || !s.Confirm(question) {
+				r := conflicts[0]
 				return fmt.Errorf("%s still has a %s record pointing to %s; it was left alone", host, r.Type, r.Content)
 			}
-			if err := api.call(ctx, "DELETE", "/zones/"+zoneID+"/dns_records/"+r.ID, nil, nil); err != nil {
-				return err
+			for _, r := range conflicts {
+				if err := api.call(ctx, "DELETE", "/zones/"+zoneID+"/dns_records/"+r.ID, nil, nil); err != nil {
+					return err
+				}
 			}
 		}
 	}
