@@ -254,6 +254,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 
 	// ---------- Files: a place for them, and most of them, while the source still takes writes ----------
 	var srcFiles, tgtFiles files.Store
+	compared := map[string]files.Info{} // the files this migration has compared with their records
 	if len(e.P.App.Storages()) > 0 {
 		if srcFiles, err = e.Files(ctx, src); err == nil && srcFiles == nil {
 			err = fmt.Errorf("%s has no place for files on record; run `nshc deploy --target %s` first", src.Name, provider.Spelling(src.Kind))
@@ -273,7 +274,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		if err != nil {
 			return e.fail(ctx, sb, tb, fmt.Errorf("files of %s: %w", t.Name, err))
 		}
-		n, err := copyFiles(ctx, srcFiles, tgtFiles, want, true)
+		n, err := copyFiles(ctx, srcFiles, tgtFiles, want, compared, true)
 		if err != nil {
 			return e.fail(ctx, sb, tb, err)
 		}
@@ -352,7 +353,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 
 	if tgtFiles != nil {
 		want, bytes := wantFiles(e.P.App, snap)
-		n, err := settleFiles(ctx, srcFiles, tgtFiles, want)
+		n, err := settleFiles(ctx, srcFiles, tgtFiles, want, compared)
 		if err != nil {
 			return e.fail(ctx, sb, tb, err)
 		}

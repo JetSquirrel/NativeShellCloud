@@ -450,7 +450,8 @@ func del(pk, sk string) types.WriteRequest {
 // ---- privileged side ----
 
 // Apply creates the table if it is not there, and gives a new one its write
-// state. A table that has one keeps it.
+// state. A table that has one keeps it. Members written by an nshc that kept
+// no email items get theirs here, before an entry that signs in by them.
 func (d *Dynamo) Apply(ctx context.Context, writeState string) error {
 	if err := d.ensureTable(ctx); err != nil {
 		return err
@@ -458,10 +459,41 @@ func (d *Dynamo) Apply(ctx context.Context, writeState string) error {
 	it := key(pkMeta, pkMeta)
 	it["write_state"], it["moved_to"], it["model_digest"] = avS(writeState), avS(""), avS(d.app.Digest())
 	_, err := d.c.PutItem(ctx, &dynamodb.PutItemInput{TableName: &d.table, Item: it, ConditionExpression: aws.String("attribute_not_exists(pk)")})
-	if condFailed(err) {
-		return nil
+	if err != nil && !condFailed(err) {
+		return err
 	}
-	return err
+	return d.indexEmails(ctx)
+}
+
+// indexEmails writes the email item of every member that has none. One that
+// is there is left alone.
+func (d *Dynamo) indexEmails(ctx context.Context) error {
+	us, err := d.users(ctx)
+	if err != nil || len(us) == 0 {
+		return err
+	}
+	its, err := d.query(ctx, pkEmail, "", 0)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for _, it := range its {
+		have[getS(it, "sk")] = true
+	}
+	for _, u := range us {
+		if u.Email == "" || u.Probe {
+			continue
+		}
+		it := emailItem(u.Email, u.ID)
+		if have[getS(it, "sk")] {
+			continue
+		}
+		_, err := d.c.PutItem(ctx, &dynamodb.PutItemInput{TableName: &d.table, Item: it, ConditionExpression: aws.String("attribute_not_exists(pk)")})
+		if err != nil && !condFailed(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *Dynamo) ensureTable(ctx context.Context) error {

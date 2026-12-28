@@ -54,7 +54,10 @@ func wantFiles(app *model.App, s *backend.Snapshot) (map[string]files.Info, int6
 // through this machine, and returns how many it copied. The content is
 // compared with the size and SHA-256 its record names while it is written.
 // gone says that a file missing from src is one deleted since want was made.
-func copyFiles(ctx context.Context, src, dst files.Store, want map[string]files.Info, gone bool) (int, error) {
+// compared holds the files this migration has compared already: they are not
+// compared again, and those of this call are added. A file never changes under
+// its key, so once is enough, and the write lock does not wait for it.
+func copyFiles(ctx context.Context, src, dst files.Store, want, compared map[string]files.Info, gone bool) (int, error) {
 	have, err := dst.List(ctx)
 	if err != nil {
 		return 0, err
@@ -73,13 +76,21 @@ func copyFiles(ctx context.Context, src, dst files.Store, want map[string]files.
 	for range 4 {
 		wg.Go(func() {
 			for j := range jobs {
-				err := copyFile(ctx, src, dst, j.key, j.in)
+				size, there := have[j.key]
+				there = there && size == j.in.Size && dst.Check(ctx, j.key, j.in) == nil
+				var err error
+				if !there {
+					err = copyFile(ctx, src, dst, j.key, j.in)
+				}
 				if gone && errors.Is(err, files.ErrNotFound) {
 					continue
 				}
 				mu.Lock()
 				if err == nil {
-					n++
+					compared[j.key] = j.in
+					if !there {
+						n++
+					}
 				} else if first == nil {
 					first = fmt.Errorf("file %s: %w", j.key, err)
 					cancel()
@@ -88,16 +99,17 @@ func copyFiles(ctx context.Context, src, dst files.Store, want map[string]files.
 			}
 		})
 	}
+	var todo []job
 	for key, in := range want {
-		if size, ok := have[key]; ok && size == in.Size {
-			if err := dst.Check(ctx, key, in); err == nil {
-				continue
-			}
+		if size, ok := have[key]; ok && size == in.Size && compared[key] == in {
+			continue
 		}
+		todo = append(todo, job{key, in})
+	}
+	for _, j := range todo {
 		select {
-		case jobs <- job{key, in}:
+		case jobs <- j:
 		case <-ctx.Done():
-			break
 		}
 		if ctx.Err() != nil {
 			break
@@ -144,9 +156,10 @@ func copyFile(ctx context.Context, src, dst files.Store, key string, in files.In
 
 // settleFiles makes dst hold exactly want, now that the source is frozen:
 // what the copy made before the freeze lacks is added, what was deleted since
-// is removed, and every file is looked at once more.
-func settleFiles(ctx context.Context, src, dst files.Store, want map[string]files.Info) (added int, err error) {
-	if added, err = copyFiles(ctx, src, dst, want, false); err != nil {
+// is removed, and every file is there with its size. A file is compared with
+// its record once in a migration, which for most was before the freeze.
+func settleFiles(ctx context.Context, src, dst files.Store, want, compared map[string]files.Info) (added int, err error) {
+	if added, err = copyFiles(ctx, src, dst, want, compared, false); err != nil {
 		return added, err
 	}
 	have, err := dst.List(ctx)
@@ -163,9 +176,6 @@ func settleFiles(ctx context.Context, src, dst files.Store, want map[string]file
 	for key, in := range want {
 		if size, ok := have[key]; !ok || size != in.Size {
 			return added, fmt.Errorf("file %s is not on the target as its record describes it", key)
-		}
-		if err := dst.Check(ctx, key, in); err != nil {
-			return added, fmt.Errorf("file %s failed verification on the target: %w", key, err)
 		}
 	}
 	return added, nil

@@ -224,7 +224,7 @@ let epoch = 0 // bumped on sign-out and on configure, so a late response cannot 
  *    own sign-in on this device. Over plain http the session token can be read on
  *    the network: use it for a machine you are on.
  *  - storage: a custom SessionStorage (such as a platform keychain/keystore) in
- *    place of nsh's built-in Storage. Pass null/undefined to leave unchanged. */
+ *    place of nsh's built-in Storage. Leave it out to keep the current one. */
 export function configure(opts: { endpoint?: string; storage?: SessionStorage }): void {
   let nextEndpoint = endpoint
   if (opts.endpoint !== undefined) {

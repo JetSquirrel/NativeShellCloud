@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"nshc/internal/files"
@@ -44,6 +45,17 @@ func TestFilesUnreachable(t *testing.T) {
 	}
 }
 
+// checked counts the comparisons a store is asked for.
+type checked struct {
+	files.Store
+	n atomic.Int32
+}
+
+func (c *checked) Check(ctx context.Context, key string, in files.Info) error {
+	c.n.Add(1)
+	return c.Store.Check(ctx, key, in)
+}
+
 // What changes on the source between the two copies is caught up with after
 // the freeze: files added are copied, files deleted go, and content that is
 // not what its record says stops the migration.
@@ -53,11 +65,12 @@ func TestFilesSettle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dst, err := files.NewDir(filepath.Join(t.TempDir(), "dst"))
+	dir, err := files.NewDir(filepath.Join(t.TempDir(), "dst"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]files.Info{}
+	dst := &checked{Store: dir}
+	want, compared := map[string]files.Info{}, map[string]files.Info{}
 	key := func(i int) string { return fmt.Sprintf("photos/00000000-0000-4000-8000-%012d", i) }
 	add := func(i int) {
 		body := fmt.Sprint("file ", i)
@@ -75,7 +88,7 @@ func TestFilesSettle(t *testing.T) {
 	if err := src.Delete(ctx, key(3)); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := copyFiles(ctx, src, dst, want, true); err != nil || n != 19 {
+	if n, err := copyFiles(ctx, src, dst, want, compared, true); err != nil || n != 19 {
 		t.Fatalf("first copy: %d %v", n, err)
 	}
 	delete(want, key(3))
@@ -84,8 +97,16 @@ func TestFilesSettle(t *testing.T) {
 	delete(want, key(5))
 	add(20)
 	add(21)
-	if n, err := settleFiles(ctx, src, dst, want); err != nil || n != 2 {
+	if n, err := settleFiles(ctx, src, dst, want, compared); err != nil || n != 2 {
 		t.Fatalf("second copy: %d %v", n, err)
+	}
+	// Writes are stopped meanwhile: nothing is compared a second time.
+	if n := dst.n.Load(); n != 0 {
+		t.Errorf("%d files compared again after the freeze", n)
+	}
+	// Another migration to the same place knows nothing of them yet.
+	if n, err := copyFiles(ctx, src, dst, want, map[string]files.Info{}, true); err != nil || n != 0 || int(dst.n.Load()) != len(want) {
+		t.Errorf("files that were there: %d copied, %d compared, want 0 and %d (%v)", n, dst.n.Load(), len(want), err)
 	}
 	have, _ := dst.List(ctx)
 	if len(have) != 20 {
@@ -105,7 +126,7 @@ func TestFilesSettle(t *testing.T) {
 
 	// A record whose file is missing, and a file that changed on the disk.
 	lost := map[string]files.Info{key(3): want[key(4)]}
-	if _, err := settleFiles(ctx, src, dst, lost); !errors.Is(err, files.ErrNotFound) {
+	if _, err := settleFiles(ctx, src, dst, lost, map[string]files.Info{}); !errors.Is(err, files.ErrNotFound) {
 		t.Errorf("a missing file: %v", err)
 	}
 	add(30)
@@ -115,7 +136,7 @@ func TestFilesSettle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(key(30))), []byte("file 3x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := settleFiles(ctx, other, dst, map[string]files.Info{key(30): want[key(30)]}); !errors.Is(err, files.ErrMismatch) {
+	if _, err := settleFiles(ctx, other, dst, map[string]files.Info{key(30): want[key(30)]}, map[string]files.Info{}); !errors.Is(err, files.ErrMismatch) {
 		t.Errorf("a corrupted file: %v", err)
 	}
 }
