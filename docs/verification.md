@@ -80,4 +80,10 @@ Native Shell Cloud POC 每一项验证的做法、实测数字和没做到的部
   - 临时资源用 `nshc destroy` 删除，之后直接查两边账号：桶、表、数据库、函数、Worker、角色、日志组都没有剩余。
   - 没做到：到 D1 超过 2000 条（导入是一个请求，更大时是否会被拒绝或超时没有测）；大量文件；iOS 真机；Android、Windows、Linux 的安装包；iOS 模拟器包和 macOS 包里的登录。
 - **官网换到 `nativeshell.cloud`（2026-12-27）**：`nshc gen --endpoint` 改地址后 `nshc deploy --target cf`，自定义域名由 nshc 绑到原来的 Worker，旧域名 `nsh.jetsquirrel.cloud` 仍指向同一个 Worker。部署命令最后等新地址应答时超时（5 分钟），原因是本机代理断开连接；同一时刻直连 Cloudflare 的公网地址，页面和 `/api/health` 都是 200，证书有效。之后 `nshc -C website conformance https://nativeshell.cloud` 不登录 14 项通过、0 项失败、1 项未运行。检查项比 2026-12-23 多：没有站点的 Todo 应用登录并写入共 36 项，官网这样带站点的应用共 39 项（匿名 14 项、登录后 25 项），后两个数字是对本机入口跑的。发信地址还在旧域名，用新域名发信没有验证。
+- **四个可复现缺陷的修复（2026-12-28，只在本机）**：
+  - 列表超过一页：响应带 `next`，生成的客户端新增 `page()`；模板读完所有页，用可滚动的列表显示，新的在最上面（原来的列表不能滚动，第 14 条左右起就在屏幕外）。`Paging.test.tsx` 在已有 501 条的账号里新增一条并要求它在屏幕上；同一个用例对旧模板失败。
+  - 迁出后的旧端：除 `/api/health` 外全部返回 409 moved，包括读取、登录和文件内容；两端入口逐条路由测试。由旧版 nshc 部署的入口会被 `nshc migrate` 的预检拦下。
+  - 知道邮箱就能锁住别人：错误次数按每次登录（`flow`）计数，请求次数按网络和邮箱限制。测试模拟另一个网络上的攻击者猜错和连续要码，本人仍能拿到验证码并登录。三种存储（D1/SQLite、PostgreSQL、DynamoDB Local）跑同一组规则测试，PostgreSQL 用入口角色、在一个缺少新表的旧库上跑。剩余：攻击者有 4 个以上网络时，仍能用完一个邮箱每小时的 20 次。
+  - 发信失败：`/api/health` 的 `mail.state` 变为 `failing`，Watch 随之失败；`nshc status` 显示最近一次成功和失败的时间。健康检查不公开时间，否则可以用来探测成员。
+  - 没有在真实 Cloudflare、AWS 或真实的 CloudFront 上跑过这一版。
 - **未验证**：多地观察的 DNS 生效时间、10000 条以上的迁移耗时与 D1 接口限额、Android、Windows 和 Linux 的安装包、iOS 真机、真实身份关联、生产切换。真实发布以 RFC §07 的 M0–M3 测试结果为准。

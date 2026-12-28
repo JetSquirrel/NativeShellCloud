@@ -56,7 +56,7 @@ const token = r.body.token
 expect('and makes one active member', count("_nshc_app_users WHERE email = 'new@x.io' AND status = 'active'") === 1, null)
 r = await http('POST', '/api/todos', { request_id: 'save', fields: { title: 'mine' } }, { token })
 expect('who writes', r.status === 201, r)
-raw.exec('UPDATE _nshc_otp SET sent_at = 0'); sent.length = 0
+raw.exec('UPDATE _nshc_flows SET sent_at = 0'); sent.length = 0
 await start('new@x.io'); r = await http('POST', '/api/auth/verify', { email: 'new@x.io', code: codeOf(sent[0]) })
 const again = await http('GET', '/api/todos', undefined, { token: r.body.token })
 expect('signing in again finds the same records', again.body.items.length === 1 && count('_nshc_app_users') === 1, again)
@@ -82,7 +82,7 @@ await start('v6-other@x.io', '2001:db8:1:3::1')
 expect('the next /64 is another', count("_nshc_limits WHERE key LIKE 'net:%'") === 2, null)
 
 // the day's mail to new addresses
-raw.exec("DELETE FROM _nshc_limits"); raw.exec('DELETE FROM _nshc_otp'); sent.length = 0
+raw.exec("DELETE FROM _nshc_limits"); raw.exec('DELETE FROM _nshc_flows'); sent.length = 0
 raw.prepare("INSERT INTO _nshc_limits VALUES ('new', ?, 499)").run(Date.now())
 const quiet = console.error, logged = []; console.error = m => logged.push(m)
 await start('last@x.io'); r = await start('late@x.io')
@@ -90,10 +90,21 @@ console.error = quiet
 expect('the 501st new address gets the same answer and no mail', r.status === 200 && r.body.ok === true && sent.length === 1 && sent[0].to === 'last@x.io', { r, sent })
 expect('it is logged, without the address', logged.length === 1 && !logged[0].includes('@'), logged)
 await start('new@x.io'); expect('a member still gets a code', sent.length === 2 && sent[1].to === 'new@x.io', sent)
-raw.exec("UPDATE _nshc_limits SET window_start = window_start - 86400000"); await start('late@x.io')
+raw.exec("UPDATE _nshc_limits SET window_start = window_start - 86400000"); raw.exec('UPDATE _nshc_flows SET sent_at = 0'); await start('late@x.io')
 expect('the next day new addresses do too', sent.length === 3, sent.length)
 
+// a mail that fails because of what a stranger typed is no outage; any other is
+{
+  const send = env.EMAIL.send, mailState = async () => (await http('GET', '/api/health')).body.mail.state
+  console.error = () => {}
+  env.EMAIL.send = async () => { throw Object.assign(new Error('x'), { code: 'E_VALIDATION_ERROR' }) }
+  await start('typo@x.invalid'); expect('a bad address of a stranger', await mailState() === 'ok', null)
+  env.EMAIL.send = async () => { throw Object.assign(new Error('x'), { code: 'E_DAILY_LIMIT_EXCEEDED' }) }
+  await start('other@x.io'); expect('a sender that is out of mail', await mailState() === 'failing', null)
+  console.error = quiet; env.EMAIL.send = send
+}
+
 // what strangers leave behind goes
-raw.exec('UPDATE _nshc_otp SET expires_at = 1, window_start = 1'); await start('tidy@x.io')
-expect('codes past their hour are deleted', count('_nshc_otp') === 1, count('_nshc_otp'))
+raw.exec('UPDATE _nshc_flows SET expires_at = 1'); await start('tidy@x.io')
+expect('codes past their time are deleted', count('_nshc_flows') === 1, count('_nshc_flows'))
 console.log('ok', n, 'checks')

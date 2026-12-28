@@ -94,7 +94,8 @@ func TestEntrySignIn(t *testing.T) {
 	}
 
 	now := time.Now().UnixMilli()
-	var sent []string // "to code"
+	from := "192.0.2.1:1234" // who asks
+	var sent []string        // "to code"
 	h, err := New(ep, Options{
 		Now:  func() int64 { return now },
 		Mail: func(_ context.Context, to, code string) error { sent = append(sent, to+" "+code); return nil },
@@ -107,6 +108,7 @@ func TestEntrySignIn(t *testing.T) {
 			must(json.NewEncoder(&buf).Encode(body))
 		}
 		r := httptest.NewRequest(method, path, &buf)
+		r.RemoteAddr = from
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -168,6 +170,23 @@ func TestEntrySignIn(t *testing.T) {
 	want("owner_id and request_hash are not exposed", !leaked && !leaked2, r)
 	r = call("GET", "/api/todos", nil, tok)
 	want("token lists its rows", r.status == 200 && len(r.body["items"].([]any)) == 1, r)
+	for i := 2; i <= 101; i++ {
+		if i == 101 {
+			time.Sleep(5 * time.Millisecond) // records of one millisecond are ordered by id
+		}
+		_, err := p.API().Create(ctx, backend.OTPIdentity("aws", "d@x.io"), "todos", map[string]any{"title": fmt.Sprint("todo ", i)}, fmt.Sprint("d", i))
+		must(err)
+	}
+	r = call("GET", "/api/todos", nil, tok)
+	items := r.body["items"].([]any)
+	next, _ := r.body["next"].(string)
+	last := items[len(items)-1].(map[string]any)
+	want("101 records: the first page has 100 and says there is more", len(items) == 100 && next == fmt.Sprintf("%.0f_%s", last["created_at"], last["id"]), next)
+	r = call("GET", "/api/todos?after="+next, nil, tok)
+	items = r.body["items"].([]any)
+	want("next leads to the newest, and ends", len(items) == 1 && items[0].(map[string]any)["title"] == "todo 101" && r.body["next"] == nil, r)
+	r = call("GET", "/api/todos?limit=101", nil, tok)
+	want("a page that is just full is the last", len(r.body["items"].([]any)) == 101 && r.body["next"] == nil, r.body["next"])
 	want("limit=-1 is 400", call("GET", "/api/todos?limit=-1", nil, tok).status == 400, nil)
 	want("bad cursor is 400", call("GET", "/api/todos?after=junk", nil, tok).status == 400, nil)
 
@@ -192,12 +211,44 @@ func TestEntrySignIn(t *testing.T) {
 	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code), "")
 	want("expired code 401", r.status == 401, r)
 
-	for i := 0; i < 6; i++ {
-		now += 61_000
-		call("POST", "/api/auth/start", J("email", "d@x.io"), "")
+	// Someone who knows the address cannot keep its owner out: not by guessing ...
+	now += hour
+	mine, theirs := "owner-0123456789abcdef", "other-0123456789abcdef"
+	sent = nil
+	call("POST", "/api/auth/start", J("email", "d@x.io", "flow", mine), "")
+	from = "203.0.113.9:80"
+	call("POST", "/api/auth/start", J("email", "d@x.io", "flow", theirs), "")
+	want("each flow has its code", len(sent) == 2, sent)
+	code = sent[0][7:]
+	for range 6 {
+		call("POST", "/api/auth/verify", J("email", "d@x.io", "code", "x", "flow", theirs), "")
+		call("POST", "/api/auth/verify", J("email", "d@x.io", "code", "x"), "")
 	}
-	// A successful sign-in consumed the first code and its counter with it.
-	want("at most 5 codes an hour since the last sign-in", len(sent)-1 == 5, len(sent))
+	from = "192.0.2.1:1234"
+	r = call("POST", "/api/auth/verify", J("email", "d@x.io", "code", code, "flow", mine), "")
+	want("wrong guesses in other flows do not lock the code", r.status == 200, r)
+	// ... and not by asking for codes.
+	now += hour
+	sent, from = nil, "203.0.113.9:80"
+	for i := range 6 {
+		r = call("POST", "/api/auth/start", J("email", "d@x.io", "flow", fmt.Sprint(theirs, i)), "")
+	}
+	want("5 codes an hour from one network, and the 6th says so", r.status == 429 && r.body["error"] == "rate_limited" && len(sent) == 5, r)
+	for range 6 {
+		r = call("POST", "/api/auth/start", J("email", "nobody@x.io"), "")
+	}
+	want("a stranger's address is refused after as many", r.status == 429 && len(sent) == 5, r)
+	from = "192.0.2.1:1234"
+	r = call("POST", "/api/auth/start", J("email", "d@x.io", "flow", mine), "")
+	want("the owner still gets one", r.status == 200 && len(sent) == 6, r)
+	r = call("POST", "/api/auth/start", J("email", "d@x.io", "flow", "short"), "")
+	want("not a flow", r.status == 400, r)
+	from = "127.0.0.1:1234" // a network that cannot be told: only the mailbox counts
+	for i := range 20 {
+		r = call("POST", "/api/auth/start", J("email", "d@x.io", "flow", fmt.Sprint("flow-0123456789abc-", i)), "")
+	}
+	want("at most 20 codes an hour for a mailbox", r.status == 429 && len(sent) == 20, len(sent))
+	from = "192.0.2.1:1234"
 
 	must(p.ApplyMembers(ctx, backend.MemberDiff{Disable: []string{"d@x.io"}}))
 	r = call("GET", "/api/todos", nil, tok)
@@ -207,7 +258,14 @@ func TestEntrySignIn(t *testing.T) {
 	want("token dead after signout", call("GET", "/api/todos", nil, tok).status == 401, nil)
 
 	r = call("GET", "/api/health", nil, "")
-	want("health reports the write state without a token", r.status == 200 && r.body["ok"] == true && r.body["write_state"] == "open" && len(r.body) == 2, r)
+	want("health reports the write state without a token", r.status == 200 && r.body["ok"] == true && r.body["write_state"] == "open" && len(r.body) == 3, r)
+	health := func(h http.Handler) string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/health", nil))
+		return strings.TrimSpace(w.Body.String())
+	}
+	want("mail went out", strings.Contains(health(h), `"mail":{"state":"ok"}`), health(h))
+	want("no mailer", strings.Contains(health(noMail), `"mail":{"state":"not_configured"}`), health(noMail))
 
 	// A code request takes the same time for members and strangers, and a
 	// mail that fails answers like any other request.
@@ -241,6 +299,12 @@ func TestEntrySignIn(t *testing.T) {
 	}
 	want("member was mailed", mailed == 1, mailed)
 	want("same answer for stranger and member with a failed mail", sc == 200 && mc == 200 && sb == mb, []any{sc, sb, mc, mb})
+	want("health says mail fails, and since when", strings.Contains(health(h2), fmt.Sprintf(`"mail":{"since":%d,"state":"failing"}`, now)), health(h2))
+	call("POST", "/api/auth/start", J("email", "d@x.io", "flow", mine), "")
+	want("a mail that goes out ends it", strings.Contains(health(h2), `"mail":{"state":"ok"}`), health(h2))
+	m, err := p.Mail(ctx)
+	must(err)
+	want("both times are kept for nshc status", m == backend.MailState{OK: now, Failed: now}, m)
 	// Pages of other origins: the ones cloud.ts lists, and nobody else.
 	h3, err := New(ep, Options{Now: func() int64 { return now }, Origins: []string{"https://app.example.com"}})
 	must(err)

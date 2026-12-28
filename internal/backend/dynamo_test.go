@@ -338,52 +338,9 @@ func TestDynamoSignInState(t *testing.T) {
 			t.Errorf("CanSignIn(%s) = %v, %v", email, ok, err)
 		}
 	}
-	const minute, ttl = int64(60_000), int64(600_000)
+	const ttl = int64(600_000)
 	now := int64(1_800_000_000_000)
-	issue := func(at int64, code string) bool {
-		t.Helper()
-		ok, err := d.IssueCode(ctx, "a@x.io", code, at, ttl, minute, 5)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ok
-	}
-	if !issue(now, "h1") {
-		t.Fatal("first code was not issued")
-	}
-	if issue(now+minute-1, "h2") {
-		t.Error("a second code within the minute")
-	}
-	// Five wrong guesses use the code up, the right one included.
-	for i := range 5 {
-		if ok, err := d.UseCode(ctx, "a@x.io", "wrong", now+1, 5); err != nil || ok {
-			t.Errorf("wrong guess %d: %v, %v", i, ok, err)
-		}
-	}
-	if ok, _ := d.UseCode(ctx, "a@x.io", "h1", now+2, 5); ok {
-		t.Error("the code worked after five wrong guesses")
-	}
-	for i := int64(1); i <= 4; i++ {
-		if !issue(now+i*minute, fmt.Sprint("h", i+1)) {
-			t.Errorf("code %d of the hour was not issued", i+1)
-		}
-	}
-	if issue(now+5*minute, "h6") {
-		t.Error("a sixth code within the hour")
-	}
-	at := now + 4*minute
-	if ok, _ := d.UseCode(ctx, "a@x.io", "h5", at+ttl, 5); ok {
-		t.Error("an expired code worked")
-	}
-	if ok, err := d.UseCode(ctx, "a@x.io", "h5", at+1, 5); err != nil || !ok {
-		t.Errorf("the right code: %v, %v", ok, err)
-	}
-	if ok, _ := d.UseCode(ctx, "a@x.io", "h5", at+2, 5); ok {
-		t.Error("the code worked twice")
-	}
-	if !issue(now+61*minute, "h7") {
-		t.Error("no code in the next hour")
-	}
+	signInState(t, ctx, d, now)
 
 	if err := d.CreateSession(ctx, "tok", "a@x.io", now, ttl); err != nil {
 		t.Fatal(err)

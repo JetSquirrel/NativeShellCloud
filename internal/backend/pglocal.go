@@ -159,6 +159,10 @@ func (p *PGLocal) SetEntryRole(ctx context.Context, password string) (string, er
 	if _, err := tx.Exec(ctx, `SET LOCAL standard_conforming_strings = on`); err != nil {
 		return "", err
 	}
+	// The role is granted these tables, which an earlier nshc did not make.
+	if _, err := tx.Exec(ctx, gen.PGSignIn); err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(ctx, strings.NewReplacer(
 		"__PASSWORD__", lit(password), "__DB__", pgx.Identifier{db}.Sanitize(),
 		"__ROLE_NAME__", lit(role), "__ROLE__", pgx.Identifier{role}.Sanitize(),
@@ -205,6 +209,9 @@ func (p *PGLocal) Apply(ctx context.Context, writeState string) error {
 		return err
 	}
 	if applied {
+		if _, err := p.pool.Exec(ctx, gen.PGSignIn); err != nil {
+			return err
+		}
 		// A database of this very model gets its request-hash functions again:
 		// they are the one part of the schema whose text nshc has changed.
 		var digest string
@@ -237,6 +244,18 @@ func (p *PGLocal) State(ctx context.Context) (string, string, error) {
 	var s, m string
 	err := p.pool.QueryRow(ctx, `SELECT (SELECT value FROM app_private.meta WHERE key = 'write_state'), (SELECT value FROM app_private.meta WHERE key = 'moved_to')`).Scan(&s, &m)
 	return s, m, err
+}
+
+func (p *PGLocal) Mail(ctx context.Context) (MailState, error) {
+	var m MailState
+	at := func(kind string) string {
+		return `coalesce((SELECT at FROM app_private.mail WHERE kind = '` + kind + `'), 0)`
+	}
+	err := p.pool.QueryRow(ctx, `SELECT `+at("ok")+`, `+at("failed")+`, `+at("failing")).Scan(&m.OK, &m.Failed, &m.Failing)
+	if code(err) == "42P01" { // deployed by an nshc that kept no such record
+		return MailState{}, nil
+	}
+	return m, err
 }
 
 // SetState changes the write gate. The UPDATE waits for in-flight writers
@@ -883,25 +902,62 @@ func (p *PGLocal) CanSignIn(ctx context.Context, email string) (bool, error) {
 	return ok, err
 }
 
-func (p *PGLocal) IssueCode(ctx context.Context, email, codeHash string, now, ttl, gap int64, hourly int) (bool, error) {
-	tag, err := p.pool.Exec(ctx, `INSERT INTO app_private.otp AS o (email, code_hash, expires_at, attempts, sent_at, window_start, window_count)
-VALUES ($1, $2, $3, 0, $4, $4, 1)
-ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = $3, attempts = 0, sent_at = $4,
-  window_start = CASE WHEN $4 - o.window_start >= 3600000 THEN $4 ELSE o.window_start END,
-  window_count = CASE WHEN $4 - o.window_start >= 3600000 THEN 1 ELSE o.window_count + 1 END
-WHERE $4 - o.sent_at >= $5 AND ($4 - o.window_start >= 3600000 OR o.window_count < $6)`, email, codeHash, now+ttl, now, gap, hourly)
+func (p *PGLocal) Take(ctx context.Context, key string, now, window int64, max int) (bool, error) {
+	if _, err := p.pool.Exec(ctx, `DELETE FROM app_private.limits WHERE window_start <= $1`, now-limitsKept); err != nil {
+		return false, err
+	}
+	tag, err := p.pool.Exec(ctx, `INSERT INTO app_private.limits AS l (key, window_start, count) VALUES ($1, $2::bigint, 1)
+ON CONFLICT (key) DO UPDATE SET
+  count = CASE WHEN $2::bigint - l.window_start >= $3::bigint THEN 1 ELSE l.count + 1 END,
+  window_start = CASE WHEN $2::bigint - l.window_start >= $3::bigint THEN $2::bigint ELSE l.window_start END
+WHERE $2::bigint - l.window_start >= $3::bigint OR l.count < $4::integer`, key, now, window, max)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
-func (p *PGLocal) UseCode(ctx context.Context, email, codeHash string, now int64, maxAttempts int) (bool, error) {
+func (p *PGLocal) Release(ctx context.Context, keys ...string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM app_private.limits WHERE key = ANY($1)`, keys)
+	return err
+}
+
+func (p *PGLocal) IssueCode(ctx context.Context, flow, email, codeHash string, now, ttl, gap int64) (bool, error) {
+	if _, err := p.pool.Exec(ctx, `DELETE FROM app_private.flows WHERE expires_at <= $1`, now); err != nil {
+		return false, err
+	}
+	tag, err := p.pool.Exec(ctx, `INSERT INTO app_private.flows AS f (id, email, code_hash, expires_at, attempts, sent_at)
+VALUES ($1, $2, $3, $4::bigint, 0, $5::bigint)
+ON CONFLICT (id) DO UPDATE SET code_hash = $3, expires_at = $4::bigint, attempts = 0, sent_at = $5::bigint
+WHERE $5::bigint - f.sent_at >= $6::bigint`, flow, email, codeHash, now+ttl, now, gap)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (p *PGLocal) UseCode(ctx context.Context, flow, codeHash string, now int64, maxAttempts int) (bool, error) {
 	// Count the attempt first, so parallel guesses cannot exceed the limit.
-	tag, err := p.pool.Exec(ctx, `UPDATE app_private.otp SET attempts = attempts + 1 WHERE email = $1 AND expires_at > $2 AND attempts < $3`, email, now, maxAttempts)
+	tag, err := p.pool.Exec(ctx, `UPDATE app_private.flows SET attempts = attempts + 1 WHERE id = $1 AND expires_at > $2 AND attempts < $3`, flow, now, maxAttempts)
 	if err != nil || tag.RowsAffected() == 0 {
 		return false, err
 	}
 	// Deleting the matching row is the check: one code signs in once.
-	tag, err = p.pool.Exec(ctx, `DELETE FROM app_private.otp WHERE email = $1 AND code_hash = $2 AND expires_at > $3`, email, codeHash, now)
+	tag, err = p.pool.Exec(ctx, `DELETE FROM app_private.flows WHERE id = $1 AND code_hash = $2 AND expires_at > $3`, flow, codeHash, now)
 	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (p *PGLocal) RecordMail(ctx context.Context, ok bool, now int64) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	kind, then, args := "ok", `DELETE FROM app_private.mail WHERE kind = 'failing'`, []any{}
+	if !ok {
+		kind, then, args = "failed", `INSERT INTO app_private.mail (kind, at) VALUES ('failing', $1) ON CONFLICT (kind) DO NOTHING`, []any{now}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO app_private.mail (kind, at) VALUES ($1, $2) ON CONFLICT (kind) DO UPDATE SET at = $2`, kind, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, then, args...); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *PGLocal) CreateSession(ctx context.Context, tokenHash, email string, now, ttl int64) error {

@@ -500,6 +500,9 @@ func (a awsCLI) deployLambda(ctx context.Context, s *Project, t *project.Target,
 		}
 		vars["NSHC_SITE_DIR"] = "/var/task/site"
 	}
+	if h := s.Creds.Lookup(t.Name, KeyClientIP); h != "" {
+		vars["NSHC_CLIENT_IP_HEADER"] = h
+	}
 	if from := s.Creds.Lookup(t.Name, KeyMailFrom); from != "" {
 		vars["NSHC_MAIL_FROM"], vars["NSHC_MAIL_REGION"] = from, s.Creds.Lookup(t.Name, KeyMailRegion)
 		if vars["NSHC_MAIL_REGION"] == "" {

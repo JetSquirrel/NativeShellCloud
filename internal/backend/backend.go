@@ -41,14 +41,29 @@ func SimIdentity(provider, email string) *Identity { return OTPIdentity(provider
 type AuthStore interface {
 	// CanSignIn reports whether email belongs to an invited or active member.
 	CanSignIn(ctx context.Context, email string) (bool, error)
-	// IssueCode stores a new code unless one was sent less than gap ms ago or
-	// hourly codes were already sent in the current hour.
-	IssueCode(ctx context.Context, email, codeHash string, now, ttl, gap int64, hourly int) (bool, error)
-	// UseCode counts an attempt and consumes the code when codeHash matches.
-	UseCode(ctx context.Context, email, codeHash string, now int64, maxAttempts int) (bool, error)
+	// Take counts one use of key and reports whether it is within max per
+	// window ms. A use over the limit is not counted.
+	Take(ctx context.Context, key string, now, window int64, max int) (bool, error)
+	// Release forgets the uses of keys.
+	Release(ctx context.Context, keys ...string) error
+	// IssueCode stores a new code for a flow (one app asking for a code, by
+	// the hash of its id), unless the flow got one less than gap ms ago.
+	IssueCode(ctx context.Context, flow, email, codeHash string, now, ttl, gap int64) (bool, error)
+	// UseCode counts an attempt in the flow and consumes its code when
+	// codeHash matches.
+	UseCode(ctx context.Context, flow, codeHash string, now int64, maxAttempts int) (bool, error)
+	// RecordMail keeps what became of a mail with a code.
+	RecordMail(ctx context.Context, ok bool, now int64) error
 	CreateSession(ctx context.Context, tokenHash, email string, now, ttl int64) error
 	SessionEmail(ctx context.Context, tokenHash string, now int64) (string, bool, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+}
+
+// MailState is what became of the last mails with a sign-in code, in UTC ms;
+// zero means never. Failing is when the first of the failures since the last
+// success was.
+type MailState struct {
+	OK, Failed, Failing int64
 }
 
 // Session is one signed-in session as an entry keeps it: the hash of the
@@ -193,6 +208,7 @@ type Backend interface {
 	Evolve(ctx context.Context, old *model.App) error
 	State(ctx context.Context) (state, movedTo string, err error)
 	SetState(ctx context.Context, state, movedTo string) error
+	Mail(ctx context.Context) (MailState, error)
 	// ProveGate attempts a write as the API would and expects the gate to reject it.
 	ProveGate(ctx context.Context) error
 	Export(ctx context.Context) (*Snapshot, error)

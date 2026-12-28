@@ -44,7 +44,9 @@ const DefaultDynamoEndpoint = "http://127.0.0.1:58000"
 //	ident  / <provider>|<subject>  app_user_id, created_at
 //	r|<collection>|<owner> / <id>  one record; ord orders them (index "ord")
 //	q|<collection>|<owner> / <request id>  the record that request made
-//	otp    / <email>               the pending sign-in code, by hash
+//	flow   / <hash>                a sign-in flow and its pending code, by hash
+//	limit  / <key>                 how often codes were asked for
+//	mail   / mail                  ok_at, failed_at, failing_since
 //	sess   / <token hash>          a session
 type Dynamo struct {
 	app   *model.App
@@ -151,7 +153,9 @@ const (
 	pkUser  = "user"
 	pkEmail = "email"
 	pkIdent = "ident"
-	pkOTP   = "otp"
+	pkFlow  = "flow"
+	pkLimit = "limit"
+	pkMail  = "mail"
 	pkSess  = "sess"
 	// ordIndex is the local secondary index that lists an owner's records in
 	// (created_at, id) order, the order of every entry.
@@ -575,6 +579,11 @@ func (d *Dynamo) State(ctx context.Context) (string, string, error) {
 		return "", "", fmt.Errorf("table %s holds no nshc target", d.table)
 	}
 	return getS(it, "write_state"), getS(it, "moved_to"), nil
+}
+
+func (d *Dynamo) Mail(ctx context.Context) (MailState, error) {
+	it, err := d.get(ctx, pkMail, pkMail)
+	return MailState{OK: getN(it, "ok_at"), Failed: getN(it, "failed_at"), Failing: getN(it, "failing_since")}, err
 }
 
 // SetState changes the write gate. Every write is a transaction that checks
@@ -1205,47 +1214,57 @@ func (d *Dynamo) CanSignIn(ctx context.Context, email string) (bool, error) {
 	return !u.Probe && (u.Status == "invited" || u.Status == "active"), nil
 }
 
-// IssueCode stores a new code under the limits of every entry. The write
-// holds only if the item is still the one the limits were read from, so two
-// requests at once issue one code.
-func (d *Dynamo) IssueCode(ctx context.Context, email, codeHash string, now, ttl, gap int64, hourly int) (bool, error) {
-	cur, err := d.get(ctx, pkOTP, email)
-	if err != nil {
-		return false, err
-	}
-	const hour = 3600000
-	start, count := now, int64(1)
-	in := &dynamodb.PutItemInput{TableName: &d.table, ConditionExpression: aws.String("attribute_not_exists(pk)")}
-	if cur != nil {
-		sent, ws, wc := getN(cur, "sent_at"), getN(cur, "window_start"), getN(cur, "window_count")
-		fresh := now-ws >= hour
-		if now-sent < gap || (!fresh && wc >= int64(hourly)) {
-			return false, nil
+func (d *Dynamo) Take(ctx context.Context, name string, now, window int64, max int) (bool, error) {
+	since := avN(now - window) // a window that began then, or before, is over
+	for range 3 {
+		_, err := d.c.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+			TableName: &d.table, Key: key(pkLimit, name),
+			UpdateExpression:          aws.String("SET uses = uses + :one"),
+			ConditionExpression:       aws.String("window_start > :since AND uses < :max"),
+			ExpressionAttributeValues: item{":one": avN(1), ":since": since, ":max": avN(int64(max))},
+		})
+		if err == nil || !condFailed(err) {
+			return err == nil, err
 		}
-		if !fresh {
-			start, count = ws, wc+1
+		it := key(pkLimit, name)
+		it["window_start"], it["uses"], it[expireAttr] = avN(now), avN(1), avN((now+window)/1000+60)
+		_, err = d.c.PutItem(ctx, &dynamodb.PutItemInput{TableName: &d.table, Item: it,
+			ConditionExpression:       aws.String("attribute_not_exists(pk) OR window_start <= :since"),
+			ExpressionAttributeValues: item{":since": since}})
+		if err == nil || !condFailed(err) {
+			return err == nil, err
 		}
-		in.ConditionExpression = aws.String("sent_at = :sent")
-		in.ExpressionAttributeValues = item{":sent": avN(sent)}
+		// Used up, or another request began the window between the two.
 	}
-	it := key(pkOTP, email)
-	it["code_hash"], it["expires_at"], it["attempts"] = avS(codeHash), avN(now+ttl), avN(0)
-	it["sent_at"], it["window_start"], it["window_count"] = avN(now), avN(start), avN(count)
-	// Kept until the hour it counts in is over, then the table drops it.
-	it[expireAttr] = avN((max(now+ttl, start+hour))/1000 + 60)
-	in.Item = it
-	if _, err := d.c.PutItem(ctx, in); condFailed(err) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	return true, nil
+	return false, nil
 }
 
-func (d *Dynamo) UseCode(ctx context.Context, email, codeHash string, now int64, maxAttempts int) (bool, error) {
+func (d *Dynamo) Release(ctx context.Context, keys ...string) error {
+	for _, k := range keys {
+		if _, err := d.c.DeleteItem(ctx, &dynamodb.DeleteItemInput{TableName: &d.table, Key: key(pkLimit, k)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Dynamo) IssueCode(ctx context.Context, flow, email, codeHash string, now, ttl, gap int64) (bool, error) {
+	it := key(pkFlow, flow)
+	it["email"], it["code_hash"], it["expires_at"], it["attempts"], it["sent_at"] = avS(email), avS(codeHash), avN(now+ttl), avN(0), avN(now)
+	it[expireAttr] = avN((now+ttl)/1000 + 60)
+	_, err := d.c.PutItem(ctx, &dynamodb.PutItemInput{TableName: &d.table, Item: it,
+		ConditionExpression:       aws.String("attribute_not_exists(pk) OR sent_at <= :before"),
+		ExpressionAttributeValues: item{":before": avN(now - gap)}})
+	if condFailed(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d *Dynamo) UseCode(ctx context.Context, flow, codeHash string, now int64, maxAttempts int) (bool, error) {
 	// Count the attempt first, so parallel guesses cannot exceed the limit.
 	_, err := d.c.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName: &d.table, Key: key(pkOTP, email),
+		TableName: &d.table, Key: key(pkFlow, flow),
 		UpdateExpression:          aws.String("SET attempts = attempts + :one"),
 		ConditionExpression:       aws.String("attribute_exists(pk) AND expires_at > :now AND attempts < :max"),
 		ExpressionAttributeValues: item{":one": avN(1), ":now": avN(now), ":max": avN(int64(maxAttempts))},
@@ -1257,7 +1276,7 @@ func (d *Dynamo) UseCode(ctx context.Context, email, codeHash string, now int64,
 	}
 	// Deleting the matching item is the check: one code signs in once.
 	_, err = d.c.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName: &d.table, Key: key(pkOTP, email),
+		TableName: &d.table, Key: key(pkFlow, flow),
 		ConditionExpression:       aws.String("code_hash = :h AND expires_at > :now"),
 		ExpressionAttributeValues: item{":h": avS(codeHash), ":now": avN(now)},
 	})
@@ -1265,6 +1284,16 @@ func (d *Dynamo) UseCode(ctx context.Context, email, codeHash string, now int64,
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (d *Dynamo) RecordMail(ctx context.Context, ok bool, now int64) error {
+	expr := "SET ok_at = :now REMOVE failing_since"
+	if !ok {
+		expr = "SET failed_at = :now, failing_since = if_not_exists(failing_since, :now)"
+	}
+	_, err := d.c.UpdateItem(ctx, &dynamodb.UpdateItemInput{TableName: &d.table, Key: key(pkMail, pkMail),
+		UpdateExpression: &expr, ExpressionAttributeValues: item{":now": avN(now)}})
+	return err
 }
 
 func (d *Dynamo) CreateSession(ctx context.Context, tokenHash, email string, now, ttl int64) error {

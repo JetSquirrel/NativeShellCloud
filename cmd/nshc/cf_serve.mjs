@@ -38,7 +38,7 @@ const env = {
   DB, MAIL_FROM: 'login@localhost', APP_NAME: process.env.APP_NAME ?? 'app', DEV_ORIGINS: 'loopback',
   // No mail service locally: the code goes where the operator sees it.
   EMAIL: { async send(m) {
-    if (fixed) raw.prepare('UPDATE _nshc_otp SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
+    if (fixed) raw.prepare('UPDATE _nshc_flows SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
     else console.error('sign-in code for ' + m.to + ': ' + /[0-9]{6}/.exec(m.text)[0])
   } },
 }

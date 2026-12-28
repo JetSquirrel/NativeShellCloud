@@ -49,14 +49,14 @@ CREATE TABLE IF NOT EXISTS _nshc_identities (
 CREATE UNIQUE INDEX IF NOT EXISTS _nshc_identities_one_per_provider ON _nshc_identities (provider, app_user_id);
 -- Sign-in state of this deployment. It is not migrated: people sign in again
 -- on the new write end. Only hashes of codes and tokens are stored.
-CREATE TABLE IF NOT EXISTS _nshc_otp (
-  email TEXT PRIMARY KEY,
+-- A flow is one app asking for a code; its id is a hash.
+CREATE TABLE IF NOT EXISTS _nshc_flows (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
   code_hash TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL,
-  sent_at INTEGER NOT NULL,
-  window_start INTEGER NOT NULL,
-  window_count INTEGER NOT NULL
+  sent_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS _nshc_sessions (
   token_hash TEXT PRIMARY KEY,
@@ -64,17 +64,14 @@ CREATE TABLE IF NOT EXISTS _nshc_sessions (
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
-`)
-	if app.OpenSignup() {
-		b.WriteString(`-- How often strangers have asked for a code. An address on the network is
--- stored as a hash, and a row goes once its window has passed.
+-- How often codes were asked for. Networks and mailboxes are stored as
+-- hashes, and a row goes within a day of its window.
 CREATE TABLE IF NOT EXISTS _nshc_limits (
   key TEXT PRIMARY KEY,
   window_start INTEGER NOT NULL,
   count INTEGER NOT NULL
 );
 `)
-	}
 	for _, c := range app.Collections {
 		t := q(c.Name)
 		fmt.Fprintf(&b, "CREATE TABLE IF NOT EXISTS %s (\n", t)

@@ -7,6 +7,9 @@
 //	                   the function's own region and reached with its role
 //	NSHC_MAIL_FROM     sender of sign-in codes: through SES (NSHC_MAIL_REGION), or
 //	                   through the mail server of NSHC_SMTP_URL when that is set
+//	NSHC_CLIENT_IP_HEADER  header in which a proxy in front of the entry names the
+//	                   caller, such as CloudFront-Viewer-Address; without one the
+//	                   limits on codes count by the address that connected
 //	NSHC_SITE_DIR      directory of the app's site, if it has one
 //
 // Outside Lambda (no AWS_LAMBDA_RUNTIME_API) it is an HTTP server on
@@ -58,7 +61,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
-	o := entry.Options{StartFloor: entry.DefaultStartFloor, Origins: app.Origins, Storages: app.Storages()}
+	o := entry.Options{StartFloor: entry.DefaultStartFloor, Origins: app.Origins, Storages: app.Storages(), ClientIPHeader: os.Getenv("NSHC_CLIENT_IP_HEADER")}
 	if from := os.Getenv("NSHC_MAIL_FROM"); from != "" {
 		if smtpURL := os.Getenv("NSHC_SMTP_URL"); smtpURL != "" {
 			o.Mail, err = entry.SMTPMailer(smtpURL, from, os.Getenv("NSHC_APP_NAME"))
@@ -118,7 +121,7 @@ func serve(ctx context.Context, h http.Handler, ev events.LambdaFunctionURLReque
 		return badReq
 	}
 	r.URL = &url.URL{Path: ev.RawPath, RawQuery: ev.RawQueryString}
-	r.Host = ev.RequestContext.DomainName
+	r.Host, r.RemoteAddr = ev.RequestContext.DomainName, ev.RequestContext.HTTP.SourceIP
 	for k, v := range ev.Headers {
 		r.Header.Set(k, v)
 		if strings.EqualFold(k, "host") && v != "" {

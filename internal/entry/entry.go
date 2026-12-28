@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -40,9 +41,22 @@ const (
 	sessionTTL  = 30 * 24 * 60 * 60 * 1000
 	maxAttempts = 5
 	resendGap   = 60 * 1000
-	hourly      = 5
 	maxBody     = 64 << 10
+
+	// How many codes may be asked for in an hour: by one network for one
+	// mailbox, by everyone for one mailbox, and by one network in all. The
+	// first is well below the second, so that one network cannot use up a
+	// mailbox's codes. The last leaves room for an office that signs in on
+	// the same morning; the Worker of an app with open sign-up has less.
+	hour          = 60 * 60 * 1000
+	hourly        = 5
+	mailboxHourly = 20
+	networkHourly = 100
 )
+
+// ErrRecipient is in the error of a mail that failed because of the address
+// it was for: it says nothing about whether other mail goes out.
+var ErrRecipient = errors.New("the address does not take mail")
 
 // Mailer delivers a sign-in code.
 type Mailer func(ctx context.Context, to, code string) error
@@ -72,6 +86,10 @@ type Options struct {
 	// storage_not_configured.
 	Storages []*model.Collection
 	Files    files.Store
+	// ClientIPHeader names the header in which a proxy in front of this
+	// entry says who called it. Set it only for a proxy that overwrites what
+	// the caller sent. Empty: the address that connected.
+	ClientIPHeader string
 }
 
 // DefaultStartFloor is longer than a code row and a mail usually take.
@@ -100,6 +118,7 @@ var (
 	emailRe  = regexp.MustCompile(`^[^\x00-\x20\x7f<>()[\]\\,;:"@]+@[^\x00-\x20\x7f<>()[\]\\,;:"@]+\.[^\x00-\x20\x7f<>()[\]\\,;:"@]+$`)
 	bearerRe = regexp.MustCompile(`^Bearer ([A-Za-z0-9_-]{43})$`)
 	codeRe   = regexp.MustCompile(`^[0-9]{6}$`)
+	flowRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 	tsRe     = regexp.MustCompile(`^[0-9]{1,16}$`)
 	uuidRe   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
@@ -158,10 +177,79 @@ func (h *Handler) identity(r *http.Request) (*backend.Identity, string, error) {
 	return backend.OTPIdentity(h.b.Kind(), email), m[1], nil
 }
 
+// network is what counts as one caller: an IPv4 address, or the /64 of an
+// IPv6 address, which one home or phone has to itself. It is "" for an
+// address of this machine or a private network: behind a container's port or
+// a proxy on the same host that is everyone's.
+func network(raw string) string {
+	a, err := netip.ParseAddr(raw)
+	if err != nil {
+		ap, err := netip.ParseAddrPort(raw)
+		if err != nil {
+			return ""
+		}
+		a = ap.Addr()
+	}
+	a = a.Unmap().WithZone("")
+	if a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsUnspecified() {
+		return ""
+	}
+	if a.Is4() {
+		return a.String()
+	}
+	p, _ := a.Prefix(64)
+	return p.String()
+}
+
+// caller is the network a request came from, "" when it cannot be told.
+func (h *Handler) caller(r *http.Request) string {
+	if h.o.ClientIPHeader != "" {
+		// A proxy that adds to a list adds at its end.
+		vs := strings.Split(r.Header.Get(h.o.ClientIPHeader), ",")
+		v := strings.TrimSpace(vs[len(vs)-1])
+		if n := network(v); n != "" {
+			return n
+		}
+		// CloudFront writes an IPv6 address and its port without brackets.
+		if i := strings.LastIndexByte(v, ':'); i > 0 {
+			if n := network(v[:i]); n != "" {
+				return n
+			}
+		}
+	}
+	return network(r.RemoteAddr)
+}
+
+// boxKeys are the counts of codes asked for email: by net, when it is known,
+// and by everyone.
+func boxKeys(net, email string) []string {
+	box := sha(email)
+	if net == "" {
+		return []string{"box:" + box}
+	}
+	return []string{"box:" + sha(net) + ":" + box, "box:" + box}
+}
+
+// admit counts a request for a code against the limits. It runs before
+// anything is looked up, the same for members and strangers, so a refusal
+// does not tell the two apart.
+func (h *Handler) admit(ctx context.Context, net, email string, now int64) (bool, error) {
+	keys, most := boxKeys(net, email), []int{mailboxHourly}
+	if net != "" {
+		keys, most = append([]string{"net:" + sha(net)}, keys...), []int{networkHourly, hourly, mailboxHourly}
+	}
+	for i, k := range keys {
+		if ok, err := h.store.Take(ctx, k, now, hour, most[i]); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // issue stores and mails a code if email may sign in, and returns the status
 // to answer with. A mail that fails is logged and still answers 200: the
 // caller must not learn from the answer that the address is a member.
-func (h *Handler) issue(ctx context.Context, email string, now int64) int {
+func (h *Handler) issue(ctx context.Context, flow, email string, now int64) int {
 	member, err := h.store.CanSignIn(ctx, email)
 	if err != nil {
 		return 500
@@ -175,13 +263,19 @@ func (h *Handler) issue(ctx context.Context, email string, now int64) int {
 			return 500
 		}
 	}
-	issued, err := h.store.IssueCode(ctx, email, sha(email+":"+code), now, codeTTL, resendGap, hourly)
+	issued, err := h.store.IssueCode(ctx, flow, email, sha(email+":"+code), now, codeTTL, resendGap)
 	if err != nil {
 		return 500
 	}
 	if issued && h.o.Mail != nil {
-		if err := h.o.Mail(ctx, email, code); err != nil {
+		err := h.o.Mail(ctx, email, code)
+		if err != nil {
 			log.Printf("sign-in mail failed (%T)", err) // never the code or the address
+		}
+		if !errors.Is(err, ErrRecipient) {
+			if err := h.store.RecordMail(ctx, err == nil, now); err != nil {
+				log.Printf("mail state not recorded (%T)", err)
+			}
 		}
 	}
 	return 200
@@ -235,7 +329,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "internal")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "write_state": state})
+		mail, err := h.mail(r.Context())
+		if err != nil {
+			fail(w, 500, "internal")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "write_state": state, "mail": mail})
+		return
+	}
+	// An end the app has left answers nothing else: members removed since are
+	// not removed here, and its data is as old as the switch.
+	if state, moved, err := h.b.State(r.Context()); err != nil {
+		fail(w, 500, "internal")
+		return
+	} else if state == backend.StateMoved {
+		failErr(w, &backend.APIError{Status: 409, Code: "moved", Location: moved})
 		return
 	}
 	if parts[1] == "auth" {
@@ -272,6 +380,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.data(w, r, id, parts)
 }
 
+// mail says whether codes can be mailed: start answers 200 when they cannot.
+// It gives no time of the last mail: health is public, and a time that
+// changes with every mail would tell whoever asks for a code whether the
+// address is a member.
+func (h *Handler) mail(ctx context.Context) (map[string]any, error) {
+	if h.o.Mail == nil && h.o.DevCode == "" {
+		return map[string]any{"state": "not_configured"}, nil
+	}
+	m, err := h.b.Mail(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if m.Failing != 0 {
+		return map[string]any{"state": "failing", "since": m.Failing}, nil
+	}
+	return map[string]any{"state": "ok"}, nil
+}
+
 func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 	ctx, now := r.Context(), h.o.Now()
 	if route == "me" && r.Method == http.MethodGet {
@@ -303,6 +429,7 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 	var in struct {
 		Email any `json:"email"`
 		Code  any `json:"code"`
+		Flow  any `json:"flow"`
 	}
 	if !body(r, &in) {
 		writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "body must be an object"})
@@ -314,10 +441,25 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		writeJSON(w, 400, map[string]string{"error": "invalid", "detail": "email required"})
 		return
 	}
+	// The flow a client names, "" when it names none: one generated before
+	// flows. All of those share one per mailbox.
+	named, isText := in.Flow.(string)
+	if in.Flow != nil && (!isText || !flowRe.MatchString(named)) {
+		invalid(w, "flow must be 16 to 64 letters, digits, - or _")
+		return
+	}
+	flow, net := sha(email+":"+named), h.caller(r)
 	switch route {
 	case "start":
 		if h.o.Mail == nil && h.o.DevCode == "" {
 			fail(w, 503, "mail_not_configured")
+			return
+		}
+		if ok, err := h.admit(ctx, net, email, now); err != nil {
+			fail(w, 500, "internal")
+			return
+		} else if !ok {
+			fail(w, 429, "rate_limited")
 			return
 		}
 		// The answer is the same whether or not the address is a member, so
@@ -326,7 +468,7 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		// request writes a row and sends a mail, a stranger's does neither,
 		// and the time taken would tell them apart.
 		began := time.Now()
-		status := h.issue(ctx, email, now)
+		status := h.issue(ctx, flow, email, now)
 		if wait := h.o.StartFloor - time.Since(began); wait > 0 {
 			timer := time.NewTimer(wait)
 			select {
@@ -346,11 +488,11 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		ok := false
 		if codeRe.MatchString(code) {
 			var err error
-			if ok, err = h.store.UseCode(ctx, email, sha(email+":"+code), now, maxAttempts); err != nil {
+			if ok, err = h.store.UseCode(ctx, flow, sha(email+":"+code), now, maxAttempts); err != nil {
 				fail(w, 500, "internal")
 				return
 			}
-		} else if _, err := h.store.UseCode(ctx, email, "", now, maxAttempts); err != nil { // a malformed guess still counts
+		} else if _, err := h.store.UseCode(ctx, flow, "", now, maxAttempts); err != nil { // a malformed guess still counts
 			fail(w, 500, "internal")
 			return
 		}
@@ -371,6 +513,10 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request, route string) {
 		if err := h.store.CreateSession(ctx, sha(token), email, now, sessionTTL); err != nil {
 			fail(w, 500, "internal")
 			return
+		}
+		// Whoever reads the mailbox is in: its count starts again.
+		if err := h.store.Release(ctx, boxKeys(net, email)...); err != nil {
+			log.Printf("sign-in limits not released (%T)", err)
 		}
 		writeJSON(w, 200, map[string]any{"token": token, "email": email, "expires_at": now + sessionTTL})
 	default:
@@ -418,8 +564,11 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 		// The backend returns the owner's rows in (created_at, id) order, a
 		// page at a time. Files that are not ready are not listed and do not
 		// count, so one answer may take more than one page.
-		items := []map[string]any{}
-		for more := true; more && len(items) < limit; {
+		// One more than was asked for says whether the list goes on.
+		items, next := []map[string]any{}, any(nil)
+		var last backend.Cursor
+	read:
+		for more := true; more; {
 			rs, err := api.ListAfter(ctx, id, coll, from)
 			if err != nil {
 				failErr(w, err)
@@ -428,17 +577,22 @@ func (h *Handler) data(w http.ResponseWriter, r *http.Request, id *backend.Ident
 			more = len(rs) == backend.PageSize
 			for _, rec := range rs {
 				from = backend.Cursor{CreatedAt: rec.CreatedAt, ID: rec.ID}
-				if h.storage(coll) == nil {
-					items = append(items, public(rec))
-				} else if rec.Fields["ready"] == true {
-					items = append(items, publicFile(rec))
+				isFile := h.storage(coll) != nil
+				if isFile && rec.Fields["ready"] != true {
+					continue
 				}
 				if len(items) == limit {
-					break
+					next = fmt.Sprintf("%d_%s", last.CreatedAt, last.ID)
+					break read
+				}
+				if last = from; isFile {
+					items = append(items, publicFile(rec))
+				} else {
+					items = append(items, public(rec))
 				}
 			}
 		}
-		writeJSON(w, 200, map[string]any{"items": items})
+		writeJSON(w, 200, map[string]any{"items": items, "next": next})
 	case r.Method == http.MethodPost && len(parts) == 2:
 		var in struct {
 			RequestID any            `json:"request_id"`

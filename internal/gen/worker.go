@@ -336,9 +336,11 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
       const cut = after.indexOf('_')
       const ts = cut > 0 ? after.slice(0, cut) : '', aid = after.slice(cut + 1)
       if (!/^[0-9]{1,16}$/.test(ts) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(aid)) return err(400, 'invalid', { detail: 'after must be <created_at>_<id>' })
-      rows = await env.DB.prepare(sql.ListAfter).bind(owner, Number(ts), aid, limit).all()
-    } else rows = await env.DB.prepare(sql.List).bind(owner, limit).all()
-    return json(200, { items: rows.results.map(show) })
+      rows = await env.DB.prepare(sql.ListAfter).bind(owner, Number(ts), aid, limit + 1).all()
+    } else rows = await env.DB.prepare(sql.List).bind(owner, limit + 1).all()
+    // One more than was asked for says whether the list goes on.
+    const got: any[] = rows.results.slice(0, limit), last = got[got.length - 1]
+    return json(200, { items: got.map(show), next: rows.results.length > limit ? last.created_at + '_' + last.id : null })
   }
   const gate = req.method === 'GET' ? null : await writeGate(env, u)
   if (gate) return gate
@@ -395,15 +397,24 @@ export async function handleApi(req: Request, env: Env, ident: Identity | null):
 }
 
 // --- sign-in: email one-time code -> opaque session token ---
-// Only the SHA-256 of a code or a token is stored. A code lasts 10 minutes and
-// 5 attempts; a mailbox gets at most one code a minute and 5 an hour.
-const CODE_TTL = 600_000, SESSION_TTL = 30 * 86_400_000, MAX_ATTEMPTS = 5, RESEND_GAP = 60_000, HOURLY = 5, START_FLOOR = 1500
+// Only the SHA-256 of a code or a token is stored. A code belongs to a flow,
+// a random id that the app asking for it made up: it lasts 10 minutes and 5
+// attempts, and guesses in one flow use up no other's. A flow gets at most one
+// code a minute.
+const CODE_TTL = 600_000, SESSION_TTL = 30 * 86_400_000, MAX_ATTEMPTS = 5, RESEND_GAP = 60_000, START_FLOOR = 1500
 
-// With open sign-up anyone can make this Worker send mail, so a network asks
-// for at most 20 codes an hour, and at most 500 a day go to addresses that are
-// not members yet. Members are outside the second limit: strangers who use it
-// up keep nobody from their account.
-const HOUR = 3_600_000, DAY = 86_400_000, NETWORK_HOURLY = 20, NEW_DAILY = 500
+// How many codes may be asked for in an hour: by one network for one mailbox,
+// by everyone for one mailbox, and by one network in all. The first is well
+// below the second, so that one network cannot use up a mailbox's codes. They
+// count before anything is looked up, members and strangers alike, so a
+// refusal does not tell the two apart. A members-only app allows a network
+// more: all of an office may sign in on the same morning.
+const HOURLY = 5, MAILBOX_HOURLY = 20, NETWORK_HOURLY = OPEN ? 20 : 100
+
+// With open sign-up at most 500 codes a day go to addresses that are not
+// members yet. Members are outside this limit: strangers who use it up keep
+// nobody from their account.
+const HOUR = 3_600_000, DAY = 86_400_000, NEW_DAILY = 500
 
 // take counts one use of key, and says whether it is within max per window.
 async function take(env: Env, key: string, now: number, window: number, max: number): Promise<boolean> {
@@ -450,24 +461,51 @@ function cleanEmail(v: unknown): string | null {
   return e.length <= 254 && /^[^\x00-\x20\x7f<>()[\]\\,;:"@]+@[^\x00-\x20\x7f<>()[\]\\,;:"@]+\.[^\x00-\x20\x7f<>()[\]\\,;:"@]+$/.test(e) ? e : null
 }
 
-async function bearer(req: Request, env: Env): Promise<Identity | null> {
+// front reads what every request but health starts from, in one query: where
+// the app is, and who holds the token.
+interface Front { movedTo: string | null; ident: Identity | null; session: string }
+async function front(req: Request, env: Env): Promise<Front> {
   const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') ?? '')
-  if (!m) return null
-  const s: any = await env.DB.prepare('SELECT email FROM _nshc_sessions WHERE token_hash = ?1 AND expires_at > ?2').bind(await sha256hex(m[1]), Date.now()).first()
-  return s ? { subject: 'otp:' + s.email, email: s.email } : null
+  const session = m ? await sha256hex(m[1]) : ''
+  const r: any = await env.DB.prepare(
+    "SELECT (SELECT value FROM _nshc_meta WHERE key = 'write_state') AS s, (SELECT value FROM _nshc_meta WHERE key = 'moved_to') AS m, " +
+    '(SELECT email FROM _nshc_sessions WHERE token_hash = ?1 AND expires_at > ?2) AS e').bind(session, Date.now()).first()
+  return { movedTo: r.s === 'moved' ? String(r.m ?? '') : null, ident: r.e ? { subject: 'otp:' + r.e, email: r.e } : null, session }
+}
+
+// flowOf returns the flow a request names, '' when it names none (a client
+// generated before flows: all of those share one per mailbox), and null when
+// what it names cannot be one.
+function flowOf(body: any): string | null {
+  const f = body?.flow
+  if (f === undefined || f === null) return ''
+  return typeof f === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(f) ? f : null
+}
+
+// What the last mails did, for health and nshc status. The state is kept
+// apart from the times: health is public, and a time that changes with every
+// mail would tell whoever asks for a code whether the address is a member.
+async function recordMail(env: Env, ok: boolean, now: number): Promise<void> {
+  const set = 'INSERT INTO _nshc_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO '
+  try {
+    await env.DB.batch(ok
+      ? [env.DB.prepare(set + 'UPDATE SET value = ?2').bind('mail_ok_at', String(now)), env.DB.prepare("DELETE FROM _nshc_meta WHERE key = 'mail_failing_since'")]
+      : [env.DB.prepare(set + 'UPDATE SET value = ?2').bind('mail_failed_at', String(now)), env.DB.prepare(set + 'NOTHING').bind('mail_failing_since', String(now))])
+  } catch (e) {
+    console.error('mail state not recorded: ' + (e instanceof Error ? e.name : 'error'))
+  }
 }
 
 // issueCode stores and mails a code if email may sign in. A mail that fails,
 // or that the daily limit holds back, is logged and the answer stays the same:
 // the caller must not learn from it whether the address is a member.
-async function issueCode(env: Env, email: string, now: number, echo: boolean): Promise<{ ok: true; dev_code?: string }> {
+async function issueCode(env: Env, flow: string, email: string, now: number, echo: boolean): Promise<{ ok: true; dev_code?: string }> {
   const user: any = await env.DB.prepare('SELECT status FROM _nshc_app_users WHERE email = ?1 AND probe = 0').bind(email).first()
   if (user ? user.status === 'disabled' : !OPEN) return { ok: true }
   if (!user) {
-    // Do not burn the global daily cap for an email already under per-mailbox rate limit.
-    const limited: any = await env.DB.prepare(
-      'SELECT 1 AS hit FROM _nshc_otp WHERE email = ?1 AND (?2 - sent_at < ?3 OR (?2 - window_start < 3600000 AND window_count >= ?4))').bind(email, now, RESEND_GAP, HOURLY).first()
-    if (limited) return { ok: true }
+    // A flow that gets no second code yet takes nothing from the day's.
+    const early: any = await env.DB.prepare('SELECT 1 AS hit FROM _nshc_flows WHERE id = ?1 AND ?2 - sent_at < ?3').bind(flow, now, RESEND_GAP).first()
+    if (early) return { ok: true }
     if (!(await take(env, 'new', now, DAY, NEW_DAILY))) {
       console.error('sign-up held back: ' + NEW_DAILY + ' codes went to new addresses today')
       return { ok: true }
@@ -475,12 +513,9 @@ async function issueCode(env: Env, email: string, now: number, echo: boolean): P
   }
   const code = randomCode()
   const res = await env.DB.prepare(
-    'INSERT INTO _nshc_otp (email, code_hash, expires_at, attempts, sent_at, window_start, window_count) VALUES (?1, ?2, ?3, 0, ?4, ?4, 1) ' +
-    'ON CONFLICT (email) DO UPDATE SET code_hash = ?2, expires_at = ?3, attempts = 0, sent_at = ?4, ' +
-    'window_start = CASE WHEN ?4 - window_start >= 3600000 THEN ?4 ELSE window_start END, ' +
-    'window_count = CASE WHEN ?4 - window_start >= 3600000 THEN 1 ELSE window_count + 1 END ' +
-    'WHERE ?4 - sent_at >= ?5 AND (?4 - window_start >= 3600000 OR window_count < ?6)').bind(email, await sha256hex(email + ':' + code), now + CODE_TTL, now, RESEND_GAP, HOURLY).run()
-  if (res.meta.changes === 0) return { ok: true } // rate limited: the earlier code stays valid
+    'INSERT INTO _nshc_flows (id, email, code_hash, expires_at, attempts, sent_at) VALUES (?1, ?2, ?3, ?4, 0, ?5) ' +
+    'ON CONFLICT (id) DO UPDATE SET code_hash = ?3, expires_at = ?4, attempts = 0, sent_at = ?5 WHERE ?5 - sent_at >= ?6').bind(flow, email, await sha256hex(email + ':' + code), now + CODE_TTL, now, RESEND_GAP).run()
+  if (res.meta.changes === 0) return { ok: true } // within a minute: the earlier code stays valid
   if (echo) return { ok: true, dev_code: code }
   const app = env.APP_NAME ?? 'Native Shell Cloud'
   try {
@@ -491,25 +526,37 @@ async function issueCode(env: Env, email: string, now: number, echo: boolean): P
     })
   } catch (e) {
     console.error('sign-in mail failed: ' + (e instanceof Error ? e.name : 'error')) // never the code or the address
+    // A failure that comes from the address says nothing about the sender, and
+    // with open sign-up anyone could cause one.
+    const why = (e as any)?.code
+    const theirs = why === 'E_RECIPIENT_SUPPRESSED' || (!user && (why === 'E_VALIDATION_ERROR' || why === 'E_DELIVERY_FAILED'))
+    if (!theirs) await recordMail(env, false, now)
+    return { ok: true }
   }
+  await recordMail(env, true, now)
   return { ok: true }
 }
 
-async function handleAuth(req: Request, env: Env, route: string): Promise<Response> {
+async function handleAuth(req: Request, env: Env, route: string, at: Front): Promise<Response> {
   const now = Date.now()
   if (route === 'me' && req.method === 'GET') {
-    const ident = await bearer(req, env)
-    return ident ? json(200, { email: ident.email }) : err(401, 'unauthenticated')
+    return at.ident ? json(200, { email: at.ident.email }) : err(401, 'unauthenticated')
   }
   if (req.method !== 'POST') return err(405, 'method_not_allowed')
   if (route === 'signout') {
-    const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') ?? '')
-    if (m) await env.DB.prepare('DELETE FROM _nshc_sessions WHERE token_hash = ?1').bind(await sha256hex(m[1])).run()
+    if (at.session) await env.DB.prepare('DELETE FROM _nshc_sessions WHERE token_hash = ?1').bind(at.session).run()
     return json(200, { ok: true })
   }
   const body: any = await req.json().catch(() => null)
   const email = cleanEmail(body?.email)
   if (!email) return err(400, 'invalid', { detail: 'email required' })
+  const named = flowOf(body)
+  if (named === null) return err(400, 'invalid', { detail: 'flow must be 16 to 64 letters, digits, - or _' })
+  const flow = await sha256hex(email + ':' + named)
+  // Set by Cloudflare, which overwrites what a caller sends; absent locally.
+  const ip = req.headers.get('cf-connecting-ip')
+  const net = ip ? await sha256hex(network(ip)) : '', box = await sha256hex(email)
+  const perNet = 'net:' + net, perBox = 'box:' + box, perPair = 'box:' + net + ':' + box
 
   if (route === 'start') {
     const echo = env.DEV_OTP === 'echo'
@@ -522,17 +569,15 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
     const began = Date.now()
     const set = Number(env.START_FLOOR_MS) // tests shorten it; anything else keeps the default
     const floor = env.START_FLOOR_MS !== undefined && Number.isFinite(set) && set >= 0 ? set : START_FLOOR
-    if (OPEN) {
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM _nshc_limits WHERE window_start <= ?1').bind(now - DAY),
-        env.DB.prepare('DELETE FROM _nshc_otp WHERE expires_at <= ?1 AND window_start <= ?2').bind(now, now - HOUR),
-      ])
-      // Set by Cloudflare, which overwrites what a caller sends; absent locally.
-      // This answer depends on the caller alone, so it may say what it is.
-      const ip = req.headers.get('cf-connecting-ip')
-      if (ip && !(await take(env, 'net:' + await sha256hex(network(ip)), now, HOUR, NETWORK_HOURLY))) return err(429, 'rate_limited')
-    }
-    const out = await issueCode(env, email, now, echo)
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM _nshc_limits WHERE window_start <= ?1').bind(now - DAY),
+      env.DB.prepare('DELETE FROM _nshc_flows WHERE expires_at <= ?1').bind(now),
+    ])
+    // These answers do not depend on who is a member, so they may say what
+    // they are.
+    if (net && !(await take(env, perNet, now, HOUR, NETWORK_HOURLY) && await take(env, perPair, now, HOUR, HOURLY))) return err(429, 'rate_limited')
+    if (!(await take(env, perBox, now, HOUR, MAILBOX_HOURLY))) return err(429, 'rate_limited')
+    const out = await issueCode(env, flow, email, now, echo)
     const wait = floor - (Date.now() - began)
     if (wait > 0) await new Promise((r) => setTimeout(r, wait))
     return json(200, out)
@@ -541,10 +586,10 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
   if (route === 'verify') {
     const code = typeof body?.code === 'string' ? body.code.trim() : ''
     // Count the attempt first, so parallel guesses cannot exceed the limit.
-    const hit = await env.DB.prepare('UPDATE _nshc_otp SET attempts = attempts + 1 WHERE email = ?1 AND expires_at > ?2 AND attempts < ?3').bind(email, now, MAX_ATTEMPTS).run()
+    const hit = await env.DB.prepare('UPDATE _nshc_flows SET attempts = attempts + 1 WHERE id = ?1 AND expires_at > ?2 AND attempts < ?3').bind(flow, now, MAX_ATTEMPTS).run()
     if (hit.meta.changes === 0 || !/^[0-9]{6}$/.test(code)) return err(401, 'invalid_code')
     // Deleting the matching row is the check: one code signs in once.
-    const used = await env.DB.prepare('DELETE FROM _nshc_otp WHERE email = ?1 AND code_hash = ?2 AND expires_at > ?3').bind(email, await sha256hex(email + ':' + code), now).run()
+    const used = await env.DB.prepare('DELETE FROM _nshc_flows WHERE id = ?1 AND code_hash = ?2 AND expires_at > ?3').bind(flow, await sha256hex(email + ':' + code), now).run()
     if (used.meta.changes === 0) return err(401, 'invalid_code')
     // The code proved the mailbox. An address that is there already, disabled
     // included, keeps its row.
@@ -555,6 +600,8 @@ async function handleAuth(req: Request, env: Env, route: string): Promise<Respon
     await env.DB.batch([
       env.DB.prepare('DELETE FROM _nshc_sessions WHERE expires_at <= ?1').bind(now),
       env.DB.prepare('INSERT INTO _nshc_sessions (token_hash, email, expires_at, created_at) VALUES (?1, ?2, ?3, ?4)').bind(await sha256hex(token), email, now + SESSION_TTL, now),
+      // Whoever reads the mailbox is in: its count starts again.
+      env.DB.prepare('DELETE FROM _nshc_limits WHERE key IN (?1, ?2)').bind(perBox, perPair),
     ])
     return json(200, { token, email, expires_at: now + SESSION_TTL })
   }
@@ -570,15 +617,21 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     if (url.pathname === '/api/health') {
       // Which database this entry is in front of, for nshc migrate: the entry
       // of a target being prepared must answer before the source is frozen.
-      const h: any = await env.DB.prepare("SELECT value AS s FROM _nshc_meta WHERE key = 'write_state'").first()
-      return json(200, { ok: true, write_state: String(h?.s ?? '') })
+      // And whether codes can be mailed: start answers 200 when they cannot.
+      const h: any = await env.DB.prepare("SELECT (SELECT value FROM _nshc_meta WHERE key = 'write_state') AS s, (SELECT value FROM _nshc_meta WHERE key = 'mail_failing_since') AS f").first()
+      const mail = env.DEV_OTP !== 'echo' && (!env.EMAIL || !env.MAIL_FROM) ? { state: 'not_configured' } : h.f ? { state: 'failing', since: Number(h.f) } : { state: 'ok' }
+      return json(200, { ok: true, write_state: String(h.s ?? ''), mail })
     }
-    if (url.pathname.startsWith('/api/auth/')) return await handleAuth(req, env, url.pathname.slice(10))
+    // An end the app has left answers nothing else: members removed since are
+    // not removed here, and its data is as old as the switch.
+    const at = await front(req, env)
+    if (at.movedTo !== null) return err(409, 'moved', { location: at.movedTo })
+    if (url.pathname.startsWith('/api/auth/')) return await handleAuth(req, env, url.pathname.slice(10), at)
     const p = url.pathname.split('/').filter(Boolean)
     if (p[3] === 'content' && p.length === 4 && (req.method === 'GET' || req.method === 'HEAD') && Object.hasOwn(MODEL, p[1]) && MODEL[p[1]].storage) {
       return env.FILES ? await serveFile(req, env, p[1] + '/' + p[2], url.searchParams) : err(503, 'storage_not_configured')
     }
-    return await handleApi(req, env, await bearer(req, env))
+    return await handleApi(req, env, at.ident)
   } catch (e) {
     console.error('api error: ' + (e instanceof Error ? e.name : 'error'))
     return err(500, 'internal')

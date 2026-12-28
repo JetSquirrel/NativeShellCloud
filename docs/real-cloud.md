@@ -118,6 +118,7 @@ a stand-in on this machine.
 |---|---|
 | `NSHC_DOCKER_PUBLISH=<address>:<port>` | Where the container's port is published. Default: `127.0.0.1` and a free port, kept across deploys |
 | `NSHC_DOCKER_ORIGIN=<origin>` | Where that port is reached from the machine nshc runs on. Default: `http://127.0.0.1:<port>` |
+| `NSHC_CLIENT_IP_HEADER=<header>` | The header in which a proxy in front of the container names the caller, such as `X-Real-IP`; the proxy must overwrite what the caller sent. The limits on sign-in codes count by it. Without it a container behind a proxy or a published port sees one private address for everyone, and only the limits per mailbox apply |
 | `NSHC_MAIL_FROM` with `NSHC_SMTP_URL=smtp://user:password@host:587` | Sign-in codes go through that mail server (`smtps://` for TLS from the first byte) |
 
 Without `NSHC_MAIL_FROM` the container has no way to send a code and answers `503 mail_not_configured` to a
@@ -177,7 +178,7 @@ Found by running, on 2026-12-22. Check again before relying on them.
 - The database URL sits in the function's environment, and the RDS instance nshc creates accepts connections from the internet (its security group opens 5432 to every address; a Lambda outside a VPC has no fixed address to allow). Password and verified TLS are all that guard it.
 - The instance's admin URL, with the master password, is in the project's `.nshc/aws-pg.url` on the machine that created it, and nowhere else.
 - Sessions are not migrated unless `nshc migrate --keep-sessions` is given: without it everyone signs in again after a switch. With it the unexpired session rows (token hashes, never tokens) are copied just before the switch; a sign-out on the old end after that moment does not reach the new one.
-- Per-IP rate limiting is left to the platform and was not configured.
+- The limits on sign-in codes count by the caller's network. Behind CloudFront the Lambda sees CloudFront's address, so set `NSHC_CLIENT_IP_HEADER=CloudFront-Viewer-Address` for `nshc deploy` and have the distribution's origin request policy add that header; a caller who goes straight to the Function URL can then write the header themselves, and is held only by the limit of the mailbox. Someone who asks from four or more networks can use up a mailbox's 20 codes an hour. This setup was not run on a real distribution. General request limits are left to the platform.
 - Tokens are kept in nsh `Storage`, which is not the system keychain.
 - The largest migration to a real account so far is 10000 records, from the local stand-in to DynamoDB: 1 min 56 s, about 75 s of it without writes. To D1 it is 2000 records; an import is one request there, and whether a larger one is refused or times out was not measured.
 - DNS timing was watched from one machine.

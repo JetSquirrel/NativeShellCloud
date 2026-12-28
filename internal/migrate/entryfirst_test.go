@@ -107,3 +107,38 @@ func TestEntryNotReadyNeverFreezes(t *testing.T) {
 		})
 	}
 }
+
+// The entry of an earlier nshc goes on answering reads and sign-ins after the
+// app has moved away. The plan says so, and nothing is written.
+func TestAnOlderEntryBlocksThePlan(t *testing.T) {
+	ctx, dir := setup(t)
+	if err := newEnv(t, dir).Deploy(ctx, "cf"); err != nil {
+		t.Fatal(err)
+	}
+	health := map[string]any{"ok": true, "write_state": "open"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(health) }))
+	defer srv.Close()
+	run := func(entry string) (string, error) {
+		e := newEnv(t, dir)
+		e.S.ActiveTarget().Entry = entry
+		if err := e.S.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		e.Out = &out
+		err := e.Migrate(ctx, Options{To: "aws", DryRun: true})
+		return out.String(), err
+	}
+	out, err := run(srv.URL)
+	if !errors.Is(err, ErrBlocked) || !strings.Contains(out, "nshc deploy --target cf") {
+		t.Fatalf("an entry of an earlier nshc: %v\n%s", err, out)
+	}
+	health["mail"] = map[string]any{"state": "ok"}
+	if out, err := run(srv.URL); err != nil {
+		t.Fatalf("an entry of this nshc: %v\n%s", err, out)
+	}
+	srv.Close()
+	if out, err := run(srv.URL); err != nil {
+		t.Fatalf("an entry nobody can reach: %v\n%s", err, out)
+	}
+}
