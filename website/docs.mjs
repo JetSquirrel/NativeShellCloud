@@ -77,7 +77,7 @@ test("signs in with an email code, then adds a todo", async () => {
 
 export const CODE = {
   // ---- getting started ----
-  'start.build': ['Terminal', 'sh', `git clone https://github.com/JetSquirrel/NativeShellCloud
+  'start.build': ['Terminal', 'sh', `git clone https://github.com/NativeShellCloud/NativeShellCloud
 cd NativeShellCloud
 make build                       # writes bin/nshc
 export PATH="$PWD/bin:$PATH"
