@@ -1,5 +1,5 @@
 # Native Shell Cloud. `make` builds the CLI; see README.md.
-.PHONY: build test test-fast vet demo site services
+.PHONY: build test test-fast vet demo services
 
 # nshc carries the entry function inside it, built for Linux on arm64 (Lambda, containers) and amd64 (containers),
 # and the runner of `nshc farm` for the systems it sends runs to.
@@ -30,13 +30,7 @@ vet:
 demo: build
 	scripts/demo.sh
 
-# Builds the website (Node, no dependencies) and serves it at http://localhost:4322
-site:
-	node website/build.mjs
-	python3 -m http.server 4322 --directory website/dist
-
-# docs/services.md, and the same for the website's docs, from the adapters' capability sets.
-# A test fails when either is stale.
+# docs/services.md, from the adapters' capability sets. A test fails when it is stale.
+# The website keeps the same as services.json: `nshc services --json`, run in its repository.
 services:
 	go run ./cmd/nshc services --markdown > docs/services.md
-	go run ./cmd/nshc services --json > website/services.json

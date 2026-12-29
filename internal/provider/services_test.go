@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -96,19 +97,15 @@ export default app({
 }
 
 func TestServicesDocumentsAreCurrent(t *testing.T) {
-	asJSON, err := ServicesJSON()
-	if err != nil {
-		t.Fatal(err)
+	// The website's services.json is in its own repository; here it only has to be written.
+	if asJSON, err := ServicesJSON(); err != nil || !json.Valid([]byte(asJSON)) {
+		t.Errorf("ServicesJSON: %v", err)
 	}
-	for path, want := range map[string]string{
-		"../../docs/services.md":      ServicesMarkdown(),
-		"../../website/services.json": asJSON,
-	} {
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Error(err)
-		} else if strings.ReplaceAll(string(got), "\r\n", "\n") != want {
-			t.Errorf("%s differs from the adapters' capability sets: run `make services`", path)
-		}
+	const path = "../../docs/services.md"
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Error(err)
+	} else if strings.ReplaceAll(string(got), "\r\n", "\n") != ServicesMarkdown() {
+		t.Errorf("%s differs from the adapters' capability sets: run `make services`", path)
 	}
 }

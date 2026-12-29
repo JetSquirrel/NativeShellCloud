@@ -9,10 +9,6 @@ bin/
 *.pw
 .env
 .env.*
-website/dist/
-
-# the site as an nshc project: generated files
-website/generated/
 
 # the entry function, built by `make build` and embedded in nshc
 internal/provider/entrybin/entry-*
