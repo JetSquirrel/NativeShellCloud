@@ -316,6 +316,7 @@
   "footer": {
     "line": "Native Shell Cloud is a proof of concept for Native Shell apps.",
     "docs": "The design, the protocol and the test record are in the repository's docs folder.",
+    "independent": "Native Shell Cloud is an independent project built around NSH. It is not a Longbridge product.",
     "cols": [
       "Product",
       "Docs",
@@ -4098,7 +4099,7 @@
       },
       "watch/grepdash": {
         "h1": "Seeing it in GrepDash",
-        "lead": "On your own machine, [GrepDash](https://github.com/JetSquirrel/GrepDash) shows the checks and the requests the app answers. No cloud account is used.",
+        "lead": "On your own machine, [GrepDash](https://github.com/NativeShellCloud/GrepDash) shows the checks and the requests the app answers. No cloud account is used.",
         "sections": [
           {
             "id": "run",

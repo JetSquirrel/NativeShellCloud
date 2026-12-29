@@ -1,4 +1,10 @@
+<img src="docs/logo.png" width="150" alt="">
+
 # Native Shell Cloud
+
+**[nativeshell.cloud](https://nativeshell.cloud)** · [Docs](https://nativeshell.cloud/docs/) · [中文](https://nativeshell.cloud/zh-CN/)
+
+Native Shell Cloud is an independent project built around NSH. It is not a Longbridge product.
 
 One backend for a [Native Shell](https://nsh.dev) app, deployed to the cloud you choose. Declare the data and who
 may sign in, in one `cloud.ts`; `nshc` builds it in your own account on Cloudflare (Worker + D1), on AWS (Lambda +
@@ -149,7 +155,7 @@ monthly cost from AWS's price list; without a yes (`--yes` when nobody is at the
 
 ### On this machine, with GrepDash
 
-[GrepDash](https://github.com/JetSquirrel/GrepDash) is the standard way to see Watch locally. It reads a GreptimeDB
+[GrepDash](https://github.com/NativeShellCloud/GrepDash) is the standard way to see Watch locally. It reads a GreptimeDB
 on your machine, and can install and start one (**Settings → GreptimeDB on this computer**). No cloud account is used.
 
 ```sh

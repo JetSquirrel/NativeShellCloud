@@ -316,6 +316,7 @@
   "footer": {
     "line": "Native Shell Cloud 是面向 Native Shell 应用的概念验证。",
     "docs": "设计、协议和验证记录在仓库的 docs 目录里。",
+    "independent": "Native Shell Cloud 是围绕 NSH 构建的独立项目，不是 Longbridge 的产品。",
     "cols": [
       "产品",
       "文档",
@@ -4098,7 +4099,7 @@
       },
       "watch/grepdash": {
         "h1": "在 GrepDash 里查看",
-        "lead": "在自己的机器上，用 [GrepDash](https://github.com/JetSquirrel/GrepDash) 查看检查结果和应用应答的请求。不需要云账号。",
+        "lead": "在自己的机器上，用 [GrepDash](https://github.com/NativeShellCloud/GrepDash) 查看检查结果和应用应答的请求。不需要云账号。",
         "sections": [
           {
             "id": "run",
