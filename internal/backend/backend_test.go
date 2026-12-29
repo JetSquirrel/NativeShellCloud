@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"os"
 	"path/filepath"
 	"strings"
@@ -401,4 +402,43 @@ func TestUpdateEmptyPatchAndDiffMembers(t *testing.T) {
 	if len(diff.Invite) != 1 || diff.Invite[0] != "b@x.io" {
 		t.Fatalf("unexpected diff: %+v", diff)
 	}
+}
+
+// The sign-in state on PostgreSQL, through the role the entry connects as, on
+// a database an earlier nshc deployed: it had app_private.otp and none of the
+// tables for flows, limits and mail.
+func TestPostgresSignInState(t *testing.T) {
+	ctx, p := openPGTest(t)
+	if _, err := p.pool.Exec(ctx, `DROP TABLE app_private.flows, app_private.limits, app_private.mail;
+CREATE TABLE app_private.otp (email text PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := p.Mail(ctx); err != nil || m != (MailState{}) {
+		t.Fatalf("mail of an older database: %+v (%v)", m, err)
+	}
+	if err := p.Apply(ctx, StateOpen); err != nil {
+		t.Fatal(err)
+	}
+	role, err := p.SetEntryRole(ctx, "entry-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := p.pool.Config().Copy()
+	cfg.ConnConfig.User, cfg.ConnConfig.Password = role, "entry-pass"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := cfg.Copy()
+	admin.ConnConfig = p.pool.Config().ConnConfig
+	t.Cleanup(func() {
+		if c, err := pgx.ConnectConfig(context.Background(), admin.ConnConfig); err == nil {
+			_, _ = c.Exec(context.Background(), `DROP OWNED BY `+pgx.Identifier{role}.Sanitize()+`; DROP ROLE `+pgx.Identifier{role}.Sanitize())
+			c.Close(context.Background())
+		}
+	})
+	defer pool.Close()
+	entry := *p
+	entry.pool = pool
+	signInState(t, ctx, &entry, 1_800_000_000_000)
 }

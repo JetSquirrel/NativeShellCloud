@@ -19,7 +19,7 @@ let hold = null // when set, the next answer waits for it
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url)
   const token = (init.headers?.authorization ?? '').replace('Bearer ', '')
-  sent.push({ origin: u.origin, path: u.pathname, token })
+  sent.push({ origin: u.origin, path: u.pathname, token, query: u.search, body: init.body ? JSON.parse(init.body) : null })
   if (hold) { const h = hold; hold = null; await h }
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const mine = 'token-of-' + u.host
@@ -27,7 +27,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname === '/api/auth/verify') return json(200, { token: mine, email: JSON.parse(init.body).email, expires_at: Date.now() + 3600e3 })
   if (u.pathname === '/api/auth/signout') return json(200, { ok: true })
   if (token !== mine) return json(401, { error: 'unauthenticated' })
-  return json(200, { items: [{ id: u.host }] })
+  if (u.searchParams.get('after') === '1_a') return json(200, { items: [{ id: 'second page' }], next: null })
+  return json(200, { items: [{ id: u.host }], next: '1_a' })
 }
 const last = () => sent[sent.length - 1]
 const code = async f => { try { await f(); return 'none' } catch (e) { return e instanceof CloudError ? e.code : String(e) } }
@@ -35,8 +36,19 @@ const code = async f => { try { await f(); return 'none' } catch (e) { return e 
 // the entry the file was generated for
 await auth.start('a@x.io')
 expect('the built-in entry is used until configured', last().origin === 'https://built.example', last())
+const flow = last().body.flow
+await auth.start(' A@x.io ')
+expect('asking again for an address stays in its flow', /^[0-9a-f-]{36}$/.test(flow) && last().body.flow === flow, last())
 await auth.verify('a@x.io', '123456')
+expect('the code goes back with the flow it was asked for in', last().body.flow === flow, last())
+await auth.start('a@x.io')
+expect('a sign-in ends the flow', last().body.flow !== flow, last())
+await auth.start('b@x.io'); await auth.verify('a@x.io', '123456')
+expect('a flow is of one address', !('flow' in last().body), last())
 let rows = await db.todos.list()
+const first = await db.todos.page({ limit: 1 }), second = await db.todos.page({ limit: 1, after: first.next })
+expect('page says where the next one starts', first.next === '1_a' && first.items.length === 1 && last().query === '?limit=1&after=1_a', last())
+expect('and that the last one is', second.next === null && second.items[0].id === 'second page', second)
 expect('signed in at the built-in entry', rows[0].id === 'built.example' && last().token === 'token-of-built.example', last())
 expect('its session is kept under the name it always had', Storage.dump()['nshc.session']?.includes('token-of-built.example'), Storage.dump())
 

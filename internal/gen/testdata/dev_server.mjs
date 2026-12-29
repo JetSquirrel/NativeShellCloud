@@ -43,7 +43,7 @@ const codes = new Map() // email -> last mailed code
 const env = { DB, MAIL_FROM: 'login@app.example', APP_NAME: 'Todo', START_FLOOR_MS: '0', EMAIL: { async send(m) {
   codes.set(m.to, /[0-9]{6}/.exec(m.text)[0])
   const fixed = process.env.TEST_CODE
-  if (fixed) raw.prepare('UPDATE _nshc_otp SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
+  if (fixed) raw.prepare('UPDATE _nshc_flows SET code_hash = ? WHERE email = ?').run(createHash('sha256').update(m.to + ':' + fixed).digest('hex'), m.to)
 } } }
 if (process.env.TEST_CORS) env.DEV_ORIGINS = 'loopback'
 const { default: worker } = await import(pathToFileURL(join(dir, 'worker.ts')).href)

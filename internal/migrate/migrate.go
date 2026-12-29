@@ -112,6 +112,30 @@ func awaitEntry(ctx context.Context, origin, state string, timeout time.Duration
 	return fmt.Errorf("entry at %s did not report write_state=%s within %s (last: %s)", origin, state, timeout, last)
 }
 
+// answersAfterMove reports whether the entry at origin is of an nshc whose
+// entries went on answering reads and sign-ins once the app had moved away.
+// Those say nothing about mail in their health. An entry that cannot be
+// reached is not reported: nor can anyone else read from it here.
+func answersAfterMove(ctx context.Context, origin string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(origin, "/")+"/api/health", nil)
+	if err != nil {
+		return false
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&out) != nil || out["ok"] != true {
+		return false
+	}
+	_, told := out["mail"]
+	return !told
+}
+
 // ErrBlocked means the plan found blockers; nothing was written.
 var ErrBlocked = errors.New("migration blocked; nothing was written")
 
@@ -184,6 +208,9 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 		return err
 	}
 	defer sb.Close()
+	if src.Entry != "" && answersAfterMove(ctx, src.Entry) {
+		blockers = append(blockers, fmt.Sprintf("the entry of %s was deployed by an earlier nshc: after the switch it would keep answering reads and sign-ins, also to members removed since; run `nshc deploy --target %s` first", src.Name, provider.Spelling(src.Kind)))
+	}
 	if d, err := sb.PlanMembers(ctx, e.P.Members.Emails()); err != nil {
 		return err
 	} else if !d.Empty() {
@@ -447,7 +474,7 @@ func (e *Env) Migrate(ctx context.Context, o Options) error {
 	if err := e.checkOldEnd(ctx, sb, sb.Kind(), expected); err != nil {
 		e.printf("! old end check: %v\n", err)
 	} else {
-		e.row("Old end", "%s read-only · writes answer 409 moved → %s", src.Name, tgt.URL())
+		e.row("Old end", "%s closed · every request answers 409 moved → %s", src.Name, tgt.URL())
 	}
 
 	// ---------- Retain ----------

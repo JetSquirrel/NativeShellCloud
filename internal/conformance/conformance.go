@@ -204,6 +204,39 @@ func sample(c *model.Collection) (ok, other, bad map[string]any) {
 	return ok, other, bad
 }
 
+// mailOK reports whether m is what health may say of mail: its state, since
+// when it fails, and nothing that changes with every mail, which would tell
+// whoever asks for a code whether the address is a member.
+func mailOK(m map[string]any) bool {
+	switch m["state"] {
+	case "ok", "not_configured":
+		return len(m) == 1
+	case "failing":
+		since, _ := m["since"].(float64)
+		return len(m) == 2 && since > 0
+	}
+	return false
+}
+
+// moved checks an end the app has left: whatever is asked, the answer is
+// where the app went. Nothing else is left to check there.
+func (r *run) moved() {
+	gone := func(name, method, path string, body any) {
+		a := r.call(method, path, body, r.o.Token)
+		loc, _ := a.body["location"].(string)
+		r.check(name+" while moved is 409 moved", a.is(409, "moved") && loc != "", a)
+	}
+	who := "conformance-" + random(6) + "@nshc.invalid"
+	gone("me", "GET", "/api/auth/me", nil)
+	gone("a code request", "POST", "/api/auth/start", map[string]string{"email": who})
+	gone("a sign-in", "POST", "/api/auth/verify", map[string]string{"email": who, "code": "000000"})
+	if c := r.o.Collection; c != nil {
+		gone("a read", "GET", "/api/"+c.Name, nil)
+		gone("a write", "POST", "/api/"+c.Name, map[string]any{"request_id": "conformance-" + random(8), "fields": map[string]any{}})
+	}
+	r.skip("the app has moved away from this entry", "everything else")
+}
+
 // Run performs the checks and returns one Result each, in order.
 func Run(ctx context.Context, o Options) []Result {
 	r := &run{ctx: ctx, o: o, client: o.Client}
@@ -218,11 +251,16 @@ func Run(ctx context.Context, o Options) []Result {
 	// ---------- anonymous ----------
 	a := r.call("GET", "/api/health", nil, "")
 	state, _ := a.body["write_state"].(string)
-	if !r.check("health answers {ok, write_state} without a token", a.err == nil && a.status == 200 && a.body["ok"] == true && states[state] && len(a.body) == 2, a) {
+	health, _ := a.body["mail"].(map[string]any)
+	if !r.check("health answers {ok, write_state, mail} without a token", a.err == nil && a.status == 200 && a.body["ok"] == true && states[state] && len(a.body) == 3 && mailOK(health), a) {
 		if a.err != nil {
 			r.skip("the entry did not answer", "everything else")
 			return r.out
 		}
+	}
+	if state == "moved" {
+		r.moved()
+		return r.out
 	}
 	a = r.call("GET", "/api/auth/me", nil, "")
 	r.check("no token is 401 unauthenticated", a.is(401, "unauthenticated"), a)
@@ -276,7 +314,13 @@ func Run(ctx context.Context, o Options) []Result {
 		r.skip("the entry has no mail sender", "sign-in, reads and writes as a member")
 		return r.out
 	default:
-		a = r.call("POST", "/api/auth/start", map[string]string{"email": o.Email}, "")
+		flow := "conformance-" + random(16)
+		verify := func(flow, code string) answer {
+			return r.call("POST", "/api/auth/verify", map[string]string{"email": o.Email, "code": code, "flow": flow}, "")
+		}
+		a = r.call("POST", "/api/auth/start", map[string]string{"email": o.Email, "flow": "short"}, "")
+		r.check("a flow that is not 16 to 64 characters is 400 invalid", a.is(400, "invalid"), a)
+		a = r.call("POST", "/api/auth/start", map[string]string{"email": o.Email, "flow": flow}, "")
 		if !r.check("a code request by a member answers the same as a stranger's", a.err == nil && a.status == 200 && a.body["ok"] == true && len(a.body) == 1, a) {
 			return r.out
 		}
@@ -290,9 +334,15 @@ func Run(ctx context.Context, o Options) []Result {
 		if code == wrong {
 			wrong = "111111"
 		}
-		a = r.call("POST", "/api/auth/verify", map[string]string{"email": o.Email, "code": wrong}, "")
+		a = verify(flow, wrong)
 		r.check("a wrong code is 401 invalid_code", a.is(401, "invalid_code"), a)
-		a = r.call("POST", "/api/auth/verify", map[string]string{"email": o.Email, "code": code}, "")
+		a = verify("conformance-"+random(16), code)
+		r.check("the right code in another flow is 401 invalid_code", a.is(401, "invalid_code"), a)
+		for range 5 {
+			verify("conformance-"+random(16), wrong)
+		}
+		// Were guesses counted by mailbox, these would have used the code up.
+		a = verify(flow, code)
 		token, _ = a.body["token"].(string)
 		exp, _ := a.body["expires_at"].(float64)
 		days := time.Until(time.UnixMilli(int64(exp))).Hours() / 24
@@ -301,7 +351,7 @@ func Run(ctx context.Context, o Options) []Result {
 			return r.out
 		}
 		ours = true
-		a = r.call("POST", "/api/auth/verify", map[string]string{"email": o.Email, "code": code}, "")
+		a = verify(flow, code)
 		r.check("a code signs in once", a.is(401, "invalid_code"), a)
 	}
 	a = r.call("GET", "/api/auth/me", nil, token)
@@ -344,7 +394,9 @@ func (r *run) data(c *model.Collection, token, state string) {
 	path := "/api/" + c.Name
 	a := r.call("GET", path, nil, token)
 	_, isList := a.body["items"].([]any)
-	r.check("list answers 200 {items}", a.err == nil && a.status == 200 && isList, a)
+	next, hasNext := a.body["next"]
+	_, isText := next.(string)
+	r.check("list answers 200 {items, next}", a.err == nil && a.status == 200 && isList && hasNext && (next == nil || isText), a)
 	a = r.call("GET", path+"?limit=-1", nil, token)
 	r.check("limit=-1 is 400 invalid", a.is(400, "invalid"), a)
 	a = r.call("GET", path+"?after=junk", nil, token)
@@ -358,13 +410,7 @@ func (r *run) data(c *model.Collection, token, state string) {
 	rid := "conformance-" + random(8)
 	a = r.call("POST", path, map[string]any{"request_id": rid, "fields": fields}, token)
 	if state != "open" {
-		// A closed end must refuse, and say where the app went when it moved.
-		loc, _ := a.body["location"].(string)
-		want := map[string]string{"moved": "moved"}[state]
-		if want == "" {
-			want = "frozen"
-		}
-		r.check(fmt.Sprintf("a write while %s is 409 %s", state, want), a.is(409, want) && (state != "moved" || loc != ""), a)
+		r.check(fmt.Sprintf("a write while %s is 409 frozen", state), a.is(409, "frozen"), a)
 		r.skip("the write state is "+state, "create, retry, conflict, update, delete")
 		return
 	}
@@ -415,6 +461,22 @@ func (r *run) data(c *model.Collection, token, state string) {
 	a = r.call("GET", path+"?limit=1", nil, token)
 	one, _ := a.body["items"].([]any)
 	r.check("limit=1 returns one record", a.err == nil && a.status == 200 && len(one) == 1, a)
+	// The record just made is the member's newest: next has to lead to it, and
+	// end there. A member with very many records is not read to the end.
+	at, seen := "", false
+	for range 40 {
+		a = r.call("GET", path+"?limit=500"+at, nil, token)
+		seen = seen || has(a)
+		next, _ := a.body["next"].(string)
+		if at = "&after=" + next; next == "" {
+			break
+		}
+	}
+	if a.body["next"] != nil {
+		r.skip("the member has more than 20,000 records", "following next reaches every record")
+	} else {
+		r.check("following next reaches every record", a.err == nil && a.status == 200 && seen, a)
+	}
 	a = r.call("GET", fmt.Sprintf("%s?limit=500&after=%d_%s", path, int64(created), id), nil, token)
 	r.check("a cursor at the record leaves it out", a.err == nil && a.status == 200 && !has(a), a)
 	if other != nil {

@@ -424,11 +424,10 @@ await auth.signOut()`],
   'client.page': ['App.tsx', 'ts', `const all: Todos[] = []
 let after: string | undefined
 for (;;) {
-  const page = await db.todos.list({ limit: 200, after })
-  all.push(...page)
-  if (page.length < 200) break
-  const last = page[page.length - 1]
-  after = last.created_at + '_' + last.id
+  const page = await db.todos.page({ limit: 200, after })
+  all.push(...page.items)
+  if (!page.next) break
+  after = page.next
 }`],
 
   'client.errors': ['App.tsx', 'ts', `try {
@@ -653,7 +652,7 @@ Probe        9 checks passed on aws-01 · probe rows and users removed
 Switch? [y/N] y
 Sessions     not copied · members sign in again (--keep-sessions copies them)
 Active       aws-01    http://127.0.0.1:8787/t/aws-01/
-Old end      cf-01 read-only · writes answer 409 moved → http://127.0.0.1:8787/t/aws-01/
+Old end      cf-01 closed · every request answers 409 moved → http://127.0.0.1:8787/t/aws-01/
 Retain       cf-01 kept read-only; migration credentials revoked (simulated)`],
   'migrate.blocked': ['nshc migrate --to aws --dry-run', 'plain', `Source       cf-01     D1 (local SQLite stand-in)
 Target       aws-01    PostgreSQL (local postgres:16 stand-in)
@@ -737,20 +736,20 @@ export const REF = {
   // build a backend
   'data.targets': [['--target aws'], ['--target aws/dynamodb'], ['--target aws/postgres']],
   'storage.options': [["maxSize: '20MB'"], ["types: ['image/*']"]],
-  'storage.calls': [['files.<storage>.upload(file, opts?)'], ['files.<storage>.list(opts?)'], ['files.<storage>.url(id)'], ['files.<storage>.delete(id)']],
+  'storage.calls': [['files.<storage>.upload(file, opts?)'], ['files.<storage>.list(opts?)'], ['files.<storage>.page(opts?)'], ['files.<storage>.url(id)'], ['files.<storage>.delete(id)']],
   'storage.http': [
     ['POST /api/<storage>', '{"request_id",\n"fields": {\n"name", "type",\n"size", "sha256"}}', '201 file + upload'], ['upload.method upload.url', '', '2xx'],
-    ['POST /api/<storage>/<id>/ready', '', '200 file'], ['GET /api/<storage>?limit=&after=', '', '200 {"items": [file]}'],
+    ['POST /api/<storage>/<id>/ready', '', '200 file'], ['GET /api/<storage>?limit=&after=', '', '200 {"items": [file], "next"}'],
     ['GET /api/<storage>/<id>/url', '', '200 {"url", "expires_at"}'], ['DELETE /api/<storage>/<id>', '', '200 {"ok": true}'],
   ],
   // client
   'client.auth': [['auth.start(email)'], ['auth.verify(email, code)'], ['auth.currentUser()'], ['auth.signOut()']],
-  'client.db': [['db.<collection>.list(opts?)'], ['db.<collection>.create(fields)'], ['db.<collection>.update(id, fields)'], ['db.<collection>.delete(id)']],
+  'client.db': [['db.<collection>.list(opts?)'], ['db.<collection>.page(opts?)'], ['db.<collection>.create(fields)'], ['db.<collection>.update(id, fields)'], ['db.<collection>.delete(id)']],
   'client.codes': [
     ['network', '0'], ['unauthenticated', '401'], ['invalid_code', '401'], ['not_member', '403'], ['link_required', '403'],
     ['invalid', '400'], ['not_found', '404'], ['not_found_or_forbidden', '404'], ['frozen', '409'], ['moved', '409'],
     ['request_conflict', '409'], ['quota_exceeded', '402'], ['mail_not_configured', '503'], ['not_uploaded', '409'], ['upload_failed', ''],
-    ['storage_not_configured', '503'], ['http_<status>', ''],
+    ['storage_not_configured', '503'], ['http_<status>', ''], ['rate_limited', '429'],
   ],
   // CLI flags
   'cli.global': [['-C <dir>'], ['--members-file <path>'], ['--yes'], ['help  -h  --help']],
@@ -780,25 +779,25 @@ export const REF = {
   'cli.hookEnv': [['NSHC_PROJECT'], ['NSHC_TARGET'], ['NSHC_TARGET_KIND'], ['NSHC_TARGET_LOCATOR']],
   // protocol
   'protocol.auth': [
-    ['POST /api/auth/start', '{"email"}', '200 {"ok": true}'],
-    ['POST /api/auth/verify', '{"email", "code"}', '200 {"token", "email", "expires_at"}'],
+    ['POST /api/auth/start', '{"email", "flow"}', '200 {"ok": true}'],
+    ['POST /api/auth/verify', '{"email", "code", "flow"}', '200 {"token", "email", "expires_at"}'],
     ['GET /api/auth/me', '', '200 {"email"}'],
     ['POST /api/auth/signout', '', '200 {"ok": true}'],
   ],
   'protocol.data': [
-    ['GET /api/<collection>?limit=&after=', '', '200 {"items": [record]}'],
+    ['GET /api/<collection>?limit=&after=', '', '200 {"items": [record], "next"}'],
     ['POST /api/<collection>', '{"request_id", "fields": {...}}', '201 record'],
     ['PATCH /api/<collection>/<id>', '{field: value, ...}', '200 record'],
     ['DELETE /api/<collection>/<id>', '', '200 {"ok": true}'],
     ['POST /api/session', '', '200 {"ok": true}'],
-    ['GET /api/health', '', '200 {"ok": true, "write_state"}'],
+    ['GET /api/health', '', '200 {"ok": true, "write_state", "mail"}'],
   ],
   'protocol.cors': [['Access-Control-Allow-Origin'], ['Vary'], ['Access-Control-Allow-Methods'], ['Access-Control-Allow-Headers'], ['Access-Control-Max-Age']],
   'protocol.site': [['/', 'index.html'], ['/dir/', 'dir/index.html'], ['/dir', '307 → /dir/'], ['/page', 'page.html'], ['/page.html  /index.html', '307 → /page  /'], ['/assets/site.css', '200'], ['*', '404']],
   'protocol.errors': [
     ['400', 'invalid'], ['401', 'unauthenticated'], ['401', 'invalid_code'], ['402', 'quota_exceeded'], ['403', 'not_member'], ['403', 'link_required'],
     ['404', 'not_found'], ['404', 'not_found_or_forbidden'], ['405', 'method_not_allowed'], ['409', 'frozen'], ['409', 'moved'], ['409', 'request_conflict'],
-    ['500', 'internal'], ['503', 'mail_not_configured'],
+    ['500', 'internal'], ['503', 'mail_not_configured'], ['429', 'rate_limited'],
   ],
   'protocol.states': [['open'], ['frozen'], ['import'], ['probe'], ['moved']],
   // migration

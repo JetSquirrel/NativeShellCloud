@@ -81,6 +81,16 @@ func (d *D1Local) State(ctx context.Context) (string, string, error) {
 	return s, m, err
 }
 
+// Mail reads what the Worker recorded (recordMail in worker.ts).
+func (d *D1Local) Mail(ctx context.Context) (MailState, error) {
+	var m MailState
+	at := func(key string) string {
+		return `coalesce((SELECT CAST(value AS INTEGER) FROM _nshc_meta WHERE key = '` + key + `'), 0)`
+	}
+	err := d.db.QueryRowContext(ctx, `SELECT `+at("mail_ok_at")+`, `+at("mail_failed_at")+`, `+at("mail_failing_since")).Scan(&m.OK, &m.Failed, &m.Failing)
+	return m, err
+}
+
 func (d *D1Local) SetState(ctx context.Context, state, movedTo string) error {
 	_, err := d.db.ExecContext(ctx, `UPDATE _nshc_meta SET value = CASE key WHEN 'write_state' THEN ?1 ELSE ?2 END WHERE key IN ('write_state', 'moved_to')`, state, movedTo)
 	return err

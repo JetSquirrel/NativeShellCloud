@@ -856,6 +856,21 @@ func cmdDestroy(ctx context.Context, dir string, args []string) error {
 	return e.Destroy(ctx, pos[0], *writeEnd)
 }
 
+// mailLine says what became of the last sign-in mails of a target.
+func mailLine(name string, m backend.MailState) string {
+	at := func(ms int64) string {
+		if ms == 0 {
+			return "never"
+		}
+		return time.UnixMilli(ms).Format("2006-01-02 15:04:05")
+	}
+	line := fmt.Sprintf("Mail        %s · last sent %s · last failed %s", name, at(m.OK), at(m.Failed))
+	if m.Failing != 0 {
+		line += " · FAILING since " + at(m.Failing) + ": nobody can sign in"
+	}
+	return line
+}
+
 func cmdStatus(ctx context.Context, dir string, args []string) error {
 	e, err := migrate.NewEnv(dir, "")
 	if err != nil {
@@ -896,7 +911,7 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 	fmt.Println()
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(w, "TARGET\tKIND\tSTATUS\tWRITE STATE\tRECORDS\tENTRY")
-	var errs []string
+	var errs, mails []string
 	for i := range e.S.Targets {
 		t := &e.S.Targets[i]
 		ws, n := "?", "?"
@@ -912,6 +927,11 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 				if m != "" {
 					ws += " → " + m
 				}
+			}
+			if m, err := b.Mail(ctx); err != nil {
+				errs = append(errs, fmt.Sprintf("%s mail: %v", t.Name, err))
+			} else if m != (backend.MailState{}) {
+				mails = append(mails, mailLine(t.Name, m))
 			}
 			if s, err := b.Export(ctx); err != nil {
 				errs = append(errs, fmt.Sprintf("%s export: %v", t.Name, err))
@@ -930,6 +950,9 @@ func cmdStatus(ctx context.Context, dir string, args []string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, provider.Spelling(t.Kind), status, ws, n, t.URL())
 	}
 	w.Flush()
+	for _, line := range mails {
+		fmt.Println(line)
+	}
 	for _, msg := range errs {
 		fmt.Fprintf(os.Stderr, "! %s\n", msg)
 	}

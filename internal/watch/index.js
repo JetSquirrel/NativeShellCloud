@@ -22,17 +22,23 @@ function parse(text) {
   try { return JSON.parse(text) ?? {} } catch { return {} }
 }
 
-// Each returns '' when all is well, or what is wrong.
+// Each returns '' when all is well, or what is wrong. health is the answer of
+// /api/health, asked for once a run.
 const checks = {
-  async 'the backend answers and takes writes'(origin) {
-    const r = await get(origin + '/api/health', 'manual')
+  async 'the backend answers and takes writes'(origin, health) {
+    const r = await health
     const b = parse(r.text)
     if (r.status !== 200 || b.ok !== true) return 'GET /api/health answered HTTP ' + r.status
     // frozen: a migration stopped halfway. moved: the address still leads to the old end.
     return b.write_state === 'open' ? '' : 'the backend refuses writes (write state ' + String(b.write_state).slice(0, 20) + ')'
   },
+  async 'sign-in codes are mailed'(origin, health) {
+    const m = parse((await health).text).mail // an entry of an earlier nshc does not say
+    return m?.state === 'failing' ? 'mail has failed since ' + new Date(Number(m.since) || 0).toISOString() + ': nobody can sign in' : ''
+  },
   async 'a caller without a session is refused'(origin) {
     const r = await get(origin + '/api/auth/me', 'manual')
+    if (r.status === 409 && parse(r.text).error === 'moved') return '' // the first check says so
     return r.status === 401 && parse(r.text).error === 'unauthenticated' ? '' : 'GET /api/auth/me without a token answered HTTP ' + r.status + ', want 401'
   },
 }
@@ -45,10 +51,12 @@ const siteChecks = {
 
 async function run(origin, site) {
   const all = Object.entries(site ? { ...checks, ...siteChecks } : checks)
+  const health = get(origin + '/api/health', 'manual')
+  health.catch(() => {}) // each check that waits for it reports it
   const results = await Promise.all(all.map(async ([name, check]) => {
     const began = performance.now()
     let got
-    try { got = await check(origin) } catch (e) {
+    try { got = await check(origin, health) } catch (e) {
       got = e?.name === 'TimeoutError' ? 'no answer in ' + REQUEST_MS / 1000 + ' s' : 'no answer: ' + (e?.cause?.code ?? e?.message ?? String(e))
     }
     return { name, ok: got === '', ms: Math.round(performance.now() - began), got }

@@ -74,6 +74,10 @@ r = await call(B, 'GET', at + '/url'); expect('B has no address of it', r.status
 r = await call(A, 'GET', at + '/url'); expect('A has', r.status === 200, r)
 let res = await worker.fetch(new Request('https://w.example' + r.body.url), env)
 expect('and it reads the file with no session', res.status === 200 && await res.text() === 'abc', res.status)
+state('moved', 'https://new.example')
+res = await worker.fetch(new Request('https://w.example' + r.body.url), env)
+expect('nor does its address work once the app has moved', res.status === 409 && (await res.json()).location === 'https://new.example', res.status)
+state('open')
 const old = new URL('https://w.example' + r.body.url); old.searchParams.set('e', String(Date.now() - 1))
 res = await worker.fetch(new Request(old), env); expect('an expired address', res.status === 403, res.status)
 

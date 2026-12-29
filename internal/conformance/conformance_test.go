@@ -204,7 +204,7 @@ func TestBrokenEntryIsReported(t *testing.T) {
 			failed[r.Name] = true
 		}
 	}
-	for _, name := range []string{"health answers {ok, write_state} without a token", "no token is 401 unauthenticated", "a code nobody was sent is 401 invalid_code"} {
+	for _, name := range []string{"health answers {ok, write_state, mail} without a token", "no token is 401 unauthenticated", "a code nobody was sent is 401 invalid_code"} {
 		if !failed[name] {
 			t.Errorf("not reported: %s", name)
 		}

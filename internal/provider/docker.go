@@ -234,6 +234,9 @@ func (p docker) DeployEntry(ctx context.Context, s *Project, t *project.Target) 
 	}
 	model, _ := json.Marshal(s.App)
 	vars["NSHC_MODEL"], vars["NSHC_DATABASE_URL"] = string(model), dsn.String()
+	if h := s.Creds.Lookup(t.Name, KeyClientIP); h != "" {
+		vars["NSHC_CLIENT_IP_HEADER"] = h
+	}
 	if from := s.Creds.Lookup(t.Name, KeyMailFrom); from != "" {
 		mail, err := url.Parse(s.Creds.Lookup(t.Name, KeySMTPURL))
 		if err != nil || mail.Host == "" {

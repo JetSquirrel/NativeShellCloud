@@ -41,6 +41,7 @@ const (
 	KeyAWSRegion     = "NSHC_AWS_REGION"       // their region; default: the aws CLI's own
 	KeyMailRegion    = "NSHC_MAIL_REGION"      // region of the SES sender, when it is not the target's
 	KeySMTPURL       = "NSHC_SMTP_URL"         // docker targets: where sign-in codes are sent, smtp[s]://user:password@host:port
+	KeyClientIP      = "NSHC_CLIENT_IP_HEADER" // aws and docker targets behind a proxy: the header in which it names the caller, overwriting what the caller sent
 	KeyDockerPublish = "NSHC_DOCKER_PUBLISH"   // docker targets: host address the entry is published at (default 127.0.0.1 and a free port)
 	KeyDockerOrigin  = "NSHC_DOCKER_ORIGIN"    // docker targets: origin where that address is reached from here (default http://127.0.0.1:<port>)
 )

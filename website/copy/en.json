@@ -209,7 +209,7 @@
       },
       {
         "title": "Retain",
-        "body": "Keep the old end read-only. Its writes answer 409 moved with the new address.",
+        "body": "Keep the old end's data, closed. Every request there answers 409 moved with the new address.",
         "fail": "Deleting it asks again."
       }
     ],
@@ -259,7 +259,7 @@
     "cards": [
       {
         "title": "Sign-in",
-        "body": "A 6-digit code, 10 minutes, 5 attempts, one sign-in per code. One code a minute and 5 an hour for a mailbox. Only hashes of codes and tokens are stored."
+        "body": "A 6-digit code, 10 minutes, 5 attempts, one sign-in per code. Attempts count per sign-in, so a stranger's guesses do not void your code, and requests are limited per network and mailbox. Only hashes of codes and tokens are stored."
       },
       {
         "title": "No way to list members",
@@ -1074,7 +1074,8 @@
                 "list",
                 [
                   "A code lasts 10 minutes, works once, and dies after 5 wrong attempts.",
-                  "A mailbox gets one code a minute and 5 an hour.",
+                  "Attempts are counted per sign-in. Someone else who guesses at your address does not void the code you are waiting for.",
+                  "In an hour a network gets 5 codes for one mailbox, and a mailbox 20 in all. Past that the answer is `429 rate_limited`, the same for members and strangers.",
                   "Only hashes of codes and session tokens are stored.",
                   "Membership is checked on every request, so removing a member and deploying ends their access at once."
                 ]
@@ -1195,7 +1196,7 @@
                 "list",
                 [
                   "`create` is safe to repeat: when an answer is lost, the client sends the same request again and no second record appears.",
-                  "`list` returns the oldest first, 100 at a time unless you ask for up to 500. [Paging](doc:data/reference#client) shows how to read on.",
+                  "`list` returns the oldest first, 100 unless you ask for up to 500, and does not say whether there are more. `page` does: its `next` is where to read on, `null` at the end. [Paging](doc:data/reference#client) shows how to read on.",
                   "There are no filters or sort orders. The app filters what it has read."
                 ]
               ]
@@ -1513,6 +1514,9 @@
                     "The caller's records, oldest first: ordered by `created_at`, then `id`. At most 100 unless `limit` says otherwise; 500 is the ceiling."
                   ],
                   [
+                    "The same records with the way to go on: `{ items, next }`. Pass `next` as `opts.after` for the following page; it is `null` on the last."
+                  ],
+                  [
                     "Creates a record and returns it, with its `id` and times. A field with a default may be left out."
                   ],
                   [
@@ -1568,7 +1572,7 @@
                 ],
                 [
                   [
-                    "Ordered by `created_at`, then `id`. `limit` is 100 by default and 500 at most. `after` is `<created_at>_<id>` of the last row seen."
+                    "Ordered by `created_at`, then `id`. `limit` is 100 by default and 500 at most. `after` is `<created_at>_<id>` of the last row seen; the answer's `next` is that value, or `null` on the last page."
                   ],
                   [
                     "`request_id` is 1 to 64 characters. A field with a default may be left out of `fields`."
@@ -1846,6 +1850,9 @@
                   ],
                   [
                     "The member's own files, oldest first, paged like [records](doc:data/reference#client)."
+                  ],
+                  [
+                    "The same with `{ items, next }`, to read on past one page."
                   ],
                   [
                     "An address that shows the file for 15 minutes. Anyone who has the address can open it, so ask for a new one each time and do not store it."
@@ -2202,7 +2209,7 @@
             "blocks": [
               [
                 "p",
-                "`GET /api/health` needs no token and answers `{\"ok\": true, \"write_state\": \"<state>\"}`. It says which database the entry is in front of and whether it takes writes. `nshc deploy` waits on it before reporting Ready, and `nshc migrate --entry-check` reads it to confirm that a new entry is connected to the database being prepared before the source stops taking writes."
+                "`GET /api/health` needs no token and answers `{\"ok\": true, \"write_state\": \"<state>\", \"mail\": {\"state\": \"ok\"}}`. It says whether the database behind the entry takes writes, and whether sign-in codes go out: `mail.state` is `ok`, `failing` (with `since`) or `not_configured`. `nshc deploy` waits on it before reporting Ready, and `nshc migrate --entry-check` reads it to confirm that a new entry is connected to the database being prepared before the source stops taking writes."
               ]
             ]
           }
@@ -2372,7 +2379,7 @@
               ],
               [
                 "p",
-                "Rules that need a clock or a mailbox under test control stay in the repository's tests: code expiry, the hourly limit, lockout after 5 wrong codes. The full text of the protocol is [docs/protocol.md](repo:docs/protocol.md)."
+                "Rules that need a clock or a mailbox under test control stay in the repository's tests: code expiry, the hourly limits, lockout after 5 wrong codes, failing mail. The full text of the protocol is [docs/protocol.md](repo:docs/protocol.md)."
               ]
             ]
           },
@@ -2472,7 +2479,7 @@
                     "A migration has stopped writes. Reads still work."
                   ],
                   [
-                    "This end was migrated away. `location` is the current address. Reads still work."
+                    "This end was migrated away. `location` is the current address. Every request but `/api/health` gets this, reads and sign-in too."
                   ],
                   [
                     "A `request_id` was reused with different content."
@@ -2482,6 +2489,9 @@
                   ],
                   [
                     "The entry has no mail sender, so `auth/start` cannot send a code."
+                  ],
+                  [
+                    "Too many codes were asked for in the last hour, for this mailbox or from this network."
                   ]
                 ]
               ],
@@ -3233,7 +3243,7 @@
                     "See [When something fails](doc:migration/failure)."
                   ],
                   [
-                    "The old end is kept, read-only. Its writes answer `409 moved` with the new address.",
+                    "The old end is kept, closed. Every request there answers `409 moved` with the new address.",
                     ""
                   ]
                 ]
@@ -3523,7 +3533,7 @@
                     "Target: the write end."
                   ],
                   [
-                    "Target: the old end of a finished migration. Read-only."
+                    "Target: the old end of a finished migration. Its data is kept; its entry answers `409 moved`."
                   ],
                   [
                     "Target: left by a migration that rolled back. Closed, kept for inspection. Remove it with `nshc destroy`."
@@ -3572,7 +3582,7 @@
               [
                 "list",
                 [
-                  "The old end stays readable. Its writes answer `409 moved`, and `location` is the new address. A build of the template shows \"the app has moved\" for it.",
+                  "The old end answers every request with `409 moved`, reads and sign-in too, and `location` is the new address. A member removed after the switch therefore has no way in through the old address. A build of the template shows \"the app has moved\" for it.",
                   "The old end is the only copy of the data as it was before the migration. `nshc destroy <target>` removes it when you no longer want that, and says so before asking.",
                   "Site files are not copied. The new entry is deployed with the files on your machine, and the plan tells you when they differ from what the source serves.",
                   "To go back, run `nshc migrate --to <the old kind>`. It makes a new target; the retained one is not reused."
@@ -3919,6 +3929,7 @@
                 "list",
                 [
                   "The backend answers and takes writes.",
+                  "Sign-in codes go out. It fails when the last mail with a code failed.",
                   "A caller without a session is refused.",
                   "The home page opens, when the app has a site."
                 ]
@@ -4652,6 +4663,9 @@
                   [
                     "The answer was not a protocol error, for example a proxy's error page.",
                     "Treat like `network`."
+                  ],
+                  [
+                    "Too many codes were asked for in the last hour, for this mailbox or from this network."
                   ]
                 ]
               ],
@@ -5337,7 +5351,7 @@
           "rows": [
             [
               "Backend",
-              "It answers, and it takes writes."
+              "It answers, takes writes, and its sign-in codes go out."
             ],
             [
               "Access",

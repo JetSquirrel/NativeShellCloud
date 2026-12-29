@@ -36,6 +36,39 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 `
 
+// PGSignIn is the sign-in state of a deployment. It is part of the initial
+// migration, and safe to run again: that is how a database deployed by an
+// earlier nshc gets the tables it lacks.
+const PGSignIn = `-- Sign-in state of this deployment, used only by the entry function. It is not
+-- migrated: people sign in again on the new write end. Only hashes of codes and
+-- tokens are stored. anon and authenticated have no grant on these tables.
+-- A flow is one app asking for a code; its id is a hash.
+CREATE TABLE IF NOT EXISTS app_private.flows (
+  id text PRIMARY KEY,
+  email text NOT NULL,
+  code_hash text NOT NULL,
+  expires_at bigint NOT NULL,
+  attempts integer NOT NULL,
+  sent_at bigint NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_private.sessions (
+  token_hash text PRIMARY KEY,
+  email text NOT NULL,
+  expires_at bigint NOT NULL,
+  created_at bigint NOT NULL
+);
+-- How often codes were asked for. Networks and mailboxes are stored as hashes,
+-- and a row goes within a day of its window.
+CREATE TABLE IF NOT EXISTS app_private.limits (
+  key text PRIMARY KEY,
+  window_start bigint NOT NULL,
+  count integer NOT NULL
+);
+-- When a mail with a code last went out ('ok'), last failed ('failed'), and
+-- first failed since one went out ('failing').
+CREATE TABLE IF NOT EXISTS app_private.mail (kind text PRIMARY KEY, at bigint NOT NULL);
+`
+
 // PGMigration is the initial migration for Amplify's PostgreSQL. It assumes
 // the platform provides roles anon/authenticated and auth.uid()/auth.jwt().
 // writeState is the initial write gate ("open" or "import").
@@ -67,25 +100,9 @@ CREATE TABLE app_private.identities (
   UNIQUE (provider, app_user_id)
 );
 
--- Sign-in state of this deployment, used only by the entry function. It is not
--- migrated: people sign in again on the new write end. Only hashes of codes and
--- tokens are stored. anon and authenticated have no grant on these tables.
-CREATE TABLE app_private.otp (
-  email text PRIMARY KEY,
-  code_hash text NOT NULL,
-  expires_at bigint NOT NULL,
-  attempts integer NOT NULL,
-  sent_at bigint NOT NULL,
-  window_start bigint NOT NULL,
-  window_count integer NOT NULL
-);
-CREATE TABLE app_private.sessions (
-  token_hash text PRIMARY KEY,
-  email text NOT NULL,
-  expires_at bigint NOT NULL,
-  created_at bigint NOT NULL
-);
-
+`)
+	b.WriteString(PGSignIn)
+	b.WriteString(`
 -- The authenticated principal's app user, or NULL when unmapped or not active.
 CREATE FUNCTION app_private.current_app_user() RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -318,7 +335,7 @@ ALTER ROLE __ROLE__ LOGIN NOINHERIT PASSWORD __PASSWORD__;
 GRANT anon, authenticated TO __ROLE__;
 GRANT CONNECT ON DATABASE __DB__ TO __ROLE__;
 GRANT USAGE ON SCHEMA app_private TO __ROLE__;
-GRANT SELECT, INSERT, UPDATE, DELETE ON app_private.otp, app_private.sessions TO __ROLE__;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app_private.flows, app_private.sessions, app_private.limits, app_private.mail TO __ROLE__;
 GRANT SELECT (email, status, probe) ON app_private.app_users TO __ROLE__;
 GRANT SELECT ON app_private.meta TO __ROLE__;
 `

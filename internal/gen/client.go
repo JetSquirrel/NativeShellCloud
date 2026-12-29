@@ -75,7 +75,9 @@ func Client(app *model.App, endpoint string) string {
 		}
 		t := pascal(c.Name)
 		fmt.Fprintf(&b, "  %s: {\n", c.Name)
-		fmt.Fprintf(&b, "    list: (opts?: ListOptions): Promise<%s[]> => list<%s>('%s', opts),\n", t, t, c.Name)
+		b.WriteString("    /** The oldest records, 100 unless opts.limit says otherwise (at most 500). It does not say whether there are more: page does. */\n")
+		fmt.Fprintf(&b, "    list: (opts?: ListOptions): Promise<%s[]> => page<%s>('%s', opts).then(p => p.items),\n", t, t, c.Name)
+		fmt.Fprintf(&b, "    page: (opts?: ListOptions): Promise<ListPage<%s>> => page<%s>('%s', opts),\n", t, t, c.Name)
 		fmt.Fprintf(&b, "    create: (v: %sCreate): Promise<%s> => create<%s>('%s', v),\n", t, t, t, c.Name)
 		fmt.Fprintf(&b, "    update: (id: string, v: %sUpdate): Promise<%s> => call<%s>('PATCH', '/api/%s/' + encodeURIComponent(id), v),\n", t, t, t, c.Name)
 		fmt.Fprintf(&b, "    delete: (id: string): Promise<void> => call<unknown>('DELETE', '/api/%s/' + encodeURIComponent(id)).then(() => undefined),\n", c.Name)
@@ -164,7 +166,9 @@ function storage(name: string) {
         throw e
       }
     },
-    list: (opts?: ListOptions): Promise<CloudFile[]> => list<CloudFile>(name, opts),
+    /** The oldest files, 100 unless opts.limit says otherwise (at most 500). It does not say whether there are more: page does. */
+    list: (opts?: ListOptions): Promise<CloudFile[]> => page<CloudFile>(name, opts).then(p => p.items),
+    page: (opts?: ListOptions): Promise<ListPage<CloudFile>> => page<CloudFile>(name, opts),
     /** An address that shows the file to whoever has it, for 15 minutes. Use it for an Image or a download; do not keep it. */
     async url(id: string): Promise<string> {
       const base = endpoint
@@ -187,6 +191,7 @@ const sessionKey = (): string => endpoint === BUILT_IN ? 'nshc.session' : 'nshc.
 
 /** A failed call. code: 'network', 'unauthenticated', 'invalid_code', 'link_required',
  *  'not_member', 'invalid', 'frozen', 'moved' (location names the new entry),
+ *  'rate_limited' (too many codes asked for in the last hour),
  *  'quota_exceeded' (status 402: the app is over a limit of its plan; sign-in is kept), ... */
 export class CloudError extends Error {
   code: string
@@ -205,6 +210,8 @@ export class CloudError extends Error {
 
 export interface User { email: string }
 export interface ListOptions { after?: string; limit?: number }
+/** One page of a list, oldest first. next is the opts.after of the page that follows, null on the last one. */
+export interface ListPage<T> { items: T[]; next: string | null }
 /** Pluggable key-value store for the session token (e.g. a platform keychain/keystore wrapper).
  *  Defaults to nsh's built-in Storage. Both sync and async implementations are accepted. */
 export interface SessionStorage {
@@ -303,12 +310,12 @@ async function call<T>(method: string, path: string, body?: unknown, authed = tr
   throw new CloudError(typeof data?.error === 'string' ? data.error : 'http_' + res.status, res.status, { location: data?.location, detail: data?.detail })
 }
 
-async function list<T>(name: string, opts: ListOptions = {}): Promise<T[]> {
+async function page<T>(name: string, opts: ListOptions = {}): Promise<ListPage<T>> {
   const q: string[] = []
   if (opts.limit !== undefined) q.push('limit=' + opts.limit)
   if (opts.after !== undefined) q.push('after=' + encodeURIComponent(opts.after))
-  const r = await call<{ items: T[] }>('GET', '/api/' + name + (q.length ? '?' + q.join('&') : ''))
-  return r.items
+  const r = await call<{ items: T[]; next?: string | null }>('GET', '/api/' + name + (q.length ? '?' + q.join('&') : ''))
+  return { items: r.items, next: r.next ?? null }
 }
 
 // A create carries a request id. If the answer is lost, the same id is sent
@@ -325,17 +332,29 @@ async function create<T>(name: string, fields: unknown): Promise<T> {
   }
 }
 
+// A code works only together with the flow it was asked for in, so nobody else's
+// wrong guesses use it up. Asking again for the same address stays in the flow.
+let flow: { endpoint: string; email: string; id: string } | null = null
+const flowFor = (email: string): string | undefined =>
+  flow && flow.endpoint === endpoint && flow.email === email.trim().toLowerCase() ? flow.id : undefined
+
 export const auth = {
   /** Asks for a sign-in code by email. It resolves the same way whether or not the address is allowed. */
-  start: (email: string): Promise<void> => call<unknown>('POST', '/api/auth/start', { email }, false).then(() => undefined),
-  /** Signs in with the code from the email and keeps the session on this device. */
+  async start(email: string): Promise<void> {
+    const id = flowFor(email) ?? crypto.randomUUID()
+    flow = { endpoint, email: email.trim().toLowerCase(), id }
+    await call<unknown>('POST', '/api/auth/start', { email, flow: id }, false)
+  },
+  /** Signs in with the code from the email and keeps the session on this device. The code is good in the
+   *  run of the app that asked for it: after a restart, call start again. */
   async verify(email: string, code: string): Promise<User> {
     const to = endpoint
     const targetStore = store
-    const s = await call<Session>('POST', '/api/auth/verify', { email, code }, false)
+    const s = await call<Session>('POST', '/api/auth/verify', { email, code, flow: flowFor(email) }, false)
     if (to !== endpoint || targetStore !== store) throw new CloudError('unauthenticated', 401) // configured meanwhile: this session belongs elsewhere
     epoch++
     session = s
+    flow = null
     await store.setItem(sessionKey(), JSON.stringify(s))
     return { email: s.email }
   },

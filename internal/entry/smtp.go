@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"time"
@@ -96,6 +97,12 @@ func SMTPMailer(rawURL, from, appName string) (Mailer, error) {
 			return err
 		}
 		if err := c.Rcpt(to); err != nil {
+			// 5.1.x is about the address (RFC 3463); anything else, such as a
+			// relay that is refused, would meet every address.
+			var te *textproto.Error
+			if errors.As(err, &te) && te.Code/100 == 5 && strings.HasPrefix(te.Msg, "5.1.") {
+				return errors.Join(ErrRecipient, err)
+			}
 			return err
 		}
 		w, err := c.Data()

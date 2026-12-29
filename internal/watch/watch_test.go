@@ -27,13 +27,16 @@ func TestProbe(t *testing.T) {
 		name, state string
 		me, home    int
 		site, ok    bool
-		want        string
+		mail, want  string
 	}{
-		{"up", "open", 401, 200, true, true, ""},
-		{"no site to look at", "open", 401, 404, false, true, ""},
-		{"writes refused", "frozen", 401, 200, true, false, "write state frozen"},
-		{"anyone is let in", "open", 200, 200, true, false, "want 401"},
-		{"home page gone", "open", 401, 404, true, false, "GET / answered HTTP 404"},
+		{"up", "open", 401, 200, true, true, `{"state":"ok"}`, ""},
+		{"an entry that says nothing of mail", "open", 401, 200, true, true, "", ""},
+		{"no mail set up", "open", 401, 200, true, true, `{"state":"not_configured"}`, ""},
+		{"mail fails", "open", 401, 200, true, false, `{"state":"failing","since":1798416000000}`, "sign-in codes are mailed: mail has failed since 2026-12-28T00:00:00.000Z"},
+		{"no site to look at", "open", 401, 404, false, true, "", ""},
+		{"writes refused", "frozen", 401, 200, true, false, "", "write state frozen"},
+		{"anyone is let in", "open", 200, 200, true, false, "", "want 401"},
+		{"home page gone", "open", 401, 404, true, false, "", "GET / answered HTTP 404"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -43,7 +46,11 @@ func TestProbe(t *testing.T) {
 				}
 				switch r.URL.Path {
 				case "/api/health":
-					fmt.Fprintf(w, `{"ok":true,"write_state":%q}`, tc.state)
+					health := fmt.Sprintf(`{"ok":true,"write_state":%q`, tc.state)
+					if tc.mail != "" {
+						health += `,"mail":` + tc.mail
+					}
+					fmt.Fprint(w, health+"}")
 				case "/api/auth/me":
 					w.WriteHeader(tc.me)
 					fmt.Fprint(w, `{"error":"unauthenticated"}`)

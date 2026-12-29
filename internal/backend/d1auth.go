@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 
 	"nshc/internal/model"
@@ -23,6 +24,10 @@ func OpenD1Run(app *model.App, path string) (*D1Run, error) {
 	}
 	return &D1Run{d}, nil
 }
+
+// limitsKept is how long a count of requests is kept, in ms: longer than any
+// window it is for.
+const limitsKept = 24 * 60 * 60 * 1000
 
 func normEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
@@ -52,33 +57,68 @@ func (d *D1Run) CanSignIn(ctx context.Context, email string) (bool, error) {
 	return ok, err
 }
 
-func (d *D1Run) IssueCode(ctx context.Context, email, codeHash string, now, ttl, gap int64, hourly int) (bool, error) {
-	email = normEmail(email)
-	if email == "" {
-		return false, nil
+func (d *D1Run) Take(ctx context.Context, key string, now, window int64, max int) (bool, error) {
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM _nshc_limits WHERE window_start <= ?`, now-limitsKept); err != nil {
+		return false, err
 	}
-	res, err := d.db.ExecContext(ctx, `INSERT INTO _nshc_otp AS o (email, code_hash, expires_at, attempts, sent_at, window_start, window_count)
-VALUES (?1, ?2, ?3, 0, ?4, ?4, 1)
-ON CONFLICT (email) DO UPDATE SET code_hash = ?2, expires_at = ?3, attempts = 0, sent_at = ?4,
-  window_start = CASE WHEN ?4 - o.window_start >= 3600000 THEN ?4 ELSE o.window_start END,
-  window_count = CASE WHEN ?4 - o.window_start >= 3600000 THEN 1 ELSE o.window_count + 1 END
-WHERE ?4 - o.sent_at >= ?5 AND (?4 - o.window_start >= 3600000 OR o.window_count < ?6)`, email, codeHash, now+ttl, now, gap, hourly)
+	res, err := d.db.ExecContext(ctx, `INSERT INTO _nshc_limits AS l (key, window_start, count) VALUES (?1, ?2, 1)
+ON CONFLICT (key) DO UPDATE SET
+  count = CASE WHEN ?2 - l.window_start >= ?3 THEN 1 ELSE l.count + 1 END,
+  window_start = CASE WHEN ?2 - l.window_start >= ?3 THEN ?2 ELSE l.window_start END
+WHERE ?2 - l.window_start >= ?3 OR l.count < ?4`, key, now, window, max)
 	return changed(res, err)
 }
 
-func (d *D1Run) UseCode(ctx context.Context, email, codeHash string, now int64, maxAttempts int) (bool, error) {
+func (d *D1Run) Release(ctx context.Context, keys ...string) error {
+	for _, k := range keys {
+		if _, err := d.db.ExecContext(ctx, `DELETE FROM _nshc_limits WHERE key = ?`, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *D1Run) IssueCode(ctx context.Context, flow, email, codeHash string, now, ttl, gap int64) (bool, error) {
 	email = normEmail(email)
 	if email == "" {
 		return false, nil
 	}
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM _nshc_flows WHERE expires_at <= ?`, now); err != nil {
+		return false, err
+	}
+	res, err := d.db.ExecContext(ctx, `INSERT INTO _nshc_flows AS f (id, email, code_hash, expires_at, attempts, sent_at)
+VALUES (?1, ?2, ?3, ?4, 0, ?5)
+ON CONFLICT (id) DO UPDATE SET code_hash = ?3, expires_at = ?4, attempts = 0, sent_at = ?5
+WHERE ?5 - f.sent_at >= ?6`, flow, email, codeHash, now+ttl, now, gap)
+	return changed(res, err)
+}
+
+func (d *D1Run) UseCode(ctx context.Context, flow, codeHash string, now int64, maxAttempts int) (bool, error) {
 	// Count the attempt first, so parallel guesses cannot exceed the limit.
-	res, err := d.db.ExecContext(ctx, `UPDATE _nshc_otp SET attempts = attempts + 1 WHERE email = ? AND expires_at > ? AND attempts < ?`, email, now, maxAttempts)
+	res, err := d.db.ExecContext(ctx, `UPDATE _nshc_flows SET attempts = attempts + 1 WHERE id = ? AND expires_at > ? AND attempts < ?`, flow, now, maxAttempts)
 	if ok, err := changed(res, err); !ok {
 		return false, err
 	}
 	// Deleting the matching row is the check: one code signs in once.
-	res, err = d.db.ExecContext(ctx, `DELETE FROM _nshc_otp WHERE email = ? AND code_hash = ? AND expires_at > ?`, email, codeHash, now)
+	res, err = d.db.ExecContext(ctx, `DELETE FROM _nshc_flows WHERE id = ? AND code_hash = ? AND expires_at > ?`, flow, codeHash, now)
 	return changed(res, err)
+}
+
+func (d *D1Run) RecordMail(ctx context.Context, ok bool, now int64) error {
+	const set = `INSERT INTO _nshc_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO `
+	at := strconv.FormatInt(now, 10)
+	if ok {
+		if _, err := d.db.ExecContext(ctx, set+`UPDATE SET value = ?2`, "mail_ok_at", at); err != nil {
+			return err
+		}
+		_, err := d.db.ExecContext(ctx, `DELETE FROM _nshc_meta WHERE key = 'mail_failing_since'`)
+		return err
+	}
+	if _, err := d.db.ExecContext(ctx, set+`UPDATE SET value = ?2`, "mail_failed_at", at); err != nil {
+		return err
+	}
+	_, err := d.db.ExecContext(ctx, set+`NOTHING`, "mail_failing_since", at)
+	return err
 }
 
 func (d *D1Run) CreateSession(ctx context.Context, tokenHash, email string, now, ttl int64) error {

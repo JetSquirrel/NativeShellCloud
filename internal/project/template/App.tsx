@@ -1,4 +1,4 @@
-import { mount, signal, Text, View } from "nsh";
+import { List, mount, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { auth, CloudError, db, type Todos, type User } from "./generated/cloud";
 
@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   frozen: "正在迁移，暂时只能查看",
   moved: "应用已迁到新地址，请更新后再试",
   quota_exceeded: "已超出用量上限，请联系应用管理员",
+  rate_limited: "请求验证码太频繁，请一小时后再试",
   mail_not_configured: "服务端还没有配置发信",
 };
 
@@ -46,8 +47,17 @@ function App() {
     }
   }
 
+  // Every page, because the server lists the oldest first; shown newest first,
+  // so a todo just added is in sight.
   const reload = async () => {
-    todos.set(await db.todos.list());
+    const all: Todos[] = [];
+    let after: string | undefined;
+    do {
+      const page = await db.todos.page({ limit: 500, after });
+      all.push(...page.items);
+      after = page.next ?? undefined;
+    } while (after);
+    todos.set(all.reverse());
     loaded.set(true);
   };
 
@@ -135,17 +145,19 @@ function App() {
           </View>
           {!loaded() && busy() ? <Text testID="loading" class="text-muted-foreground">正在加载…</Text> : null}
           {loaded() && todos().length === 0 ? <Text class="text-muted-foreground">还没有待办</Text> : null}
-          {todos().map((t) => (
-            <View class="flex-row items-center gap-3 py-2">
-              <Button testID={"toggle:" + t.title} role="checkbox" onPress={() => toggle(t)}>
-                <Text class="text-lg text-foreground">{t.done ? "☑" : "☐"}</Text>
-              </Button>
-              <Text class={"flex-1 text-base " + (t.done ? "text-muted-foreground line-through" : "text-foreground")}>{t.title}</Text>
-              <Button testID={"delete:" + t.title} onPress={() => remove(t)}>
-                <Text class="text-sm text-destructive">删除</Text>
-              </Button>
-            </View>
-          ))}
+          <List testID="todos" class="flex-1" each={todos()} keyExtractor={(t) => t.id}>
+            {(t) => (
+              <View class="flex-row items-center gap-3 py-2">
+                <Button testID={"toggle:" + t().title} role="checkbox" onPress={() => toggle(t())}>
+                  <Text class="text-lg text-foreground">{t().done ? "☑" : "☐"}</Text>
+                </Button>
+                <Text class={"flex-1 text-base " + (t().done ? "text-muted-foreground line-through" : "text-foreground")}>{t().title}</Text>
+                <Button testID={"delete:" + t().title} onPress={() => remove(t())}>
+                  <Text class="text-sm text-destructive">删除</Text>
+                </Button>
+              </View>
+            )}
+          </List>
         </View>
       )}
     </View>
