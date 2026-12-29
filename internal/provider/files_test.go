@@ -37,7 +37,8 @@ func TestR2Bucket(t *testing.T) {
 	s3, _, stop := s3test.Start("auto", awssdk.Credentials{AccessKeyID: "token-id", SecretAccessKey: hex.EncodeToString(sum[:])})
 	defer stop()
 	old := r2Endpoint
-	r2Endpoint = strings.TrimSuffix(s3.Endpoint, "/bkt") + "/%s"
+	// The account is in R2's hostname, not in its path: it is dropped here.
+	r2Endpoint = strings.TrimSuffix(s3.Endpoint, "/bkt") + "%.0s"
 	defer func() { r2Endpoint = old }()
 
 	made := false
