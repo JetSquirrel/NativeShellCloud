@@ -1,0 +1,30 @@
+{
+  "id": "com.example.notes",
+  "version": "1.3.0",
+  "notes": "Build 13\n",
+  "localizedNotes": {
+    "zh": {
+      "url": "notes.zh.md",
+      "sha256": "2c6670d8ddb400014741e62ba0679797949e466b153d858bbc32b4de504c967c"
+    }
+  },
+  "platforms": {},
+  "package": {
+    "version": "1.3.0",
+    "build": 13,
+    "url": "com.example.notes-13.nshpkg",
+    "sha256": "45dd510bf7a575913985fdb3b378243be7ffc592fb0ce4ae363787d3d29c0c3a",
+    "size": 2785,
+    "minRuntime": "0.11.0",
+    "deltas": [
+      {
+        "from": "1.2.0",
+        "base": "3524f4816efa5f3b7373677e108e191d84d761c04d8477c77f276e4061908d03",
+        "url": "com.example.notes-13.nshpkg.from-12-3524f4816efa.nshpatch",
+        "sha256": "bd43a6449123c15ff3e630e60780b5fa0eff1d59d67030cf93eebb0faa2a685f",
+        "size": 221,
+        "result": "971fe36c9da57abb4ec618a17a1da721d707a999b22911b4e4ba115cc0446186"
+      }
+    ]
+  }
+}

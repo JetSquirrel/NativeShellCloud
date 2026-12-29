@@ -253,10 +253,13 @@ func (p cf) SwitchRoute(ctx context.Context, s *Project, t *project.Target) erro
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || strings.HasSuffix(u.Hostname(), ".workers.dev") {
 		return ErrNotBuiltIn // no public address of the operator's to point
 	}
-	host := u.Hostname()
-	account := s.Creds.Lookup(t.Name, KeyCFAccount)
-	api := cfAPI{origin: p.config(s.Creds, t.Name, "").Origin(), token: s.Creds.Lookup(t.Name, KeyCFToken)}
+	api, account := p.api(s, t)
+	return attachDomain(ctx, api, account, u.Hostname(), workerName(s, t), true, s.Confirm)
+}
 
+// attachDomain makes host a custom domain of the Worker name. One that is
+// another Worker's moves over with takeOver, and is left alone without.
+func attachDomain(ctx context.Context, api cfAPI, account, host, name string, takeOver bool, confirm func(string) bool) error {
 	// The zone is the longest suffix of the hostname the account has.
 	var zoneID string
 	labels := strings.Split(host, ".")
@@ -281,12 +284,14 @@ func (p cf) SwitchRoute(ctx context.Context, s *Project, t *project.Target) erro
 	if err := api.call(ctx, "GET", "/accounts/"+account+"/workers/domains?hostname="+url.QueryEscape(host), nil, &domains); err != nil {
 		return err
 	}
-	name := workerName(s, t)
 	attached := false
 	for _, d := range domains {
 		if d.Hostname == host {
 			if d.Service == name {
 				return nil // already there
+			}
+			if !takeOver {
+				return fmt.Errorf("%s is the address of Worker %s; it was left alone. Choose a hostname of its own", host, d.Service)
 			}
 			attached = true
 		}
@@ -326,7 +331,7 @@ func (p cf) SwitchRoute(ctx context.Context, s *Project, t *project.Target) erro
 				}
 				question = fmt.Sprintf("%s has %d DNS records (%s). Delete them and point %s at Worker %s?", host, len(conflicts), strings.Join(parts, ", "), host, name)
 			}
-			if s.Confirm == nil || !s.Confirm(question) {
+			if confirm == nil || !confirm(question) {
 				r := conflicts[0]
 				return fmt.Errorf("%s still has a %s record pointing to %s; it was left alone", host, r.Type, r.Content)
 			}
@@ -337,7 +342,7 @@ func (p cf) SwitchRoute(ctx context.Context, s *Project, t *project.Target) erro
 			}
 		}
 	}
-	err = api.call(ctx, "PUT", "/accounts/"+account+"/workers/domains", map[string]any{
+	err := api.call(ctx, "PUT", "/accounts/"+account+"/workers/domains", map[string]any{
 		"hostname": host, "service": name, "zone_id": zoneID, "environment": "production", "override_existing_origin": true,
 	}, nil)
 	if err != nil {

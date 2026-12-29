@@ -126,6 +126,19 @@ local `nsh --version`) directly from GitHub Releases with SHA-256 verification, 
 next to the device, so no entry is deployed and the sign-in code never leaves that machine; a phone reaches it
 through `adb reverse`. `--here` keeps every device on this machine.
 
+## Update the installed app
+
+The package registry gives new code to the copies of an nsh app that are already installed, from an R2 bucket and a
+Worker in your own Cloudflare account. nsh signs the packages and the app checks them; nshc never sees a signing key.
+
+```
+nshc deploy --package-origin https://updates.example.com   # once: make the registry, and updates.ts, which asks it
+nshc package push dist                                     # put in what nsh publish and nsh update-manifest made
+nshc deploy --package 13                                   # deploy the backend, then give build 13 to every installed app
+```
+
+[docs/packages.md](docs/packages.md) has the keys, the checks and what it does not do.
+
 ## Is the app up
 
 `nshc watch` looks at the app from outside: the backend answers and takes writes, it refuses a caller without a

@@ -14,8 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/credentials"
-
 	"nshc/internal/files"
 	"nshc/internal/project"
 )
@@ -194,22 +192,14 @@ func OpenFiles(ctx context.Context, s *Project, t *project.Target) (files.Store,
 	return nil, fmt.Errorf("%s: unknown place for files %q", t.Name, t.Files)
 }
 
-// openR2 reaches a bucket through R2's S3 API, with what Cloudflare derives
-// from an API token for it: the token's id, and the SHA-256 of the token
-// (https://developers.cloudflare.com/r2/api/tokens/).
+// openR2 reaches a bucket through R2's S3 API.
 func openR2(ctx context.Context, s *Project, t *project.Target, bucket string) (files.Store, error) {
 	api, account := cf{}.api(s, t)
-	var tok struct{ ID string }
-	if err := api.call(ctx, "GET", "/user/tokens/verify", nil, &tok); err != nil {
-		if err2 := api.call(ctx, "GET", "/accounts/"+account+"/tokens/verify", nil, &tok); err2 != nil {
-			return nil, errors.Join(err, err2)
-		}
+	creds, err := r2Creds(ctx, api, account)
+	if err != nil {
+		return nil, err
 	}
-	sum := sha256.Sum256([]byte(api.token))
-	return &files.S3{
-		Endpoint: fmt.Sprintf(r2Endpoint, account) + "/" + bucket, Region: "auto",
-		Creds: credentials.NewStaticCredentialsProvider(tok.ID, hex.EncodeToString(sum[:]), ""),
-	}, nil
+	return &files.S3{Endpoint: fmt.Sprintf(r2Endpoint, account) + "/" + bucket, Region: "auto", Creds: creds}, nil
 }
 
 var r2Endpoint = "https://%s.r2.cloudflarestorage.com" // tests point it elsewhere

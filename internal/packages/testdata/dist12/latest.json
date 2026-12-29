@@ -1,0 +1,20 @@
+{
+  "id": "com.example.notes",
+  "version": "1.2.0",
+  "notes": "Build 12\n",
+  "localizedNotes": {
+    "zh": {
+      "url": "notes.zh.md",
+      "sha256": "6059fbcf801ad487e53ed80fcb574fcfb558567be4c14b3a2b99b26bdeb3d234"
+    }
+  },
+  "platforms": {},
+  "package": {
+    "version": "1.2.0",
+    "build": 12,
+    "url": "com.example.notes-12.nshpkg",
+    "sha256": "6d433a41b2cb9e31e7b2a6fc8efaa6af109479bda7ae2cce46ff808ce07a852f",
+    "size": 2784,
+    "minRuntime": "0.11.0"
+  }
+}

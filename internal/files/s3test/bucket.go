@@ -43,7 +43,7 @@ func New() (*files.S3, *Bucket, func()) {
 
 // Start is New in region, for the holder of c.
 func Start(region string, c aws.Credentials) (*files.S3, *Bucket, func()) {
-	b := &Bucket{creds: c, region: region, m: map[string][]byte{}, types: map[string]string{}}
+	b := &Bucket{creds: c, region: region, m: map[string][]byte{}, types: map[string]string{}, at: map[string]time.Time{}}
 	at := time.Now()
 	b.now = func() time.Time { return at }
 	srv := httptest.NewServer(b)
@@ -59,13 +59,41 @@ type Bucket struct {
 	// Unlisted makes a missing key answer 403, as S3 does to a signer that
 	// may not list the bucket: the entry's role on AWS.
 	Unlisted bool
-	region   string
-	creds    aws.Credentials
-	now      func() time.Time
-	mu       sync.Mutex
-	m        map[string][]byte
-	types    map[string]string
-	pages    int
+	// Unconditional makes it ignore If-Match and If-None-Match, as some
+	// services that speak the S3 API do.
+	Unconditional bool
+	// Fail, when set, is asked before each request is served, with its method
+	// and key, and after it. A status other than 0 is the answer then: before,
+	// the request does nothing; after, it was done and the answer got lost.
+	Fail   func(method, key string, after bool) int
+	region string
+	creds  aws.Credentials
+	now    func() time.Time
+	mu     sync.Mutex
+	m      map[string][]byte
+	types  map[string]string
+	at     map[string]time.Time
+	ahead  time.Duration
+	pages  int
+}
+
+// Pass lets time go by for the service.
+func (b *Bucket) Pass(d time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ahead += d
+}
+
+// Get returns the object at key as it is stored, nil when there is none.
+func (b *Bucket) Get(key string) []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.m[key]
+}
+
+func etag(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 // Pages is how many pages of a list were read.
@@ -97,7 +125,12 @@ func (b *Bucket) signed(r *http.Request) bool {
 	}
 	u := *r.URL
 	u.Scheme, u.Host = "http", r.Host
-	at := b.now()
+	// The time the request says it was signed at: a client may have a clock
+	// of its own.
+	at, err := time.Parse("20060102T150405Z", r.Header.Get("X-Amz-Date"))
+	if err != nil {
+		at = b.now()
+	}
 	if pre {
 		at, _ = time.Parse("20060102T150405Z", q.Get("X-Amz-Date"))
 		for _, k := range []string{"X-Amz-Algorithm", "X-Amz-Credential", "X-Amz-Date", "X-Amz-SignedHeaders", "X-Amz-Signature", "X-Amz-Security-Token"} {
@@ -135,13 +168,34 @@ func (b *Bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.refuse(w, 403, "SignatureDoesNotMatch")
 		return
 	}
-	// The key is <storage>/<id>; whatever is before it is the bucket.
-	key := ""
-	if f := strings.Split(r.URL.Path, "/"); f[len(f)-1] != "" {
-		key = strings.Join(f[len(f)-2:], "/")
-	}
+	// The path is /<bucket>/<key>.
+	_, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	body, _ := io.ReadAll(r.Body)
+	if b.Fail != nil {
+		if code := b.Fail(r.Method, key, false); code != 0 {
+			b.refuse(w, code, "InternalError")
+			return
+		}
+		rec := httptest.NewRecorder()
+		b.serve(rec, r, key, body)
+		if code := b.Fail(r.Method, key, true); code != 0 {
+			b.refuse(w, code, "InternalError")
+			return
+		}
+		for k, v := range rec.Header() {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+		return
+	}
+	b.serve(w, r, key, body)
+}
+
+func (b *Bucket) serve(w http.ResponseWriter, r *http.Request, key string, body []byte) {
 	have, ok := b.m[key]
+	now := b.now().Add(b.ahead).UTC()
+	w.Header().Set("Date", now.Format(http.TimeFormat))
 	switch {
 	case r.Method == "PUT":
 		sum := sha256.Sum256(body)
@@ -150,10 +204,15 @@ func (b *Bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			b.refuse(w, 400, "XAmzContentSHA256Mismatch")
 		} else if d := r.Header.Get(hdrSHA); d != "" && d != b64(got) {
 			b.refuse(w, 400, "BadDigest")
-		} else if ok && r.Header.Get("If-None-Match") == "*" {
+		} else if ok && r.Header.Get("If-None-Match") == "*" && !b.Unconditional {
+			b.refuse(w, 412, "PreconditionFailed")
+		} else if m := r.Header.Get("If-Match"); m != "" && !ok && !b.Unconditional {
+			b.refuse(w, 404, "NoSuchKey")
+		} else if m != "" && m != etag(have) && !b.Unconditional {
 			b.refuse(w, 412, "PreconditionFailed")
 		} else {
-			b.m[key], b.types[key] = body, r.Header.Get("Content-Type")
+			b.m[key], b.types[key], b.at[key] = body, r.Header.Get("Content-Type"), now
+			w.Header().Set("ETag", etag(body))
 		}
 	case r.Method == "GET" && key == "":
 		keys := []string{}
@@ -186,6 +245,7 @@ func (b *Bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.Header().Set("Content-Type", b.types[key])
 		w.Header().Set("Content-Disposition", r.URL.Query().Get("response-content-disposition"))
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(have))
+		w.Header().Set("ETag", etag(have))
+		http.ServeContent(w, r, "", b.at[key], bytes.NewReader(have))
 	}
 }

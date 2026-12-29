@@ -83,6 +83,15 @@ Main path:
                                         "preview" when there is none. nshc destroy <target> removes it
   nshc migrate --to aws|cf|docker
                                         move users, data and files; source stays writable until verified
+  nshc deploy --package-origin https://updates.example.com
+                                        also set up the package registry, which gives installed apps new
+                                        code without a new install: a private R2 bucket and a Worker in
+                                        your account, for all your apps. Writes updates.ts, with which
+                                        the app asks for updates at that address
+  nshc package push <dist> [--dry-run]  put a signed package into it, for nobody yet. nsh publish and nsh
+                                        update-manifest make <dist>; no signing key comes near nshc
+  nshc package list                     the builds it has, and the one that apps are given
+  nshc deploy --package <build>         deploy the backend, then give that build to every installed app
 
 Also:
   nshc check [--targets cf,aws]         compile cloud.ts and list missing capabilities
@@ -196,6 +205,8 @@ func main() {
 		err = cmdSetup(ctx, args[1:])
 	case "status":
 		err = cmdStatus(ctx, dir, args[1:])
+	case "package":
+		err = cmdPackage(ctx, dir, args[1:])
 	case "destroy":
 		err = cmdDestroy(ctx, dir, args[1:])
 	case "api":
@@ -506,6 +517,8 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 	entry := fs.String("entry", "", "origin of the deployed entry of the target this command creates")
 	preview := fs.String("preview", "", "deploy a preview with this label, not the write end (default label: the git branch)")
 	mf := fs.String("members-file", "", "")
+	pkgOrigin := fs.String("package-origin", "", "set up the package registry at this address")
+	pkgBuild := fs.Int64("package", 0, "then give this build of the registry to every installed app")
 	pos, err := parse(fs, previewArgs(args))
 	if err != nil {
 		return err
@@ -520,6 +533,27 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 		// An unset variable in a script must not turn a preview into a
 		// deploy of the write end.
 		return errors.New("--preview was given an empty label; nothing was deployed")
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	switch {
+	case given["package"] && *pkgBuild < 1:
+		return errors.New("--package takes the number of a build, as `nshc package list` shows it; nothing was deployed")
+	case given["package-origin"] && *pkgOrigin == "":
+		return errors.New("--package-origin was given an empty address; nothing was deployed")
+	case asPreview && (given["package"] || given["package-origin"]):
+		return errors.New("a preview has no installed apps: --package and --package-origin go with a deploy of the write end; nothing was deployed")
+	}
+	pkg, err := planPackage(dir, *pkgOrigin, *pkgBuild, *yes)
+	if err != nil {
+		return err
+	}
+	if pkg != nil && !project.HasCloud(dir) {
+		// An app whose backend is not nshc's, or that has none.
+		if err := pkg.check(ctx, true, nil); err != nil {
+			return err
+		}
+		return pkg.run(ctx, nil)
 	}
 	e, err := migrate.NewEnv(dir, *mf)
 	if err != nil {
@@ -560,7 +594,19 @@ func cmdDeploy(ctx context.Context, dir string, args []string) error {
 	} else {
 		*target = resolve(e, *target, e.S.ActiveTarget())
 	}
-	return e.Deploy(ctx, *target)
+	if pkg != nil {
+		prov, err := provider.Get(*target)
+		if err != nil {
+			return err
+		}
+		if err := pkg.check(ctx, prov.Real(e.Creds), e.P.App); err != nil {
+			return err
+		}
+	}
+	if err := e.Deploy(ctx, *target); err != nil {
+		return err
+	}
+	return pkg.run(ctx, e.P.App)
 }
 
 // previewArgs lets --preview stand alone: where no label follows it, it is

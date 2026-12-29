@@ -1,0 +1,15 @@
+{
+  "name": "notes",
+  "id": "com.example.notes",
+  "version": "1.3.0",
+  "build": 13,
+  "updater": {
+    "publicKey": "1fqpjctsBRnoPir+uRTd0CZ1AoFX2J/EwOPXsgwsA/Y=",
+    "packages": {
+      "roots": [
+        "g9fRx0ZaPIJ3/x7Sd7dEE0nunnfI/J5RxUzJ++0jodE="
+      ],
+      "source": "runtime"
+    }
+  }
+}
