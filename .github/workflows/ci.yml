@@ -69,8 +69,6 @@ jobs:
           grep -E '^\s*--- SKIP' test.log || echo "  none"
       - name: Round trip on the local stand-ins
         run: make demo
-      - name: Website builds
-        run: node website/build.mjs && test -f website/dist/index.html && test -f website/dist/zh-CN/index.html && test -f website/dist/404.html && test -f website/dist/assets/site.css && test -f website/dist/assets/site.js && test -f website/dist/assets/favicon.svg
 
   windows:
     runs-on: windows-latest
@@ -90,5 +88,3 @@ jobs:
         env:
           NSHC_SKIP_PG: "1"
         run: go test -count=1 ./...
-      - name: Website builds
-        run: node website/build.mjs

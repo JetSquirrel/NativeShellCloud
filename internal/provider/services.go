@@ -166,8 +166,8 @@ func databases(code func(string) string) []string {
 	return out
 }
 
-// ServicesJSON is Services as the file website/services.json, from which the
-// site's docs take the product behind each feature.
+// ServicesJSON is Services as the website's services.json (`nshc services --json`),
+// from which the site's docs take the product behind each feature.
 func ServicesJSON() (string, error) {
 	b, err := json.MarshalIndent(Services(), "", "  ")
 	return string(b) + "\n", err

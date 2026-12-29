@@ -1,9 +1,0 @@
-{
-  "version": 1,
-  "members": [
-    {
-      "email": "owner@example.com",
-      "role": "owner"
-    }
-  ]
-}

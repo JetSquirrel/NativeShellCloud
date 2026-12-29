@@ -201,7 +201,7 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 | [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
 | [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
 | [docs/license.zh-CN.md](docs/license.zh-CN.md) | The license in Chinese, for reference only |
-| [website/](website/) | The website, in English and Chinese: `make site` builds and serves it. It is an nshc project and is deployed with `nshc deploy` |
+| [NativeShellCloud/website](https://github.com/NativeShellCloud/website) | The website, <https://nativeshell.cloud>, in English and Chinese. It is an nshc project and is deployed with `nshc deploy`. A repository of its own since 2026-12-30 |
 
 ## Layout
 

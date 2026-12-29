@@ -187,12 +187,14 @@ Most of these are what a hosted service would take over; see [paas.md](paas.md).
 
 ## The site of this project, deployed with nshc
 
-`website/` is an nshc project with nothing but a site (`website/cloud.ts`). It was deployed on 2026-12-23 with:
+The website is an nshc project with nothing but a site (`cloud.ts`). It was the `website/` directory of this
+repository until 2026-12-30 and is now [NativeShellCloud/website](https://github.com/NativeShellCloud/website). It was
+deployed on 2026-12-23 with, in its directory:
 
 ```sh
-node website/build.mjs
-NSHC_CF_REMOTE=1 nshc -C website gen --endpoint https://<hostname>
-NSHC_CF_REMOTE=1 nshc -C website deploy --target cf
+node build.mjs
+NSHC_CF_REMOTE=1 nshc gen --endpoint https://<hostname>
+NSHC_CF_REMOTE=1 nshc deploy --target cf
 ```
 
 One command created the D1 database, uploaded the Worker with the 6 files, waited until the Worker answered
