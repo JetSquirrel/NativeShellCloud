@@ -1,4 +1,4 @@
-<img src="website/assets/favicon.svg" width="88" alt="">
+<img src="docs/logo.png" width="150" alt="">
 
 # Native Shell Cloud
 
