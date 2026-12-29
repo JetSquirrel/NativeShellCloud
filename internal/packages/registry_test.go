@@ -73,7 +73,7 @@ func TestReadRefusesWhatAnAppWould(t *testing.T) {
 		},
 		"not the contents of a .pub": func(_ string, app *App) { app.Updater.PublicKey = "nonsense" },
 		"not the file that":          func(dir string, _ *App) { edit(dir, pkg, func(s string) string { return s + "x" }) },
-		"no such file":               func(dir string, _ *App) { os.Remove(filepath.Join(dir, "notes.zh.md")) },
+		"which is not in":            func(dir string, _ *App) { os.Remove(filepath.Join(dir, "notes.zh.md")) },
 		"is a signing key": func(dir string, _ *App) {
 			_ = os.MkdirAll(filepath.Join(dir, "keys"), 0o755)
 			_ = os.WriteFile(filepath.Join(dir, "keys", "update.secret"), nil, 0o600)

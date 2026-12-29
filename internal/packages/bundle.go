@@ -215,7 +215,9 @@ func Read(ctx context.Context, app *App, dir string, verify Verifier) (*Bundle, 
 			return nil, fmt.Errorf("%s names %q, which is not a file next to it; write it without --base-url", manifestFile, r.URL)
 		}
 		c, err := add(r.URL)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%s names %s, which is not in %s", manifestFile, r.URL, dir)
+		} else if err != nil {
 			return nil, err
 		}
 		if hash(c) != strings.ToLower(r.SHA256) || r.Size != nil && *r.Size != int64(len(c)) {
