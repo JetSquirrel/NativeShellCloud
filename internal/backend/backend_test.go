@@ -184,7 +184,7 @@ func TestRLSDirectAttacks(t *testing.T) {
 }
 
 // Email may consume an invite, never attach to a user who already has an
-// identity elsewhere (RFC §05 member lifecycle).
+// identity elsewhere.
 func TestFirstBindNeverAttachesToExistingUser(t *testing.T) {
 	ctx := context.Background()
 	d, err := OpenD1Local(todoApp(t), filepath.Join(t.TempDir(), "d1.sqlite"))

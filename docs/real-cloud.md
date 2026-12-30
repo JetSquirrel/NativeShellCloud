@@ -1,8 +1,8 @@
 # Running on real clouds
 
-By default every target is a local stand-in and no cloud account is touched. This page is how the same commands
-were run against a real Cloudflare account and a real AWS account. It is POC-grade: read "Not production" at the end
-before using it for anything you care about. What was measured is in [verification.md](verification.md).
+By default every target is a local stand-in and no cloud account is touched. This page is how to run the same
+commands against a real Cloudflare account and a real AWS account. Read [Limits](#limits) before you use it for
+anything you care about.
 
 ## Switches
 
@@ -173,7 +173,7 @@ Found by running, on 2026-12-22. Check again before relying on them.
 - **RDS**: the master user is not a superuser, and TLS must be verified against the RDS CA bundle, which the
   function has to carry with it.
 
-## Not production
+## Limits
 
 - The database URL sits in the function's environment, and the RDS instance nshc creates accepts connections from the internet (its security group opens 5432 to every address; a Lambda outside a VPC has no fixed address to allow). Password and verified TLS are all that guard it.
 - The instance's admin URL, with the master password, is in the project's `.nshc/aws-pg.url` on the machine that created it, and nowhere else.
@@ -182,8 +182,8 @@ Found by running, on 2026-12-22. Check again before relying on them.
 - Tokens are kept in nsh `Storage`, which is not the system keychain.
 - The largest migration to a real account so far is 10000 records, from the local stand-in to DynamoDB: 1 min 56 s, about 75 s of it without writes. To D1 it is 2000 records; an import is one request there, and whether a larger one is refused or times out was not measured.
 - DNS timing was watched from one machine.
-
-Most of these are what a hosted service would take over; see [paas.md](paas.md).
+- Not tried: moving an app that has real users, the installers `nsh package` makes for Android, Windows and Linux, an
+  app on an iPhone, and the policy `nshc setup aws --policy` prints as the only permissions of an identity.
 
 ## The site of this project, deployed with nshc
 

@@ -47,7 +47,7 @@ type Options struct {
 	CheckTimeout time.Duration
 	// KeepSessions copies the source's unexpired sessions to the target just
 	// before the switch, so whoever is signed in stays signed in. Off unless
-	// asked for: RFC §05 says sessions are not copied.
+	// asked for: by default everyone signs in again.
 	KeepSessions bool
 }
 

@@ -5,7 +5,7 @@ import (
 	"sort"
 )
 
-// Capability names follow the RFC (§04).
+// Capability names: what a model needs and what a kind of target offers.
 const (
 	CapEmailOTP = "auth.email_otp"
 	CapSignup   = "auth.signup"         // an address in no members file may join by signing in

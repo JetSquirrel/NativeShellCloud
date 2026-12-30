@@ -1,6 +1,9 @@
-// Package migrate implements deploy and the RFC §06 migration protocol
-// (docs/rfc.md) against the backends. It names no cloud: what differs between
-// kinds of target is behind internal/provider.
+// Package migrate implements deploy and the migration protocol against the
+// backends: Plan, Prepare, Freeze, Copy, Verify, Switch, Retain. At most one
+// end takes writes at any time. The write state in each database decides, not
+// the local record of it, and once the target may have taken writes the source
+// is never reopened. It names no cloud: what differs between kinds of target
+// is behind internal/provider.
 package migrate
 
 import (
@@ -56,7 +59,7 @@ func NewEnv(dir, membersPath string) (*Env, error) {
 
 func (e *Env) printf(f string, a ...any) { fmt.Fprintf(e.Out, f, a...) }
 
-// row prints an aligned "Label  value" line like the RFC transcripts.
+// row prints an aligned "Label  value" line.
 func (e *Env) row(label, f string, a ...any) {
 	e.printf("%-12s %s\n", label, fmt.Sprintf(f, a...))
 }

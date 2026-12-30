@@ -18,7 +18,7 @@ import (
 	"nshc/internal/project"
 )
 
-// TestNshAppAcrossClouds is RFC §02 driven by the real client: one nsh app,
+// TestNshAppAcrossClouds is a round trip driven by the real client: one nsh app,
 // generated once with one endpoint, used before and after each migration.
 // Cloudflare ends are the generated Worker (in Node, on the SQLite file nshc
 // deployed); the AWS end is the entry function on PostgreSQL with RLS. Only

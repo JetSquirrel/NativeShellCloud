@@ -64,7 +64,7 @@ func TestSessionsMoveWithTheData(t *testing.T) {
 		t.Fatalf("sessions on cf-02 = %+v", got)
 	}
 
-	// Without the option nothing is copied (RFC §05).
+	// Without the option nothing is copied.
 	if err := newEnv(t, dir).Migrate(ctx, Options{To: "aws"}); err != nil {
 		t.Fatalf("migrate without the option: %v", err)
 	}
