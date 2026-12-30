@@ -76,7 +76,7 @@ type Session struct {
 	CreatedAt int64
 }
 
-// Record is the portable form of one row (RFC §05 data format).
+// Record is the portable form of one row in every database.
 type Record struct {
 	ID        string `json:"id"`
 	OwnerID   string `json:"owner_id"`
@@ -180,7 +180,7 @@ type API interface {
 	Delete(ctx context.Context, id *Identity, coll, recID string) error
 }
 
-// Write states (RFC §06).
+// Write states: who may write, one row per database (docs/protocol.md).
 const (
 	StateOpen   = "open"
 	StateFrozen = "frozen"

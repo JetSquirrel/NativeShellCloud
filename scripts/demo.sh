@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RFC §02 demo, all three acts, against local stand-ins.
+# The demo: Cloudflare -> AWS -> Cloudflare in three acts, against local stand-ins.
 # Usage: scripts/demo.sh [workdir]   (needs Docker for postgres:16, and jq)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

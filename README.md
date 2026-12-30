@@ -25,12 +25,11 @@ Native Shell is the framework and Native Shell Cloud is the place to deploy what
 Vercel are a framework and its platform. An nsh app does not need this project, and a backend made here does not
 need any one cloud. What the project adds is the short path: `cloud.ts` says what to build, so `nshc` in the
 project directory is the whole deploy, and `nshc init` in a directory that already holds an nsh app adds a backend
-to it without writing the app's source files. [docs/platform.md](docs/platform.md) compares the two item by item.
+to it without writing the app's source files.
 
-**Status: proof of concept.** By default every target is a local stand-in (SQLite for D1, `postgres:16` in Docker
-for PostgreSQL) and no cloud account is touched. The same code was also run on real Cloudflare and AWS accounts,
-including a migration in each direction under one fixed hostname; [docs/verification.md](docs/verification.md) says
-what was measured and what was not.
+By default every target is a local stand-in (SQLite for D1, `postgres:16` in Docker for PostgreSQL) and no cloud
+account is touched. [docs/real-cloud.md](docs/real-cloud.md) says how to deploy to a real Cloudflare or AWS account,
+and its [Limits](docs/real-cloud.md#limits) what to know before you do.
 
 ## Try it
 
@@ -194,12 +193,8 @@ nshc watch dashboard | pbcopy               # then in GrepDash: Dashboards, New,
 
 | | |
 |---|---|
-| [docs/rfc.md](docs/rfc.md) | The design (RFC 0.5, Chinese): project files, identity, data format, the migration protocol, milestones |
 | [docs/protocol.md](docs/protocol.md) | The HTTP protocol both entries speak |
 | [docs/real-cloud.md](docs/real-cloud.md) | Running against real Cloudflare and AWS accounts, and on a Docker host. The website's Deploy document is the short form |
-| [docs/verification.md](docs/verification.md) | What was tested, the numbers, and what was not (Chinese) |
-| [docs/platform.md](docs/platform.md) | nsh and Native Shell Cloud as framework and platform: what the command line does for that today, and what is missing (Chinese) |
-| [docs/paas.md](docs/paas.md) | Design ahead for a hosted Native Shell Cloud (Chinese, design only) |
 | [docs/license.zh-CN.md](docs/license.zh-CN.md) | The license in Chinese, for reference only |
 | [NativeShellCloud/website](https://github.com/NativeShellCloud/website) | The website, <https://nativeshell.cloud>, in English and Chinese. It is an nshc project and is deployed with `nshc deploy`. A repository of its own since 2026-12-30 |
 

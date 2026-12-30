@@ -22,7 +22,7 @@ import (
 //go:embed template/*
 var tmpl embed.FS
 
-// SourceFiles are hashed for the "zero code change" check (RFC §01).
+// SourceFiles are hashed to show that a migration changes no source file.
 var SourceFiles = []string{"App.tsx", "cloud.ts", "nsh.json", "tsconfig.json", "nshc.lock"}
 
 // MembersFile is the committed access-control list.

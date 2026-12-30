@@ -11,7 +11,7 @@ import (
 	"nshc/internal/project"
 )
 
-// TestRoundTripDynamo is the round trip of RFC §02 with DynamoDB as the AWS
+// TestRoundTripDynamo is the round trip of TestRoundTrip with DynamoDB as the AWS
 // end: CF → DynamoDB → CF with T1–T4, and a rolled-back attempt first.
 func TestRoundTripDynamo(t *testing.T) {
 	if os.Getenv("NSHC_SKIP_PG") != "" || os.Getenv("NSHC_SKIP_DDB") != "" {

@@ -24,8 +24,9 @@ func newEnv(t *testing.T, dir string) *Env {
 	return e
 }
 
-// TestRoundTrip is RFC §02: CF → AWS → CF with T1–T4, plus the blocked and
-// rolled-back paths. Needs Docker (postgres:16) unless NSHC_PG_URL is set.
+// TestRoundTrip is CF → AWS → CF with four records, plus the blocked and
+// rolled-back paths. On AWS, T1 is changed, T2 deleted and T4 added; T3 is
+// another member's. Needs Docker (postgres:16) unless NSHC_PG_URL is set.
 func TestRoundTrip(t *testing.T) {
 	if os.Getenv("NSHC_SKIP_PG") != "" {
 		t.Skip("NSHC_SKIP_PG set")

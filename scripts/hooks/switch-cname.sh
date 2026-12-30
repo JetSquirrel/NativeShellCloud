@@ -4,8 +4,7 @@
 # AWS entry). nshc runs it right after Switch.
 #
 # Cloudflare refuses a record while the Worker domain exists, so the domain is
-# detached first: for a few seconds the hostname points nowhere (522). Measured
-# once: three failed requests at one request a second (docs/verification.md).
+# detached first: for a few seconds the hostname points nowhere (522).
 #
 # Set: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #      NSHC_ZONE_ID   zone of the hostname
