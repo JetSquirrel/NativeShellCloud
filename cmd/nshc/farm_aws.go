@@ -203,7 +203,7 @@ func resolveNshVersion(ctx context.Context, dir string) (version, source string,
 			}
 			s = strings.TrimPrefix(strings.TrimPrefix(s, "v"), "V")
 			if !nshStrictVersionRe.MatchString(s) {
-				return "", "", fmt.Errorf("%s: %q is not a valid nsh version (expected e.g. 0.11.0 or v0.11.0)", path, strings.TrimSpace(line))
+				return "", "", fmt.Errorf("%s: %q is not a valid nsh version (expected e.g. 0.12.0 or v0.12.0)", path, strings.TrimSpace(line))
 			}
 			return s, ".nsh_version", nil
 		}

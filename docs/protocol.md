@@ -207,7 +207,8 @@ whether the address is a member. The operator sees both times in `nshc status`.
 | 503 | `storage_not_configured` | The app has a storage and the entry no place for files |
 
 The client raises all of them as `CloudError` with the same `code`, plus `network` when the request never got an
-answer and `upload_failed` when another service refused a file.
+answer, `upload_failed` when another service refused a file, and `session_storage` when the device could not write
+the session (a full disk, a keychain that refused).
 
 ## Write states
 

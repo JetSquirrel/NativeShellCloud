@@ -116,4 +116,32 @@ await auth.signOut()
 expect('signOut removes from custom storage', !vault.has('nshc.session') && Storage.dump()['nshc.session']?.includes('a@x.io'), { vault: [...vault.entries()], def: Storage.dump() })
 configure({ storage: Storage })
 expect('switching back to default Storage restores prior session', (await auth.currentUser())?.email === 'a@x.io')
+
+// a device that cannot write (nsh 0.12: Storage rejects when the disk refuses the change)
+let refuse = null
+const full = {
+  getItem: k => vault.get(k) ?? null,
+  setItem: async (k, v) => { vault.set(k, v); if (refuse) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }) },
+  removeItem: async k => { vault.delete(k); if (refuse) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }) },
+}
+vault.clear()
+configure({ storage: full })
+refuse = true
+let err = await auth.verify('full@x.io', '123456').catch(e => e)
+expect('a session the device cannot keep is no sign-in', err instanceof CloudError && err.code === 'session_storage' && err.detail.includes('no space') && await auth.currentUser() === null && !vault.has('nshc.session'), { err: String(err), vault: [...vault.entries()] })
+expect('and the entry is told to end it', last().path === '/api/auth/signout' && last().token === 'token-of-built.example', last())
+refuse = null
+await auth.verify('full@x.io', '123456')
+refuse = true
+err = await auth.signOut().catch(e => e)
+expect('signOut says that the device kept the session', err instanceof CloudError && err.code === 'session_storage', String(err))
+expect('after it told the entry, and ended it for this run', last().path === '/api/auth/signout' && last().token === 'token-of-built.example' && await code(() => db.todos.list()) === 'unauthenticated', last())
+refuse = null
+await auth.verify('full@x.io', '123456')
+vault.set('nshc.session', vault.get('nshc.session').replace('token-of-built.example', 'stale'))
+configure({ storage: secureStore }); configure({ storage: full }) // read it again
+refuse = true
+expect('a refused token is refused, whatever the device says', await code(() => db.todos.list()) === 'unauthenticated' && await auth.currentUser() === null, last())
+refuse = null
+configure({ storage: Storage })
 console.log('ok', n, 'checks')
