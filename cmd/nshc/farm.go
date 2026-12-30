@@ -27,7 +27,7 @@ type farmJob struct {
 	code     string
 	headless bool
 	pass     []string
-	nsh      string // the nsh version this machine has, e.g. "0.11.0"; "" if unknown
+	nsh      string // the nsh version this machine has, e.g. "0.12.0"; "" if unknown
 }
 
 // cmdFarm runs the app's own tests (`nsh test`) on each device named. Every

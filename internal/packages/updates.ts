@@ -14,7 +14,8 @@ async function group(): Promise<string> {
   const kept = await Storage.getItem(GROUP)
   if (kept !== null && /^\d{1,2}$/.test(kept)) return kept
   const drawn = String(Math.floor(Math.random() * 100))
-  await Storage.setItem(GROUP, drawn)
+  // A device that cannot write gets its update all the same, and draws again next time.
+  await Storage.setItem(GROUP, drawn).catch(() => undefined)
   return drawn
 }
 

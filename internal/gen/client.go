@@ -156,7 +156,7 @@ function storage(name: string) {
             throw new CloudError('network', 0, { detail: e instanceof Error ? e.message : String(e) })
           }
           if (res.ok || (!own && res.status === 412)) return // 412: an earlier try got through
-          if (own && res.status === 401) await forget()
+          if (own && res.status === 401) await forget().catch(() => undefined)
           const data: any = own ? await res.json().catch(() => null) : null
           throw new CloudError(typeof data?.error === 'string' ? data.error : 'upload_failed', res.status, { location: data?.location, detail: data?.detail })
         })
@@ -192,7 +192,8 @@ const sessionKey = (): string => endpoint === BUILT_IN ? 'nshc.session' : 'nshc.
 /** A failed call. code: 'network', 'unauthenticated', 'invalid_code', 'link_required',
  *  'not_member', 'invalid', 'frozen', 'moved' (location names the new entry),
  *  'rate_limited' (too many codes asked for in the last hour),
- *  'quota_exceeded' (status 402: the app is over a limit of its plan; sign-in is kept), ... */
+ *  'quota_exceeded' (status 402: the app is over a limit of its plan; sign-in is kept),
+ *  'session_storage' (the device could not write the session; detail says why), ... */
 export class CloudError extends Error {
   code: string
   status: number
@@ -273,15 +274,19 @@ async function load(): Promise<Session | null> {
     if (at !== epoch) return load() // the entry or storage changed while reading: that session belongs elsewhere
     if (session === undefined) session = s
   }
-  if (session && session.expires_at <= Date.now()) await forget()
+  if (session && session.expires_at <= Date.now()) await forget().catch(() => undefined) // no entry takes it any more, kept or not
   return session ?? null
 }
 
+// The session ends here before the device is asked, so it is over for this run
+// whatever the write does. Rejects when the device could not remove it.
 async function forget(): Promise<void> {
   epoch++
   session = null
   await store.removeItem(sessionKey())
 }
+
+const notWritten = (e: unknown): CloudError => new CloudError('session_storage', 0, { detail: e instanceof Error ? e.message : String(e) })
 
 async function call<T>(method: string, path: string, body?: unknown, authed = true): Promise<T> {
   const headers: Record<string, string> = {}
@@ -306,7 +311,7 @@ async function call<T>(method: string, path: string, body?: unknown, authed = tr
     if (data === null) throw new CloudError('invalid', res.status, { detail: 'expected JSON response' })
     return data as T
   }
-  if (res.status === 401 && authed) await forget()
+  if (res.status === 401 && authed) await forget().catch(() => undefined) // the entry refused the token: the answer below says so
   throw new CloudError(typeof data?.error === 'string' ? data.error : 'http_' + res.status, res.status, { location: data?.location, detail: data?.detail })
 }
 
@@ -346,7 +351,8 @@ export const auth = {
     await call<unknown>('POST', '/api/auth/start', { email, flow: id }, false)
   },
   /** Signs in with the code from the email and keeps the session on this device. The code is good in the
-   *  run of the app that asked for it: after a restart, call start again. */
+   *  run of the app that asked for it: after a restart, call start again. When the device cannot keep the
+   *  session it rejects with 'session_storage', and nobody is signed in. */
   async verify(email: string, code: string): Promise<User> {
     const to = endpoint
     const targetStore = store
@@ -355,7 +361,17 @@ export const auth = {
     epoch++
     session = s
     flow = null
-    await store.setItem(sessionKey(), JSON.stringify(s))
+    const key = sessionKey()
+    try {
+      await store.setItem(key, JSON.stringify(s))
+    } catch (e) {
+      // A session that is gone at the next start is no sign-in: end it everywhere.
+      // nsh's Storage keeps in memory what it could not write, so it is taken out too.
+      if (session === s) { epoch++; session = null }
+      try { await targetStore.removeItem(key) } catch { /* it was never written */ }
+      await fetch(to + '/api/auth/signout', { method: 'POST', headers: { authorization: 'Bearer ' + s.token } }).catch(() => undefined)
+      throw notWritten(e)
+    }
     return { email: s.email }
   },
   /** The signed-in user kept on this device, or null. It makes no request. */
@@ -363,12 +379,15 @@ export const auth = {
     const s = await load()
     return s ? { email: s.email } : null
   },
-  /** Ends the session here and on the server. The local session ends even when offline. */
+  /** Ends the session here and on the server. The local session ends even when offline. When the device
+   *  could not remove it, the server is still told, and it rejects with 'session_storage'. */
   async signOut(): Promise<void> {
     const s = await load()
     const base = endpoint
-    await forget()
+    let failed: CloudError | null = null
+    await forget().catch(e => { failed = notWritten(e) })
     if (s) await fetch(base + '/api/auth/signout', { method: 'POST', headers: { authorization: 'Bearer ' + s.token } }).catch(() => undefined)
+    if (failed) throw failed
   },
 }
 
